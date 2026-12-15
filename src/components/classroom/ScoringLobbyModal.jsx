@@ -5,6 +5,7 @@ import {
   Copy,
   ExternalLink,
   Play,
+  Plus,
   QrCode,
   Radio,
   RefreshCw,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   clearSessionAttemptsAsync,
+  createClassroomSessionAsync,
   fetchSessionAttemptsAsync,
   generateShareCode,
   getQuizByIdAsync,
@@ -26,7 +28,9 @@ import {
 export default function ScoringLobbyModal({
   session,
   classroom,
+  existingSessions = [],
   onSessionUpdated,
+  onSessionCreated,
   onClose,
   onToast,
 }) {
@@ -115,7 +119,7 @@ export default function ScoringLobbyModal({
   }
 
   const handleResetRound = async () => {
-    if (!window.confirm('รีเซ็ตรอบนี้และล้างรายชื่อผู้เข้าสอบเดิม เพื่อเปิดรอบใหม่?')) return
+    if (!window.confirm('ล้างรายชื่อและคะแนนของรอบนี้เพื่อเริ่มทำรอบเดิมใหม่? (ถ้าต้องการเก็บคะแนนรอบนี้ไว้ ให้กด "เปิดเก็บคะแนนครั้งถัดไป" แทน)')) return
     setBusy(true)
     try {
       await clearSessionAttemptsAsync(liveSession.id)
@@ -126,6 +130,37 @@ export default function ScoringLobbyModal({
       onToast?.('รีเซ็ตรอบเก็บคะแนนพร้อมเริ่มใหม่แล้ว')
     } catch (err) {
       onToast?.(err?.message || 'รีเซ็ตไม่สำเร็จ')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const baseTitle = String(liveSession.title || 'ชุดเก็บคะแนน')
+    .replace(/\s*\(ครั้งที่\s*\d+\)\s*$/, '')
+    .trim()
+  const sameQuizCount = existingSessions.filter((s) => s.quizId === liveSession.quizId).length
+  const nextRoundNum = Math.max(2, sameQuizCount + 1)
+
+  const handleCreateNextRound = async () => {
+    if (!classroom?.id) return
+    setBusy(true)
+    try {
+      const nextTitle = `${baseTitle} (ครั้งที่ ${nextRoundNum})`
+      const created = await createClassroomSessionAsync({
+        classroomId: classroom.id,
+        quizId: liveSession.quizId,
+        title: nextTitle,
+        questionCount: qCount,
+        timeMinutes: timeMins,
+        passingPercent: passingPct,
+        maxScore,
+      })
+      setAttempts([])
+      setLiveSession(created)
+      onSessionCreated?.(created)
+      onToast?.(`เปิด "${nextTitle}" (PIN ${created.pinCode}) แล้ว — คะแนนรอบก่อนยังเก็บไว้ครบ`)
+    } catch (err) {
+      onToast?.(err?.message || 'สร้างรอบถัดไปไม่สำเร็จ')
     } finally {
       setBusy(false)
     }
@@ -476,15 +511,27 @@ export default function ScoringLobbyModal({
                 )}
 
                 {liveSession.status === 'FINISHED' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleResetRound}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#1B4332] bg-[#E6F0EA] py-3 text-sm font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9] disabled:opacity-50"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    รีเซ็ตเปิดรอบใหม่
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleCreateNextRound}
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326] disabled:opacity-50"
+                    >
+                      <Plus className="h-4 w-4" />
+                      เปิดเก็บคะแนนครั้งที่ {nextRoundNum} (เก็บคะแนนเดิมไว้)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleResetRound}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-4 py-3 text-xs font-bold text-[#57534E] transition hover:border-[#991B1B] hover:text-[#991B1B] disabled:opacity-50"
+                      title="ล้างคะแนนรอบนี้แล้วเริ่มใหม่"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      ล้างรอบนี้
+                    </button>
+                  </>
                 )}
               </div>
             </div>

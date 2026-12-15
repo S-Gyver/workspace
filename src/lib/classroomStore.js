@@ -412,20 +412,30 @@ export async function addAttendancePointsToGradebookAsync({
 export async function importSessionScoresToColumnAsync({
   classroom,
   sessionId,
+  sessionIds = null,
+  mode = 'single', // 'single' | 'best' | 'average' | 'latest'
   itemId,
   targetMaxScore = 10,
 }) {
   const sb = ensureSupabase()
-  if (!classroom || !sessionId || !itemId) {
+  const targetIds = Array.isArray(sessionIds) && sessionIds.length > 0 ? sessionIds : [sessionId].filter(Boolean)
+  if (!classroom || targetIds.length === 0 || !itemId) {
     throw new Error('ข้อมูลไม่ครบถ้วนสำหรับการนำเข้าคะแนน')
   }
 
-  const { data: attempts, error } = await sb
+  let query = sb
     .from('exam_attempts')
     .select('*')
-    .eq('session_id', sessionId)
+    .eq('status', 'SUBMITTED')
     .order('submitted_at', { ascending: false })
 
+  if (targetIds.length === 1) {
+    query = query.eq('session_id', targetIds[0])
+  } else {
+    query = query.in('session_id', targetIds)
+  }
+
+  const { data: attempts, error } = await query
   if (error) throw error
   if (!attempts || attempts.length === 0) {
     return { importedCount: 0, nextScoresByStudent: {} }
@@ -442,29 +452,45 @@ export async function importSessionScoresToColumnAsync({
   })
 
   const maxPts = Math.max(1, Number(targetMaxScore) || 10)
-  const nowIso = new Date().toISOString()
-  const upsertRows = []
-  const nextScoresByStudent = {}
+  const scoresListByStudent = new Map()
 
   attempts.forEach((att) => {
     const stu =
       (att.student_id && byId.get(att.student_id)) ||
       byName.get(String(att.student_name || '').trim().toLowerCase())
-    if (!stu || nextScoresByStudent[stu.id] !== undefined) return
+    if (!stu) return
 
-    let finalScore = 0
+    let scaled = 0
     const rawTotal = Number(att.raw_total) || 0
     const rawScore = Number(att.raw_score) || 0
     if (rawTotal > 0) {
-      finalScore = Math.round(((rawScore / rawTotal) * maxPts) * 100) / 100
+      scaled = Math.round(((rawScore / rawTotal) * maxPts) * 100) / 100
     } else if (att.scaled_score !== null && att.scaled_score !== undefined) {
-      finalScore = Math.min(maxPts, Math.round(Number(att.scaled_score) * 100) / 100)
+      scaled = Math.min(maxPts, Math.round(Number(att.scaled_score) * 100) / 100)
     }
 
-    nextScoresByStudent[stu.id] = finalScore
+    if (!scoresListByStudent.has(stu.id)) {
+      scoresListByStudent.set(stu.id, [])
+    }
+    scoresListByStudent.get(stu.id).push(scaled)
+  })
+
+  const nowIso = new Date().toISOString()
+  const upsertRows = []
+  const nextScoresByStudent = {}
+
+  scoresListByStudent.forEach((list, stuId) => {
+    if (!list.length) return
+    let finalScore = list[0] // 'latest' หรือ 'single' (เรียง submitted_at ล่าสุดไว้ตัวแรกแล้ว)
+    if (mode === 'best') {
+      finalScore = Math.max(...list)
+    } else if (mode === 'average') {
+      finalScore = Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 100) / 100
+    }
+    nextScoresByStudent[stuId] = finalScore
     upsertRows.push({
       item_id: itemId,
-      student_id: stu.id,
+      student_id: stuId,
       score: finalScore,
       updated_at: nowIso,
     })

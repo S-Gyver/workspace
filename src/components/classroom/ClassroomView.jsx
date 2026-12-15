@@ -190,6 +190,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const [newColTitle, setNewColTitle] = useState('')
   const [newColMax, setNewColMax] = useState('10')
   const [importSessionId, setImportSessionId] = useState('')
+  const [importScoreMode, setImportScoreMode] = useState('single') // 'single' | 'best' | 'average' | 'latest'
   const [importingScores, setImportingScores] = useState(false)
 
   // Modal: บวกคะแนนเข้าเรียนลงสมุดคะแนน
@@ -634,6 +635,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     setNewColTitle('')
     setNewColMax('10')
     setImportSessionId('')
+    setImportScoreMode('single')
     setShowAddCol(true)
   }
 
@@ -642,6 +644,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     setNewColTitle(col.title || '')
     setNewColMax(String(col.max ?? 10))
     setImportSessionId(roomSessions[0]?.id || '')
+    setImportScoreMode('single')
     setShowAddCol(true)
   }
 
@@ -669,9 +672,16 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
         targetColId = createdCol.id
       }
 
+      const sameQuizIds =
+        importScoreMode !== 'single' && ses?.quizId
+          ? roomSessions.filter((s) => s.quizId === ses.quizId).map((s) => s.id)
+          : [importSessionId]
+
       const res = await importSessionScoresToColumnAsync({
         classroom: activeClass,
         sessionId: importSessionId,
+        sessionIds: sameQuizIds,
+        mode: importScoreMode,
         itemId: targetColId,
         targetMaxScore: targetMax,
       })
@@ -1979,13 +1989,33 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                     }}
                     className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] outline-none focus:border-[#1B4332]"
                   >
-                    <option value="">-- เลือกชุดเก็บคะแนน --</option>
+                    <option value="">-- เลือกชุด / ครั้งที่เก็บคะแนน --</option>
                     {roomSessions.map((ses) => (
                       <option key={ses.id} value={ses.id}>
                         {ses.title} (PIN {ses.pinCode} • เต็ม {ses.maxScore})
                       </option>
                     ))}
                   </select>
+
+                  {importSessionId && (() => {
+                    const picked = roomSessions.find((s) => s.id === importSessionId)
+                    const roundsCount = picked?.quizId
+                      ? roomSessions.filter((s) => s.quizId === picked.quizId).length
+                      : 1
+                    if (roundsCount <= 1) return null
+                    return (
+                      <select
+                        value={importScoreMode}
+                        onChange={(e) => setImportScoreMode(e.target.value)}
+                        className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1B4332] outline-none focus:border-[#1B4332]"
+                      >
+                        <option value="single">เอาเฉพาะคะแนนของรอบที่เลือกนี้</option>
+                        <option value="best">เอาคะแนนสูงสุด (ดีที่สุดจากทั้ง {roundsCount} ครั้ง)</option>
+                        <option value="average">เอาคะแนนเฉลี่ย (จากทั้ง {roundsCount} ครั้ง)</option>
+                        <option value="latest">เอาคะแนนครั้งล่าสุดของแต่ละคน</option>
+                      </select>
+                    )
+                  })()}
                   <button
                     type="button"
                     disabled={!importSessionId || importingScores}
@@ -2650,9 +2680,14 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
         <ScoringLobbyModal
           session={activeLobbySession}
           classroom={activeClass}
+          existingSessions={roomSessions}
           onSessionUpdated={(updated) => {
             setActiveLobbySession(updated)
             setRoomSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+          }}
+          onSessionCreated={(created) => {
+            setRoomSessions((prev) => [created, ...prev])
+            setActiveLobbySession(created)
           }}
           onClose={() => setActiveLobbySession(null)}
           onToast={onToast}
