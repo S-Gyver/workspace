@@ -409,6 +409,80 @@ export async function addAttendancePointsToGradebookAsync({
   }
 }
 
+export async function importSessionScoresToColumnAsync({
+  classroom,
+  sessionId,
+  itemId,
+  targetMaxScore = 10,
+}) {
+  const sb = ensureSupabase()
+  if (!classroom || !sessionId || !itemId) {
+    throw new Error('ข้อมูลไม่ครบถ้วนสำหรับการนำเข้าคะแนน')
+  }
+
+  const { data: attempts, error } = await sb
+    .from('exam_attempts')
+    .select('*')
+    .eq('session_id', sessionId)
+    .order('submitted_at', { ascending: false })
+
+  if (error) throw error
+  if (!attempts || attempts.length === 0) {
+    return { importedCount: 0, nextScoresByStudent: {} }
+  }
+
+  const students = classroom.students || []
+  const byId = new Map(students.map((s) => [s.id, s]))
+  const byName = new Map()
+  students.forEach((s) => {
+    const n1 = String(s.nickname || '').trim().toLowerCase()
+    const n2 = String(s.fullName || '').trim().toLowerCase()
+    if (n1) byName.set(n1, s)
+    if (n2) byName.set(n2, s)
+  })
+
+  const maxPts = Math.max(1, Number(targetMaxScore) || 10)
+  const nowIso = new Date().toISOString()
+  const upsertRows = []
+  const nextScoresByStudent = {}
+
+  attempts.forEach((att) => {
+    const stu =
+      (att.student_id && byId.get(att.student_id)) ||
+      byName.get(String(att.student_name || '').trim().toLowerCase())
+    if (!stu || nextScoresByStudent[stu.id] !== undefined) return
+
+    let finalScore = 0
+    const rawTotal = Number(att.raw_total) || 0
+    const rawScore = Number(att.raw_score) || 0
+    if (rawTotal > 0) {
+      finalScore = Math.round(((rawScore / rawTotal) * maxPts) * 100) / 100
+    } else if (att.scaled_score !== null && att.scaled_score !== undefined) {
+      finalScore = Math.min(maxPts, Math.round(Number(att.scaled_score) * 100) / 100)
+    }
+
+    nextScoresByStudent[stu.id] = finalScore
+    upsertRows.push({
+      item_id: itemId,
+      student_id: stu.id,
+      score: finalScore,
+      updated_at: nowIso,
+    })
+  })
+
+  if (upsertRows.length > 0) {
+    const { error: upErr } = await sb
+      .from('gradebook_scores')
+      .upsert(upsertRows, { onConflict: 'item_id,student_id' })
+    if (upErr) throw upErr
+  }
+
+  return {
+    importedCount: upsertRows.length,
+    nextScoresByStudent,
+  }
+}
+
 // ====================================================
 // Student Scan & Multi-Device Binding (100% Supabase)
 // ====================================================
