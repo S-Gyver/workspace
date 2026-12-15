@@ -337,16 +337,16 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     }
   }
 
-  // อัปเดตตัวนับเวลาสด + รีเฟรชรายชื่อเช็กชื่ออัตโนมัติระหว่างเปิด Lobby
+  // อัปเดตตัวนับเวลาสด + รีเฟรชรายชื่ออัตโนมัติระหว่างเปิด Lobby (ทั้งเช็กชื่อและสแกนเข้าห้อง)
   useEffect(() => {
-    if (!showCheckinLobby) return
-    const tick = setInterval(() => setLobbyNow(Date.now()), 1000)
+    if (!showCheckinLobby && !showQrModal) return
+    const tick = showCheckinLobby ? setInterval(() => setLobbyNow(Date.now()), 1000) : null
     const poll = setInterval(() => refreshClassrooms(true), 2500)
     return () => {
-      clearInterval(tick)
+      if (tick) clearInterval(tick)
       clearInterval(poll)
     }
-  }, [showCheckinLobby, refreshClassrooms])
+  }, [showCheckinLobby, showQrModal, refreshClassrooms])
 
   const handleOpenCheckinLobby = async () => {
     if (!activeClass) return
@@ -1477,51 +1477,151 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
 
       {showQrModal && activeClass && (() => {
         const joinUrl = `${window.location.origin}${window.location.pathname}#/join?code=${encodeURIComponent(activeClass.roomCode)}`
+        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(joinUrl)}`
+        const joinedStudents = sortStudentsByClassAndNo(activeClass.students || [])
+        const boundCount = joinedStudents.filter((s) => getStudentDevices(s).length > 0).length
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-sm rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-xl">
-              <div className="mb-4 flex items-center justify-between">
-                <span className="text-sm font-extrabold">QR Code สแกนเข้าห้อง / เช็กชื่อ</span>
-                <button type="button" onClick={() => setShowQrModal(false)} className="text-[#78716C] hover:text-[#1C1917]">
-                  <X className="h-4 w-4" />
-                </button>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl">
+              {/* Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD2] bg-[#F7F5F0] px-6 py-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#1B4332] px-2.5 py-0.5 text-[10px] font-bold text-[#FFFDF9]">
+                      <QrCode className="h-3 w-3" />
+                      JOIN ROOM LOBBY
+                    </span>
+                    <span className="text-xs font-bold text-[#57534E]">
+                      {activeClass.name} ({activeClass.gradeLevel})
+                    </span>
+                  </div>
+                  <h3 className="mt-1 text-base font-extrabold text-[#1C1917]">
+                    สแกน QR Code เพื่อลงชื่อเข้าห้องเรียน
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => refreshClassrooms(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    รีเฟรช
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQrModal(false)}
+                    className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
-              <div className="mx-auto inline-block rounded-xl border border-[#E2DDD2] bg-white p-3">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(joinUrl)}`}
-                  alt="Classroom QR"
-                  className="h-48 w-48"
-                />
-              </div>
-              <div className="mt-4 font-mono text-3xl font-black tracking-widest text-[#1B4332]">
-                {activeClass.roomCode}
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#78716C]">
-                ครั้งแรก: เด็กสแกนพิมพ์ชื่อ+ใส่รูป (ผูกเครื่องอัตโนมัติ)
-                <br />
-                ครั้งถัดไป: สแกนเช็กชื่อได้เลย รู้ทันทีว่ามาจากเครื่องใคร
-              </p>
-              <div className="mt-4 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(joinUrl)
-                    onToast('คัดลอกลิงก์เข้าห้องเรียนแล้ว')
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:bg-[#EFECE4]"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  คัดลอกลิงก์
-                </button>
-                <a
-                  href={joinUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1B4332] py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  เปิดหน้าสแกน
-                </a>
+
+              {/* 2-Column Body: ซีกซ้าย QR Code, ซีกขวา รายชื่อผู้เข้าห้องสด */}
+              <div className="grid flex-1 gap-6 overflow-y-auto p-6 lg:grid-cols-12">
+                {/* ซีกซ้าย: QR Code เข้าห้อง */}
+                <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#F7F5F0] p-5 text-center lg:col-span-5">
+                  <div className="w-full space-y-3">
+                    <div className="rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-2 text-xs font-extrabold text-[#1B4332]">
+                      สแกนเพื่อสมัครสมาชิก ใส่รูป และผูกเครื่องเข้าห้องเรียน
+                    </div>
+
+                    <div className="mx-auto inline-block rounded-2xl border border-[#D6D0C4] bg-white p-4 shadow-xs">
+                      <img src={qrImg} alt="Classroom QR" className="h-60 w-60 rounded-lg" />
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-bold text-[#78716C]">รหัสห้องเรียน</div>
+                      <div className="font-mono text-2xl font-black tracking-widest text-[#1B4332]">
+                        {activeClass.roomCode}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#78716C]">
+                        นักเรียนสแกนกรอกชื่อ ใส่รูป แล้วรายชื่อจะเด้งขึ้นมาฝั่งขวาอัตโนมัติ
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex w-full flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(joinUrl)
+                        onToast('คัดลอกลิงก์เข้าห้องเรียนแล้ว')
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-white py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      คัดลอกลิงก์
+                    </button>
+                    <a
+                      href={joinUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      เปิดหน้าสแกน
+                    </a>
+                  </div>
+                </div>
+
+                {/* ซีกขวา: รายชื่อนักเรียนในห้องแบบการ์ดไอคอน */}
+                <div className="flex flex-col rounded-2xl border border-[#E2DDD2] bg-white p-4 lg:col-span-7">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-2.5">
+                    <div className="text-xs font-extrabold text-[#1C1917]">
+                      สมาชิกที่เข้าห้องแล้ว ({joinedStudents.length} คน)
+                    </div>
+                    <div className="text-[11px] font-bold text-[#1B4332]">
+                      ผูกอุปกรณ์แล้ว {boundCount} คน
+                    </div>
+                  </div>
+
+                  <div className="max-h-[420px] flex-1 overflow-y-auto pr-1">
+                    {joinedStudents.length === 0 ? (
+                      <div className="py-16 text-center text-xs text-[#78716C]">
+                        ยังไม่มีนักเรียนเข้าห้อง — เมื่อนักเรียนสแกน QR รูปและชื่อจะขึ้นตรงนี้ทันที
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-x-3 gap-y-4 py-1 sm:grid-cols-4 md:grid-cols-5">
+                        {joinedStudents.map((stu) => {
+                          const devs = getStudentDevices(stu)
+                          const firstName = getFirstNameOnly(stu.fullName)
+                          const subLine = [firstName, stu.classLevel].filter(Boolean).join(' ')
+                          return (
+                            <button
+                              key={stu.id}
+                              type="button"
+                              onClick={() => setPreviewPhotoStudent(stu)}
+                              title={`${stu.nickname} (${stu.fullName}) • เลขที่ ${stu.no}`}
+                              className="flex flex-col items-center text-center transition hover:-translate-y-0.5"
+                            >
+                              <div className="relative">
+                                <img
+                                  src={stu.avatar}
+                                  alt={stu.nickname}
+                                  className="h-16 w-16 rounded-2xl border-2 border-[#1B4332] bg-[#F7F5F0] object-cover shadow-sm"
+                                />
+                                {devs.length > 0 && (
+                                  <span className="absolute -right-1.5 -top-1.5 rounded-full bg-[#1B4332] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow ring-2 ring-white">
+                                    ✓
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1.5 w-full truncate text-xs font-extrabold leading-tight text-[#1C1917]">
+                                {stu.nickname}
+                              </div>
+                              <div className="mt-0.5 w-full truncate text-[10px] font-semibold leading-tight text-[#78716C]">
+                                {subLine || '-'}
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
