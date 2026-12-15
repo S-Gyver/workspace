@@ -1003,60 +1003,62 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
             {/* Tab 2: Attendance */}
             {activeTab === 'attendance' && (
               <div className="mt-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="inline-flex items-center gap-2 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#1C1917]">
-                      <Calendar className="h-3.5 w-3.5 text-[#1B4332]" />
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-3.5 py-2.5 lg:flex-nowrap">
+                  <div className="flex shrink-0 items-center gap-2">
+                    <label
+                      className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#1C1917] transition hover:border-[#1B4332]"
+                      title="คลิกเพื่อเลือกวันที่เช็กชื่อ"
+                    >
+                      <Calendar className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
                       <span>{formatThaiDate(attendDate)}</span>
-                    </div>
-                    <input
-                      type="date"
-                      value={attendDate}
-                      onChange={(e) => setAttendDate(e.target.value || getLocalTodayIso())}
-                      className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#1C1917] outline-none focus:border-[#1B4332] focus:bg-white"
-                      title="เลือกวันที่เช็กชื่อ"
-                    />
+                      <input
+                        type="date"
+                        value={attendDate}
+                        onChange={(e) => setAttendDate(e.target.value || getLocalTodayIso())}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      />
+                    </label>
                     {attendDate !== getLocalTodayIso() && (
                       <button
                         type="button"
                         onClick={() => setAttendDate(getLocalTodayIso())}
-                        className="rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1B4332] hover:border-[#1B4332]"
+                        className="rounded-lg border border-[#D6D0C4] bg-white px-2 py-1.5 text-[11px] font-bold whitespace-nowrap text-[#1B4332] hover:border-[#1B4332]"
                       >
-                        กลับวันนี้
+                        วันนี้
                       </button>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={handleOpenCheckinLobby}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#FFFDF9] transition hover:bg-[#143326]"
                       >
-                        <QrCode className="h-3.5 w-3.5" />
+                        <QrCode className="h-3.5 w-3.5 shrink-0" />
                         QR เช็กชื่อ
                       </button>
                       <button
                         type="button"
                         onClick={handleMarkAllPresent}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        เช็กมาครบทุกคน
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        มาครบทุกคน
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowExportAttModal(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-3.5 py-1.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
                         title="บวกคะแนนเข้าเรียนสะสมลงช่องเข้าเรียนในสมุดคะแนน"
                       >
-                        <GraduationCap className="h-3.5 w-3.5" />
+                        <GraduationCap className="h-3.5 w-3.5 shrink-0" />
                         บันทึกเข้าสมุดคะแนน
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 border-l border-[#E2DDD2] pl-3 text-xs font-semibold text-[#57534E]">
+                    <div className="flex shrink-0 items-center gap-2.5 border-l border-[#E2DDD2] pl-2.5 text-xs font-semibold whitespace-nowrap text-[#57534E]">
                       <span>มา <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
                       <span>สาย <strong className="font-mono text-[#B45309]">{attCounts.late}</strong></span>
                       <span>ลา <strong className="font-mono text-[#57534E]">{attCounts.leave}</strong></span>
