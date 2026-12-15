@@ -54,6 +54,7 @@ export default function StudentJoinPage() {
   // Registration / Claim existing student fields
   const [joinTab, setJoinTab] = useState('existing') // 'existing' | 'new'
   const [selectedExistingId, setSelectedExistingId] = useState('')
+  const [studentSearch, setStudentSearch] = useState('')
 
   // Account fields (สำหรับคนยังไม่เคยสมัคร)
   const [username, setUsername] = useState('')
@@ -497,43 +498,74 @@ export default function StudentJoinPage() {
                   {joinTab === 'existing' && (classroom.students || []).length > 0 ? (
                     <div className="space-y-3">
                       <p className="text-xs leading-relaxed text-[#57534E]">
-                        แตะเลือกชื่อของตัวเอง ระบบจะ<strong className="text-[#1B4332]">จำเครื่องนี้เพิ่มไว้</strong> (ไม่ลบเครื่องเก่าออก) ครั้งหน้าใช้สลับเครื่องได้เลย
+                        ไม่ได้เอาเครื่องเดิมมา? แตะเลือกชื่อของตัวเองด้านล่างเพื่อ<strong className="text-[#1B4332]">เช็กชื่อเข้าเรียน</strong> (ระบบจะจำเครื่องนี้เพิ่มไว้ให้ด้วยโดยไม่ลบเครื่องเก่า)
                       </p>
-                      <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
-                        {classroom.students.map((stu) => {
-                          const isSelected = selectedExistingId === stu.id
-                          const devCount = getStudentDevices(stu).length
-                          return (
-                            <button
-                              key={stu.id}
-                              type="button"
-                              onClick={() => setSelectedExistingId(stu.id)}
-                              className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                                isSelected
-                                  ? 'border-[#1B4332] bg-[#E6F0EA] ring-1 ring-[#1B4332]'
-                                  : 'border-[#E2DDD2] bg-[#F7F5F0]/60 hover:border-[#1B4332]/40'
-                              }`}
-                            >
-                              <img
-                                src={stu.avatar}
-                                alt={stu.nickname}
-                                className="h-10 w-10 shrink-0 rounded-full border border-[#D6D0C4] bg-white object-cover"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-xs font-bold text-[#1C1917]">
-                                  {stu.no}. {stu.nickname}
+
+                      {(classroom.students || []).length > 6 && (
+                        <input
+                          type="text"
+                          value={studentSearch}
+                          onChange={(e) => setStudentSearch(e.target.value)}
+                          placeholder="ค้นหาชื่อเล่นหรือชื่อจริง..."
+                          className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                        />
+                      )}
+
+                      <div className="grid max-h-72 grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3">
+                        {classroom.students
+                          .filter((stu) => {
+                            const q = studentSearch.trim().toLowerCase()
+                            if (!q) return true
+                            return (
+                              (stu.nickname || '').toLowerCase().includes(q) ||
+                              (stu.fullName || '').toLowerCase().includes(q) ||
+                              String(stu.no || '').includes(q)
+                            )
+                          })
+                          .map((stu) => {
+                            const isSelected = selectedExistingId === stu.id
+                            const attStatus = classroom.attendance?.[stu.id]
+                            const alreadyCheckedIn = attStatus === 'present' || attStatus === 'late'
+                            return (
+                              <button
+                                key={stu.id}
+                                type="button"
+                                disabled={alreadyCheckedIn}
+                                onClick={() => setSelectedExistingId(stu.id)}
+                                className={`relative flex flex-col items-center rounded-2xl border p-3 text-center transition ${
+                                  alreadyCheckedIn
+                                    ? 'cursor-not-allowed border-[#E2DDD2] bg-[#F7F5F0]/50 opacity-60'
+                                    : isSelected
+                                    ? 'border-[#1B4332] bg-[#E6F0EA] ring-2 ring-[#1B4332]'
+                                    : 'border-[#E2DDD2] bg-[#F7F5F0]/60 hover:border-[#1B4332]/50 hover:bg-white'
+                                }`}
+                              >
+                                <div className="relative">
+                                  <img
+                                    src={stu.avatar}
+                                    alt={stu.nickname}
+                                    className="h-14 w-14 rounded-2xl border border-[#D6D0C4] bg-white object-cover"
+                                  />
+                                  {alreadyCheckedIn && (
+                                    <span
+                                      className={`absolute -right-1.5 -top-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow ${
+                                        attStatus === 'late' ? 'bg-[#D97706]' : 'bg-[#1B4332]'
+                                      }`}
+                                    >
+                                      {attStatus === 'late' ? 'สายแล้ว' : 'มาแล้ว'}
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="truncate text-[10px] text-[#78716C]">
+                                <div className="mt-1.5 w-full truncate text-xs font-extrabold text-[#1C1917]">
+                                  {stu.nickname}
+                                </div>
+                                <div className="w-full truncate text-[10px] text-[#78716C]">
                                   {stu.fullName}
                                   {stu.classLevel ? ` • ${stu.classLevel}` : ''}
                                 </div>
-                                <div className="mt-0.5 font-mono text-[10px] text-[#1B4332]">
-                                  ผูกไว้ {devCount} เครื่อง
-                                </div>
-                              </div>
-                            </button>
-                          )
-                        })}
+                              </button>
+                            )
+                          })}
                       </div>
                       <button
                         type="button"
@@ -541,7 +573,7 @@ export default function StudentJoinPage() {
                         onClick={handleClaimExistingStudent}
                         className="w-full rounded-xl bg-[#1B4332] py-3 text-sm font-bold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-40"
                       >
-                        ยืนยันชื่อฉัน &amp; จำเครื่องนี้เพิ่ม
+                        ยืนยันชื่อฉัน &amp; เช็กชื่อเข้าเรียน
                       </button>
                     </div>
                   ) : (

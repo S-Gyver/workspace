@@ -1282,7 +1282,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
       )}
 
       {showQrModal && activeClass && (() => {
-        const joinUrl = `${window.location.origin}/join?code=${encodeURIComponent(activeClass.roomCode)}`
+        const joinUrl = `${window.location.origin}${window.location.pathname}#/join?code=${encodeURIComponent(activeClass.roomCode)}`
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
             <div className="w-full max-w-sm rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-xl">
@@ -1738,8 +1738,8 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
         const ss = String(remainSec % 60).padStart(2, '0')
 
         const checkinUrl = checkinRound?.token
-          ? `${window.location.origin}/join?code=${activeClass.roomCode}&checkin=${checkinRound.token}`
-          : `${window.location.origin}/join?code=${activeClass.roomCode}`
+          ? `${window.location.origin}${window.location.pathname}#/join?code=${activeClass.roomCode}&checkin=${checkinRound.token}`
+          : `${window.location.origin}${window.location.pathname}#/join?code=${activeClass.roomCode}`
         const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(checkinUrl)}`
 
         const checkedInStudents = activeClass.students.filter((stu) => {

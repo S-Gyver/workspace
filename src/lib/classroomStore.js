@@ -330,13 +330,21 @@ export async function findClassroomByCodeAsync(code) {
 
   if (error || !cls) return null
 
-  const { data: students } = await supabase
-    .from('classroom_students')
-    .select('*')
-    .eq('classroom_id', cls.id)
-    .order('student_no', { ascending: true })
+  const today = new Date().toISOString().slice(0, 10)
+  const [{ data: students }, { data: attRows }] = await Promise.all([
+    supabase
+      .from('classroom_students')
+      .select('*')
+      .eq('classroom_id', cls.id)
+      .order('student_no', { ascending: true }),
+    supabase
+      .from('attendance_records')
+      .select('*')
+      .eq('classroom_id', cls.id)
+      .eq('attend_date', today),
+  ])
 
-  return mapClassroomRow(cls, students || [], [], [], [])
+  return mapClassroomRow(cls, students || [], attRows || [], [], [])
 }
 
 export async function registerStudentInClassroomAsync(roomCode, studentPayload) {
