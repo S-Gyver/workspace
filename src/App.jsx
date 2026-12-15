@@ -1,0 +1,480 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { CheckCircle2, Lock, Sparkles, UserPlus } from 'lucide-react'
+import TopBar from './components/TopBar'
+import BottomDock from './components/BottomDock'
+import WidgetWindow from './components/WidgetWindow'
+import WallpaperModal, { WALLPAPERS } from './components/WallpaperModal'
+import LaunchpadDrawer from './components/LaunchpadDrawer'
+import ClassroomView from './components/classroom/ClassroomView'
+import StudentJoinPage from './components/student/StudentJoinPage'
+import LoginPage from './components/auth/LoginPage'
+import AdminDashboard from './components/admin/AdminDashboard'
+import ProfilePage from './components/profile/ProfilePage'
+import UpgradePage from './components/profile/UpgradePage'
+import GyverQuizPage from './components/quiz/GyverQuizPage'
+import {
+  DEFAULT_SYSTEM_SETTINGS,
+  getCurrentUser,
+  loadSystemSettingsAsync,
+  signOutTeacher,
+} from './lib/authStore'
+import ClockWidget from './components/widgets/ClockWidget'
+import TrafficLightWidget from './components/widgets/TrafficLightWidget'
+import WorkSymbolsWidget from './components/widgets/WorkSymbolsWidget'
+import {
+  DiceWidget,
+  DrawWidget,
+  GroupMakerWidget,
+  InstantWheelWidget,
+  NoteWidget,
+  NumberGuessWidget,
+  QrWidget,
+  RandomNameWidget,
+  SoundLevelWidget,
+  TimerWidget,
+  VideoWidget,
+} from './components/widgets/ClassroomWidgets'
+
+const WIDGET_SPECS = {
+  wheel: { title: 'Instant Wheel (วงล้อสุ่ม)', icon: '🎡', w: 280, h: 330 },
+  numguess: { title: 'Number Guess (ทายเลขลับ)', icon: '🔢', w: 290, h: 230 },
+  clock: { title: 'นาฬิกา & ปฏิทิน (Clock)', icon: '🕒', w: 300, h: 195 },
+  traffic: { title: 'ไฟจราจร (Traffic Light)', icon: '🚦', w: 205, h: 315 },
+  symbols: { title: 'กติกาห้องเรียน (Work Symbols)', icon: '🪧', w: 295, h: 255 },
+  dice: { title: 'ลูกเต๋า (Dice)', icon: '🎲', w: 240, h: 240 },
+  timer: { title: 'จับเวลา (Timer)', icon: '⏱️', w: 290, h: 240 },
+  random: { title: 'สุ่มชื่อผู้โชคดี', icon: '🔀', w: 300, h: 300 },
+  note: { title: 'โน้ตสั่งงาน', icon: '📝', w: 320, h: 250 },
+  draw: { title: 'กระดานวาดเขียน', icon: '✏️', w: 380, h: 290 },
+  qr: { title: 'สร้าง QR Code', icon: '📱', w: 270, h: 290 },
+  groups: { title: 'จัดกลุ่มนักเรียน', icon: '👥', w: 340, h: 280 },
+  sound: { title: 'วัดระดับเสียง', icon: '🎤', w: 260, h: 210 },
+  video: { title: 'วิดีโอ YouTube', icon: '🎬', w: 400, h: 310 },
+}
+
+const INITIAL_WIDGETS = [
+  { id: 'w-clock', type: 'clock', ...WIDGET_SPECS.clock, x: 20, y: 74, z: 10, expanded: false },
+  { id: 'w-traffic', type: 'traffic', ...WIDGET_SPECS.traffic, x: 342, y: 74, z: 11, expanded: false },
+  { id: 'w-symbols', type: 'symbols', ...WIDGET_SPECS.symbols, x: 495, y: 74, z: 12, expanded: false },
+]
+
+function renderWidgetBody(type) {
+  switch (type) {
+    case 'wheel':
+      return <InstantWheelWidget />
+    case 'numguess':
+      return <NumberGuessWidget />
+    case 'clock':
+      return <ClockWidget />
+    case 'traffic':
+      return <TrafficLightWidget />
+    case 'symbols':
+      return <WorkSymbolsWidget />
+    case 'dice':
+      return <DiceWidget />
+    case 'timer':
+      return <TimerWidget />
+    case 'random':
+      return <RandomNameWidget />
+    case 'note':
+      return <NoteWidget />
+    case 'draw':
+      return <DrawWidget />
+    case 'qr':
+      return <QrWidget />
+    case 'groups':
+      return <GroupMakerWidget />
+    case 'sound':
+      return <SoundLevelWidget />
+    case 'video':
+      return <VideoWidget />
+    default:
+      return null
+  }
+}
+
+export default function App() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isStudentJoinRoute = location.pathname.startsWith('/join')
+  const activeView = location.pathname.startsWith('/admin')
+    ? 'admin'
+    : location.pathname.startsWith('/profile')
+    ? 'profile'
+    : location.pathname.startsWith('/upgrade')
+    ? 'upgrade'
+    : location.pathname.startsWith('/quiz')
+    ? 'quiz'
+    : location.pathname.startsWith('/classroom')
+    ? 'classroom'
+    : 'board'
+
+  const [user, setUser] = useState(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [systemSettings, setSystemSettings] = useState(DEFAULT_SYSTEM_SETTINGS)
+  const [showLoginModal, setShowLoginModal] = useState(false)
+  const [memberGateFeature, setMemberGateFeature] = useState(null) // { name, targetPath }
+  const [welcomeShown, setWelcomeShown] = useState(false)
+  const [pendingPath, setPendingPath] = useState('')
+  const [boardTitle, setBoardTitle] = useState('หน้ากระดานส่วนตัว (My Workspace)')
+  const [wallpaperId, setWallpaperId] = useState('misty-mountains')
+  const [widgets, setWidgets] = useState(INITIAL_WIDGETS)
+  const [topZ, setTopZ] = useState(20)
+  const [showWallpaperModal, setShowWallpaperModal] = useState(false)
+  const [showLaunchpad, setShowLaunchpad] = useState(false)
+  const [toastMsg, setToastMsg] = useState('')
+
+  useEffect(() => {
+    Promise.all([getCurrentUser(), loadSystemSettingsAsync()]).then(([u, st]) => {
+      setUser(u)
+      setSystemSettings(st)
+      setAuthReady(true)
+      if (u?.role === 'admin' && location.pathname === '/' && !location.search.includes('board=1')) {
+        navigate('/admin', { replace: true })
+      }
+    })
+  }, [])
+
+  // พอเข้าเว็บมาตอนยังไม่ล็อกอิน ให้เด้งแจ้งเตือนทันที 1 ครั้ง (หรือเมื่อเข้า /classroom หรือ /admin)
+  useEffect(() => {
+    if (!authReady || user) return
+    if (activeView === 'classroom') {
+      setMemberGateFeature({ name: 'ห้องเรียนของฉัน', targetPath: location.pathname + location.search })
+    } else if (activeView === 'admin') {
+      setMemberGateFeature({ name: 'แผงควบคุมผู้ดูแลระบบ', targetPath: location.pathname + location.search })
+    } else if (activeView === 'profile') {
+      setMemberGateFeature({ name: 'จัดการโปรไฟล์', targetPath: location.pathname + location.search })
+    } else if (activeView === 'upgrade') {
+      setMemberGateFeature({ name: 'อัพเกรดสิทธิ์การใช้งาน', targetPath: location.pathname + location.search })
+    } else if (activeView === 'quiz') {
+      setMemberGateFeature({ name: 'Gyver Quiz', targetPath: location.pathname + location.search })
+    } else if (!welcomeShown && systemSettings.showWelcomeGate !== false) {
+      setWelcomeShown(true)
+      setMemberGateFeature({ name: 'ห้องเรียนของฉัน', targetPath: '' })
+    }
+  }, [authReady, user, activeView, welcomeShown, systemSettings.showWelcomeGate, location.pathname, location.search])
+
+  const openMemberFeature = (featureName, targetPath) => {
+    if (!user) {
+      setMemberGateFeature({ name: featureName, targetPath })
+      return
+    }
+    navigate(targetPath)
+  }
+
+  const handleProfileAction = (actionId) => {
+    if (actionId === 'profile') {
+      navigate('/profile')
+    } else if (actionId === 'upgrade') {
+      navigate('/upgrade')
+    }
+  }
+
+  const handleSignOut = async () => {
+    await signOutTeacher()
+    setUser(null)
+    navigate('/')
+  }
+
+  const currentWallpaper = useMemo(
+    () => WALLPAPERS.find((w) => w.id === wallpaperId) || WALLPAPERS[0],
+    [wallpaperId]
+  )
+
+  const countsByType = useMemo(() => {
+    const map = {}
+    widgets.forEach((w) => {
+      map[w.type] = (map[w.type] || 0) + 1
+    })
+    return map
+  }, [widgets])
+
+  const showToast = (msg) => {
+    setToastMsg(msg)
+    setTimeout(() => setToastMsg(''), 2200)
+  }
+
+  const focusWidget = (id) => {
+    setTopZ((z) => {
+      const nextZ = z + 1
+      setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, z: nextZ } : w)))
+      return nextZ
+    })
+  }
+
+  const moveWidget = (id, x, y) => {
+    setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, x, y } : w)))
+  }
+
+  const resizeWidget = (id, w, h) => {
+    setWidgets((prev) => prev.map((item) => (item.id === id ? { ...item, w, h } : item)))
+  }
+
+  const closeWidget = (id) => {
+    setWidgets((prev) => prev.filter((w) => w.id !== id))
+  }
+
+  const toggleExpandWidget = (id) => {
+    setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, expanded: !w.expanded } : w)))
+  }
+
+  const spawnWidget = (type) => {
+    const spec = WIDGET_SPECS[type]
+    if (!spec) return
+    const nextZ = topZ + 1
+    setTopZ(nextZ)
+    const offset = (widgets.length % 6) * 28
+    setWidgets((prev) => [
+      ...prev,
+      {
+        id: `w-${type}-${Date.now()}`,
+        type,
+        ...spec,
+        x: Math.min(window.innerWidth - spec.w - 20, 120 + offset),
+        y: Math.min(window.innerHeight - spec.h - 110, 96 + offset),
+        z: nextZ,
+        expanded: false,
+      },
+    ])
+  }
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.()
+    } else {
+      document.exitFullscreen?.()
+    }
+  }
+
+  if (isStudentJoinRoute) {
+    return <StudentJoinPage />
+  }
+
+  return (
+    <div
+      className="relative h-screen w-screen overflow-hidden bg-slate-950 bg-cover bg-center select-none"
+      style={
+        currentWallpaper.url
+          ? { backgroundImage: `url(${currentWallpaper.url})` }
+          : { background: currentWallpaper.gradient }
+      }
+    >
+      {/* Subtle atmospheric vignette */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/50" />
+
+      {/* Top Navigation Bar */}
+      <TopBar
+        user={user}
+        onOpenLogin={() => setShowLoginModal(true)}
+        onSignOut={handleSignOut}
+        onProfileAction={handleProfileAction}
+        boardTitle={boardTitle}
+        onChangeBoardTitle={setBoardTitle}
+        onOpenWallpaper={() => setShowWallpaperModal(true)}
+        onClearWidgets={() => {
+          setWidgets([])
+          showToast('ล้างหน้ากระดานเรียบร้อยแล้ว')
+        }}
+        onToggleFullscreen={toggleFullscreen}
+        onOpenModalInfo={(name) => {
+          if (name === 'เมนูหลัก') setShowLaunchpad(true)
+          else if (name === 'แผงควบคุม Admin') {
+            if (activeView === 'admin') navigate('/?board=1')
+            else navigate('/admin')
+          } else if (name === 'ห้องเรียนของฉัน') {
+            if (activeView === 'classroom' && user) navigate('/?board=1')
+            else openMemberFeature('ห้องเรียนของฉัน', '/classroom')
+          } else showToast(`${name} — พร้อมเชื่อมต่อในขั้นตอนถัดไป`)
+        }}
+      />
+
+      {/* Classroom System Overlay (เฉพาะเมื่อล็อกอินแล้ว) */}
+      {activeView === 'classroom' && user && (
+        <ClassroomView
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Admin Dashboard Overlay (เฉพาะเมื่อล็อกอินแล้ว) */}
+      {activeView === 'admin' && user && (
+        <AdminDashboard
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+          onSettingsChange={(next) => setSystemSettings(next)}
+        />
+      )}
+
+      {/* Profile Management Page */}
+      {activeView === 'profile' && user && (
+        <ProfilePage
+          currentUser={user}
+          onUserUpdated={(nextUser) => setUser(nextUser)}
+          onNavigate={(path) => navigate(path)}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Upgrade / Role Promotion Page */}
+      {activeView === 'upgrade' && user && (
+        <UpgradePage
+          currentUser={user}
+          onUserUpdated={(nextUser) => setUser(nextUser)}
+          onNavigate={(path) => navigate(path)}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Standalone Gyver Quiz Page */}
+      {activeView === 'quiz' && user && (
+        <GyverQuizPage
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Floating Draggable Widgets */}
+      {(activeView === 'board' || !user) && widgets.map((widget) => (
+        <WidgetWindow
+          key={widget.id}
+          widget={widget}
+          onFocus={focusWidget}
+          onMove={moveWidget}
+          onResize={resizeWidget}
+          onClose={closeWidget}
+          onToggleExpand={toggleExpandWidget}
+        >
+          {renderWidgetBody(widget.type)}
+        </WidgetWindow>
+      ))}
+
+      {/* Bottom Widget Dock */}
+      {(activeView === 'board' || !user) && (
+        <BottomDock
+          countsByType={countsByType}
+          onSpawnWidget={spawnWidget}
+          onOpenWallpaper={() => setShowWallpaperModal(true)}
+          onOpenLaunchpad={() => setShowLaunchpad(true)}
+        />
+      )}
+
+      {/* Wallpaper Modal */}
+      {showWallpaperModal && (
+        <WallpaperModal
+          currentId={wallpaperId}
+          onSelect={setWallpaperId}
+          onClose={() => setShowWallpaperModal(false)}
+        />
+      )}
+
+      {/* Left Slide-out Gyver Launchpad Drawer */}
+      <LaunchpadDrawer
+        open={showLaunchpad}
+        countsByType={countsByType}
+        onClose={() => setShowLaunchpad(false)}
+        onSpawnWidget={spawnWidget}
+        onOpenWallpaper={() => setShowWallpaperModal(true)}
+        onSelectApp={(appName) => {
+          if (appName === 'Gyver Quiz') {
+            openMemberFeature('Gyver Quiz', '/quiz')
+            return
+          }
+          openMemberFeature(appName, '/classroom?tab=students')
+        }}
+      />
+
+      {/* Members-Only Gate Modal (โทน Warm Paper & Deep Forest Green เข้ากับเว็บใหม่) */}
+      {memberGateFeature && !user && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-2xl">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]">
+              <Lock className="h-6 w-6" />
+            </div>
+
+            <h2 className="text-lg font-extrabold text-[#1C1917]">
+              เฉพาะสมาชิก Gyver ({memberGateFeature.name})
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
+              เครื่องมือ "{memberGateFeature.name}" สงวนสิทธิ์สำหรับสมาชิกฟรี เพื่อจัดเก็บข้อมูลและจัดการห้องเรียนอย่างเต็มรูปแบบ
+            </p>
+
+            <div className="mt-4 space-y-2.5 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3.5 text-left text-xs leading-relaxed text-[#57534E]">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#1B4332]" />
+                <span>
+                  <strong className="text-[#1B4332]">ผู้ใช้ทั่วไป (ไม่ต้องสมัคร):</strong> ใช้ได้ทันที เครื่องมือด่วน &amp; บริหารเวลาห้องเรียน (Quick Tools)
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+                <span>
+                  <strong className="text-[#92400E]">เข้าสอบหรือ Live:</strong> สแกน QR Code หรือกรอก PIN เข้าร่วมได้ทันทีโดยไม่ต้องเป็นสมาชิก
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPath(memberGateFeature.targetPath || '')
+                  setMemberGateFeature(null)
+                  setShowLoginModal(true)
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#143326]"
+              >
+                <UserPlus className="h-4 w-4" />
+                สมัครสมาชิก / เข้าสู่ระบบฟรี
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMemberGateFeature(null)
+                  if (activeView !== 'board') navigate('/')
+                }}
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2.5 text-xs font-bold text-[#57534E] transition hover:bg-[#EFECE4] hover:text-[#1C1917]"
+              >
+                เข้าใจแล้ว (ใช้งานกระดานต่อ)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Login / Register Modal */}
+      {showLoginModal && !user && (
+        <LoginPage
+          asModal
+          onClose={() => {
+            setShowLoginModal(false)
+            setPendingPath('')
+          }}
+          onSuccess={(u) => {
+            setUser(u)
+            setShowLoginModal(false)
+            if (u?.role === 'admin') {
+              navigate('/admin')
+              setPendingPath('')
+            } else if (pendingPath) {
+              navigate(pendingPath)
+              setPendingPath('')
+            }
+          }}
+        />
+      )}
+
+      {/* Subtle Toast */}
+      {toastMsg && (
+        <div className="fixed left-1/2 top-16 z-[110] -translate-x-1/2 rounded-full border border-sky-400/40 bg-slate-900/95 px-4 py-2 text-xs font-bold text-sky-200 shadow-xl backdrop-blur">
+          {toastMsg}
+        </div>
+      )}
+    </div>
+  )
+}
