@@ -299,6 +299,27 @@ export async function addGradebookColumnAsync(classroomId, title, maxScore, sort
   return { id: data.id, title: data.title, max: Number(data.max_score) || 10, term: data.term }
 }
 
+export async function updateGradebookColumnAsync(itemId, { title, maxScore }) {
+  const sb = ensureSupabase()
+  const { data, error } = await sb
+    .from('gradebook_items')
+    .update({
+      title: String(title || '').trim() || 'ช่องคะแนน',
+      max_score: Math.max(1, Number(maxScore) || 10),
+    })
+    .eq('id', itemId)
+    .select()
+    .single()
+  if (error) throw error
+  return { id: data.id, title: data.title, max: Number(data.max_score) || 10, term: data.term }
+}
+
+export async function deleteGradebookColumnAsync(itemId) {
+  const sb = ensureSupabase()
+  const { error } = await sb.from('gradebook_items').delete().eq('id', itemId)
+  if (error) throw error
+}
+
 export async function saveGradebookScoreAsync(itemId, studentId, score) {
   const sb = ensureSupabase()
   if (score === '' || score === null || score === undefined) {

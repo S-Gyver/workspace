@@ -31,6 +31,7 @@ import {
   clearStudentDevicesAsync,
   closeCheckinRoundAsync,
   createClassroomAsync,
+  deleteGradebookColumnAsync,
   deleteStudentAsync,
   fetchClassroomsAsync,
   getCheckinRoundAsync,
@@ -40,6 +41,7 @@ import {
   saveGradebookScoreAsync,
   setAttendanceAsync,
   startCheckinRoundAsync,
+  updateGradebookColumnAsync,
 } from '../../lib/classroomStore'
 import { supabase } from '../../lib/supabase'
 import { convertImageToWebP } from '../../lib/imageUtils'
@@ -180,6 +182,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const [newStuAvatar, setNewStuAvatar] = useState('')
 
   const [showAddCol, setShowAddCol] = useState(false)
+  const [editingColId, setEditingColId] = useState(null)
   const [newColTitle, setNewColTitle] = useState('')
   const [newColMax, setNewColMax] = useState('10')
 
@@ -620,26 +623,74 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     }
   }
 
+  const openAddColumnModal = () => {
+    setEditingColId(null)
+    setNewColTitle('')
+    setNewColMax('10')
+    setShowAddCol(true)
+  }
+
+  const openEditColumnModal = (col) => {
+    setEditingColId(col.id)
+    setNewColTitle(col.title || '')
+    setNewColMax(String(col.max ?? 10))
+    setShowAddCol(true)
+  }
+
   const handleAddColumn = async (e) => {
     e.preventDefault()
     if (!newColTitle.trim() || !activeClass) return
     try {
-      const col = await addGradebookColumnAsync(
-        activeClass.id,
-        newColTitle.trim(),
-        Number(newColMax) || 10,
-        activeClass.columns.length + 1
-      )
+      if (editingColId) {
+        const updated = await updateGradebookColumnAsync(editingColId, {
+          title: newColTitle.trim(),
+          maxScore: Number(newColMax) || 10,
+        })
+        updateActiveClassLocal((cls) => ({
+          ...cls,
+          columns: cls.columns.map((c) => (c.id === updated.id ? updated : c)),
+        }))
+        setEditingColId(null)
+        setNewColTitle('')
+        setNewColMax('10')
+        setShowAddCol(false)
+        onToast(`อัปเดตช่อง "${updated.title}" (เต็ม ${updated.max}) แล้ว`)
+      } else {
+        const col = await addGradebookColumnAsync(
+          activeClass.id,
+          newColTitle.trim(),
+          Number(newColMax) || 10,
+          activeClass.columns.length + 1
+        )
+        updateActiveClassLocal((cls) => ({
+          ...cls,
+          columns: [...cls.columns, col],
+        }))
+        setNewColTitle('')
+        setNewColMax('10')
+        setShowAddCol(false)
+        onToast(`เพิ่มช่องคะแนน "${col.title}" เรียบร้อยแล้ว`)
+      }
+    } catch (err) {
+      onToast(err?.message || 'บันทึกช่องคะแนนไม่สำเร็จ')
+    }
+  }
+
+  const handleDeleteColumn = async () => {
+    if (!editingColId || !activeClass) return
+    if (!window.confirm(`ยืนยันการลบช่องคะแนน "${newColTitle}" และคะแนนในช่องนี้ทั้งหมด?`)) return
+    try {
+      await deleteGradebookColumnAsync(editingColId)
+      const targetId = editingColId
       updateActiveClassLocal((cls) => ({
         ...cls,
-        columns: [...cls.columns, col],
+        columns: cls.columns.filter((c) => c.id !== targetId),
       }))
-      setNewColTitle('')
-      setNewColMax('10')
+      setEditingColId(null)
       setShowAddCol(false)
-      onToast(`เพิ่มช่องคะแนน "${col.title}" เรียบร้อยแล้ว`)
+      onToast(`ลบช่องคะแนน "${newColTitle}" แล้ว`)
     } catch (err) {
-      onToast(err?.message || 'เพิ่มช่องคะแนนไม่สำเร็จ')
+      onToast(err?.message || 'ลบช่องคะแนนไม่สำเร็จ')
     }
   }
 
@@ -1269,7 +1320,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setShowAddCol(true)}
+                    onClick={openAddColumnModal}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -1284,9 +1335,20 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                         <th className="px-4 py-3 font-semibold">เลขที่</th>
                         <th className="px-4 py-3 font-semibold">นักเรียน</th>
                         {activeClass.columns.map((col) => (
-                          <th key={col.id} className="px-2.5 py-3 text-center">
-                            <div className="font-bold text-[#1C1917]">{col.title}</div>
-                            <div className="font-mono text-[10px] font-normal text-[#78716C]">เต็ม {col.max}</div>
+                          <th key={col.id} className="px-2.5 py-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => openEditColumnModal(col)}
+                              title="คลิกเพื่อแก้ไขชื่อช่องหรือคะแนนเต็ม"
+                              className="group inline-flex flex-col items-center rounded-lg px-2 py-1 transition hover:bg-[#E6F0EA]"
+                            >
+                              <span className="font-bold text-[#1C1917] group-hover:text-[#1B4332]">
+                                {col.title}
+                              </span>
+                              <span className="font-mono text-[10px] font-semibold text-[#78716C] underline decoration-dotted underline-offset-2 group-hover:text-[#1B4332]">
+                                เต็ม {col.max}
+                              </span>
+                            </button>
                           </th>
                         ))}
                         <th className="px-4 py-3 text-center font-bold text-[#1C1917]">รวม ({totalMaxScore})</th>
@@ -1784,31 +1846,58 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
           <form onSubmit={handleAddColumn} className="w-full max-w-sm space-y-3 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-5 text-[#1C1917] shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">เพิ่มช่องคะแนนใหม่</h3>
-              <button type="button" onClick={() => setShowAddCol(false)} className="text-[#78716C] hover:text-[#1C1917]">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">
+                {editingColId ? 'แก้ไขช่องคะแนน' : 'เพิ่มช่องคะแนนใหม่'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddCol(false)
+                  setEditingColId(null)
+                }}
+                className="text-[#78716C] hover:text-[#1C1917]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <input
-              type="text"
-              required
-              value={newColTitle}
-              onChange={(e) => setNewColTitle(e.target.value)}
-              placeholder="ชื่อช่องคะแนน (เช่น ใบงาน 1)"
-              className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-            />
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={newColMax}
-              onChange={(e) => setNewColMax(e.target.value)}
-              placeholder="คะแนนเต็ม"
-              className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-            />
-            <button type="submit" className="w-full rounded-lg bg-[#1B4332] py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]">
-              เพิ่มช่องคะแนน
-            </button>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-[#57534E]">ชื่อช่องคะแนน</label>
+              <input
+                type="text"
+                required
+                value={newColTitle}
+                onChange={(e) => setNewColTitle(e.target.value)}
+                placeholder="ชื่อช่องคะแนน (เช่น ใบงาน 1)"
+                className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-[#57534E]">คะแนนเต็ม</label>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={newColMax}
+                onChange={(e) => setNewColMax(e.target.value)}
+                placeholder="คะแนนเต็ม"
+                className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              {editingColId && (
+                <button
+                  type="button"
+                  onClick={handleDeleteColumn}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#EAB8B8] bg-[#FEE2E2]/60 px-3 py-2 text-xs font-bold text-[#991B1B] hover:bg-[#FEE2E2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  ลบช่อง
+                </button>
+              )}
+              <button type="submit" className="flex-1 rounded-lg bg-[#1B4332] py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]">
+                {editingColId ? 'บันทึกการแก้ไข' : 'เพิ่มช่องคะแนน'}
+              </button>
+            </div>
           </form>
         </div>
       )}
