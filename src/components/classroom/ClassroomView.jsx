@@ -100,6 +100,25 @@ function formatThaiTime(isoTs) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} น.`
 }
 
+function parseClassSortKey(classLevel = '') {
+  const m = String(classLevel || '').match(/(\d+)\s*\/\s*(\d+)/)
+  if (m) return [Number(m[1]), Number(m[2]), String(classLevel)]
+  const numOnly = String(classLevel || '').match(/(\d+)/)
+  if (numOnly) return [Number(numOnly[1]), 0, String(classLevel)]
+  return [9999, 9999, String(classLevel || 'zzz')]
+}
+
+function sortStudentsByClassAndNo(list = []) {
+  return [...list].sort((a, b) => {
+    const [ay, as, astr] = parseClassSortKey(a.classLevel)
+    const [by, bs, bstr] = parseClassSortKey(b.classLevel)
+    if (ay !== by) return ay - by
+    if (as !== bs) return as - bs
+    if (astr !== bstr) return astr.localeCompare(bstr, 'th')
+    return (Number(a.no) || 0) - (Number(b.no) || 0)
+  })
+}
+
 export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -145,6 +164,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
 
   // Other Modals
   const [showQrModal, setShowQrModal] = useState(false)
+  const [previewPhotoStudent, setPreviewPhotoStudent] = useState(null)
   const [showCheckinLobby, setShowCheckinLobby] = useState(false)
   const [checkinRound, setCheckinRound] = useState(null)
   const [lateMinutesInput, setLateMinutesInput] = useState(10)
@@ -961,7 +981,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                   {activeClass.students.length === 0 ? (
                     <div className="py-12 text-center text-xs text-[#78716C]">ยังไม่มีรายชื่อนักเรียน</div>
                   ) : (
-                    activeClass.students.map((stu) => {
+                    sortStudentsByClassAndNo(activeClass.students).map((stu, idx) => {
                       const st = activeClass.attendance[stu.id] || 'present'
                       return (
                         <div
@@ -969,11 +989,29 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#F7F5F0]/50"
                         >
                           <div className="flex items-center gap-3">
-                            <span className="w-6 font-mono text-xs text-[#78716C] tabular-nums">{stu.no}.</span>
-                            <img src={stu.avatar} alt={stu.nickname} className="h-8 w-8 rounded-full border border-[#E2DDD2] bg-[#F7F5F0] object-cover" />
+                            <span className="w-7 font-mono text-xs font-bold text-[#78716C] tabular-nums">
+                              {idx + 1}.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPhotoStudent(stu)}
+                              className="group relative shrink-0 overflow-hidden rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] transition hover:scale-105 hover:border-[#1B4332]"
+                              title="คลิกเพื่อดูรูปขนาดใหญ่"
+                            >
+                              <img
+                                src={stu.avatar}
+                                alt={stu.nickname}
+                                className="h-10 w-10 object-cover"
+                              />
+                            </button>
                             <div>
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-bold text-[#1C1917]">{stu.nickname}</span>
+                                <span className="text-xs font-extrabold text-[#1C1917]">{stu.nickname}</span>
+                                {stu.classLevel && (
+                                  <span className="rounded-md bg-[#EFECE4] px-1.5 py-0.5 text-[10px] font-bold text-[#1B4332]">
+                                    {stu.classLevel}
+                                  </span>
+                                )}
                                 {activeClass.attendanceMeta?.[stu.id]?.deviceId && (
                                   <span className="inline-flex items-center gap-1 rounded bg-[#E6F0EA] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1B4332]">
                                     <Smartphone className="h-2.5 w-2.5" />
@@ -984,7 +1022,9 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#78716C]">{stu.fullName}</div>
+                              <div className="mt-0.5 text-[11px] text-[#78716C]">
+                                {stu.fullName} • เลขที่ {stu.no}
+                              </div>
                             </div>
                           </div>
 
@@ -2055,6 +2095,50 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
           </div>
         )
       })()}
+
+      {/* Large Student Photo Popup */}
+      {previewPhotoStudent && (
+        <div
+          onClick={() => setPreviewPhotoStudent(null)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl"
+          >
+            <div className="relative bg-[#F7F5F0]">
+              <button
+                type="button"
+                onClick={() => setPreviewPhotoStudent(null)}
+                className="absolute right-3 top-3 rounded-full bg-black/55 p-1.5 text-white transition hover:bg-black/75"
+                title="ปิด"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <img
+                src={previewPhotoStudent.avatar}
+                alt={previewPhotoStudent.nickname}
+                className="aspect-square w-full object-cover"
+              />
+            </div>
+            <div className="p-4 text-center">
+              <div className="flex items-center justify-center gap-2">
+                <span className="text-base font-extrabold text-[#1C1917]">
+                  {previewPhotoStudent.nickname}
+                </span>
+                {previewPhotoStudent.classLevel && (
+                  <span className="rounded-md bg-[#E6F0EA] px-2 py-0.5 text-xs font-bold text-[#1B4332]">
+                    {previewPhotoStudent.classLevel}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 text-xs text-[#78716C]">
+                {previewPhotoStudent.fullName} • เลขที่ {previewPhotoStudent.no}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
