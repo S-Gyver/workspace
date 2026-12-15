@@ -957,7 +957,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
             {activeTab === 'attendance' && (
               <div className="mt-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <div className="inline-flex items-center gap-2 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#1C1917]">
                       <Calendar className="h-3.5 w-3.5 text-[#1B4332]" />
                       <span>{formatThaiDate(attendDate)}</span>
@@ -980,31 +980,33 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#57534E]">
-                    <span>มา <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
-                    <span>สาย <strong className="font-mono text-[#B45309]">{attCounts.late}</strong></span>
-                    <span>ลา <strong className="font-mono text-[#57534E]">{attCounts.leave}</strong></span>
-                    <span>ขาด <strong className="font-mono text-[#991B1B]">{attCounts.absent}</strong></span>
-                  </div>
-                </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleOpenCheckinLobby}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        เปิด QR เช็กชื่อสด (Lobby)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleMarkAllPresent}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        เช็กมาครบทุกคน
+                      </button>
+                    </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={handleOpenCheckinLobby}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
-                  >
-                    <QrCode className="h-3.5 w-3.5" />
-                    เปิด QR เช็กชื่อสด (Lobby)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleMarkAllPresent}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    เช็กมาครบทุกคน
-                  </button>
+                    <div className="flex flex-wrap items-center gap-3 border-l border-[#E2DDD2] pl-3 text-xs font-semibold text-[#57534E]">
+                      <span>มา <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
+                      <span>สาย <strong className="font-mono text-[#B45309]">{attCounts.late}</strong></span>
+                      <span>ลา <strong className="font-mono text-[#57534E]">{attCounts.leave}</strong></span>
+                      <span>ขาด <strong className="font-mono text-[#991B1B]">{attCounts.absent}</strong></span>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="divide-y divide-[#EFECE4] overflow-hidden rounded-xl border border-[#E2DDD2] bg-[#FFFDF9]">
