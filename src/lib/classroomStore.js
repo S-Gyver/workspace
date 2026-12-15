@@ -263,6 +263,10 @@ export async function setAttendanceAsync(classroomId, studentId, status, deviceI
 }
 
 export async function markAllPresentAsync(classroomId, studentIds, attendDate = todayIsoDate()) {
+  return markStudentsStatusAsync(classroomId, studentIds, 'present', attendDate)
+}
+
+export async function markStudentsStatusAsync(classroomId, studentIds, status, attendDate = todayIsoDate()) {
   if (!studentIds.length) return
   const sb = ensureSupabase()
   const targetDate = attendDate || todayIsoDate()
@@ -270,7 +274,7 @@ export async function markAllPresentAsync(classroomId, studentIds, attendDate = 
     classroom_id: classroomId,
     student_id: sid,
     attend_date: targetDate,
-    status: 'present',
+    status,
   }))
   const { error } = await sb
     .from('attendance_records')

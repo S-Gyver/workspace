@@ -35,6 +35,7 @@ import {
   getCheckinRoundAsync,
   getStudentDevices,
   markAllPresentAsync,
+  markStudentsStatusAsync,
   saveGradebookScoreAsync,
   setAttendanceAsync,
   startCheckinRoundAsync,
@@ -385,6 +386,35 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     }
   }
 
+  const handleSaveCheckinLobby = async () => {
+    if (!activeClass) return
+    try {
+      // ปิดรับสแกนรอบนี้ก่อน
+      if (checkinRound?.isOpen) {
+        const closed = await closeCheckinRoundAsync(activeClass.id, checkinRound)
+        setCheckinRound(closed)
+      }
+      // บันทึกคนที่ไม่ได้สแกนให้เป็น "ขาด" (ไม่ทับคนที่สแกนมา/สาย หรือลาไว้แล้ว)
+      const absentIds = activeClass.students
+        .filter((s) => {
+          const st = activeClass.attendance[s.id]
+          return st !== 'present' && st !== 'late' && st !== 'leave'
+        })
+        .map((s) => s.id)
+
+      if (absentIds.length > 0) {
+        await markStudentsStatusAsync(activeClass.id, absentIds, 'absent', attendDate)
+      }
+      await refreshClassrooms(true)
+      setShowCheckinLobby(false)
+      onToast(
+        `บันทึกผลเช็กชื่อแล้ว (มา ${attCounts.present} • สาย ${attCounts.late} • ลา ${attCounts.leave} • ขาด ${absentIds.length})`
+      )
+    } catch (err) {
+      onToast(err?.message || 'บันทึกผลเช็กชื่อไม่สำเร็จ')
+    }
+  }
+
   // Supabase Realtime: อัปเดตรายชื่อทันทีเมื่อนักเรียนสแกน QR จากมือถือ/iPad
   useEffect(() => {
     if (!supabase) return
@@ -574,11 +604,11 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
 
   const attCounts = (activeClass?.students || []).reduce(
     (acc, s) => {
-      const st = activeClass.attendance[s.id] || 'present'
+      const st = activeClass.attendance[s.id] || 'absent'
       acc[st] = (acc[st] || 0) + 1
       return acc
     },
-    { present: 0, late: 0, absent: 0, leave: 0 }
+    { present: 0, late: 0, leave: 0, absent: 0 }
   )
 
   const totalMaxScore = (activeClass?.columns || []).reduce((sum, c) => sum + Number(c.max || 0), 0)
@@ -951,10 +981,10 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#57534E]">
-                    <span>มาเรียน <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
+                    <span>มา <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
                     <span>สาย <strong className="font-mono text-[#B45309]">{attCounts.late}</strong></span>
-                    <span>ขาด <strong className="font-mono text-[#991B1B]">{attCounts.absent}</strong></span>
                     <span>ลา <strong className="font-mono text-[#57534E]">{attCounts.leave}</strong></span>
+                    <span>ขาด <strong className="font-mono text-[#991B1B]">{attCounts.absent}</strong></span>
                   </div>
                 </div>
 
@@ -982,7 +1012,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                     <div className="py-12 text-center text-xs text-[#78716C]">ยังไม่มีรายชื่อนักเรียน</div>
                   ) : (
                     sortStudentsByClassAndNo(activeClass.students).map((stu, idx) => {
-                      const st = activeClass.attendance[stu.id] || 'present'
+                      const st = activeClass.attendance[stu.id] || 'absent'
                       return (
                         <div
                           key={stu.id}
@@ -1032,8 +1062,8 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                             {[
                               { id: 'present', label: 'มา', active: 'bg-[#1B4332] text-white' },
                               { id: 'late', label: 'สาย', active: 'bg-[#B45309] text-white' },
-                              { id: 'absent', label: 'ขาด', active: 'bg-[#991B1B] text-white' },
                               { id: 'leave', label: 'ลา', active: 'bg-[#57534E] text-white' },
+                              { id: 'absent', label: 'ขาด', active: 'bg-[#991B1B] text-white' },
                             ].map((opt) => (
                               <button
                                 key={opt.id}
@@ -2005,9 +2035,17 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                           onClick={handleCloseCheckinRound}
                           className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-4 py-2 text-xs font-bold text-[#991B1B] hover:bg-[#FECACA]"
                         >
-                          ปิดรับเช็กชื่อ
+                          ปิดรับสแกน
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={handleSaveCheckinLobby}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#E6F0EA] px-4 py-2 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        บันทึกผลเช็กชื่อ
+                      </button>
                     </div>
                   </div>
 
