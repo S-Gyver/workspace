@@ -106,14 +106,14 @@ function mapClassroomRow(row, students = [], attendanceRows = [], gradeItems = [
   }
 }
 
-export async function fetchClassroomsAsync() {
+export async function fetchClassroomsAsync(attendDate = todayIsoDate()) {
   const sb = ensureSupabase()
-  const today = todayIsoDate()
+  const targetDate = attendDate || todayIsoDate()
 
   const [clsRes, stuRes, attRes, itemRes, scoreRes] = await Promise.all([
     sb.from('classrooms').select('*').order('created_at', { ascending: false }),
     sb.from('classroom_students').select('*').order('student_no', { ascending: true }),
-    sb.from('attendance_records').select('*').eq('attend_date', today),
+    sb.from('attendance_records').select('*').eq('attend_date', targetDate),
     sb.from('gradebook_items').select('*').order('sort_order', { ascending: true }),
     sb.from('gradebook_scores').select('*'),
   ])
@@ -244,12 +244,12 @@ export async function clearClassroomDevicesAsync(classroomId) {
   if (error) throw error
 }
 
-export async function setAttendanceAsync(classroomId, studentId, status, deviceInfo = null) {
+export async function setAttendanceAsync(classroomId, studentId, status, deviceInfo = null, attendDate = todayIsoDate()) {
   const sb = ensureSupabase()
   const payload = {
     classroom_id: classroomId,
     student_id: studentId,
-    attend_date: todayIsoDate(),
+    attend_date: attendDate || todayIsoDate(),
     status,
   }
   if (deviceInfo?.deviceId) {
@@ -262,14 +262,14 @@ export async function setAttendanceAsync(classroomId, studentId, status, deviceI
   if (error) throw error
 }
 
-export async function markAllPresentAsync(classroomId, studentIds) {
+export async function markAllPresentAsync(classroomId, studentIds, attendDate = todayIsoDate()) {
   if (!studentIds.length) return
   const sb = ensureSupabase()
-  const today = todayIsoDate()
+  const targetDate = attendDate || todayIsoDate()
   const rows = studentIds.map((sid) => ({
     classroom_id: classroomId,
     student_id: sid,
-    attend_date: today,
+    attend_date: targetDate,
     status: 'present',
   }))
   const { error } = await sb
