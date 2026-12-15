@@ -631,6 +631,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     setEditingColId(null)
     setNewColTitle('')
     setNewColMax('10')
+    setImportSessionId('')
     setShowAddCol(true)
   }
 
@@ -643,34 +644,62 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   }
 
   const handleImportScoresFromSession = async () => {
-    if (!editingColId || !activeClass || !importSessionId) {
+    if (!activeClass || !importSessionId) {
       onToast('กรุณาเลือกชุดเก็บคะแนนที่ต้องการนำเข้า')
       return
     }
     setImportingScores(true)
     try {
-      const targetMax = Number(newColMax) || 10
+      const ses = roomSessions.find((s) => s.id === importSessionId)
+      const targetTitle = newColTitle.trim() || ses?.title || 'เก็บคะแนน'
+      const targetMax = Number(newColMax) || ses?.maxScore || 10
+      let targetColId = editingColId
+      let createdCol = null
+
+      // ถ้าอยู่ในโหมด "เพิ่มช่องคะแนนใหม่" -> สร้างช่องใหม่ก่อนแล้วดึงคะแนนใส่ทันที
+      if (!targetColId) {
+        createdCol = await addGradebookColumnAsync(
+          activeClass.id,
+          targetTitle,
+          targetMax,
+          activeClass.columns.length + 1
+        )
+        targetColId = createdCol.id
+      }
+
       const res = await importSessionScoresToColumnAsync({
         classroom: activeClass,
         sessionId: importSessionId,
-        itemId: editingColId,
+        itemId: targetColId,
         targetMaxScore: targetMax,
       })
-      if (res.importedCount === 0) {
-        onToast('ยังไม่มีผลคะแนนของผู้เข้าสอบในชุดเก็บคะแนนนี้')
-        return
-      }
+
       updateActiveClassLocal((cls) => {
+        const nextCols = createdCol ? [...cls.columns, createdCol] : cls.columns
         const nextScores = { ...cls.scores }
         Object.entries(res.nextScoresByStudent).forEach(([stuId, scoreVal]) => {
-          nextScores[stuId] = { ...(nextScores[stuId] || {}), [editingColId]: scoreVal }
+          nextScores[stuId] = { ...(nextScores[stuId] || {}), [targetColId]: scoreVal }
         })
-        return { ...cls, scores: nextScores }
+        return { ...cls, columns: nextCols, scores: nextScores }
       })
-      const ses = roomSessions.find((s) => s.id === importSessionId)
+
       setShowAddCol(false)
       setEditingColId(null)
-      onToast(`นำเข้าคะแนนจาก "${ses?.title || 'ชุดเก็บคะแนน'}" เข้าช่อง "${newColTitle}" แล้ว (${res.importedCount} คน)`)
+      setNewColTitle('')
+      setNewColMax('10')
+      setImportSessionId('')
+
+      if (res.importedCount === 0) {
+        onToast(
+          createdCol
+            ? `สร้างช่อง "${targetTitle}" แล้ว (ยังไม่มีผู้ส่งคำตอบในชุดเก็บคะแนนนี้)`
+            : 'ยังไม่มีผลคะแนนของผู้เข้าสอบในชุดเก็บคะแนนนี้'
+        )
+      } else {
+        onToast(
+          `นำเข้าคะแนนจาก "${ses?.title || 'ชุดเก็บคะแนน'}" เข้าช่อง "${targetTitle}" แล้ว (${res.importedCount} คน)`
+        )
+      }
     } catch (err) {
       onToast(err?.message || 'นำเข้าคะแนนไม่สำเร็จ')
     } finally {
@@ -1925,42 +1954,54 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
               />
             </div>
 
-            {editingColId && (
-              <div className="space-y-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-3">
-                <div className="text-[11px] font-extrabold text-[#1B4332]">
-                  นำเข้าคะแนนจากแท็บ "เก็บคะแนน"
-                </div>
-                {roomSessions.length === 0 ? (
-                  <div className="text-[11px] text-[#57534E]">
-                    ยังไม่มีชุดเก็บคะแนนในห้องนี้ (เพิ่มได้ที่แท็บ เก็บคะแนน)
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    <select
-                      value={importSessionId}
-                      onChange={(e) => setImportSessionId(e.target.value)}
-                      className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] outline-none focus:border-[#1B4332]"
-                    >
-                      <option value="">-- เลือกชุดเก็บคะแนน --</option>
-                      {roomSessions.map((ses) => (
-                        <option key={ses.id} value={ses.id}>
-                          {ses.title} (PIN {ses.pinCode} • เต็ม {ses.maxScore})
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={!importSessionId || importingScores}
-                      onClick={handleImportScoresFromSession}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#1B4332] bg-white py-1.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9] disabled:opacity-45"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      {importingScores ? 'กำลังนำเข้าคะแนน...' : 'Import คะแนนเข้าช่องนี้'}
-                    </button>
-                  </div>
-                )}
+            <div className="space-y-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-3">
+              <div className="text-[11px] font-extrabold text-[#1B4332]">
+                นำเข้าคะแนนจากแท็บ "เก็บคะแนน"
               </div>
-            )}
+              {roomSessions.length === 0 ? (
+                <div className="text-[11px] text-[#57534E]">
+                  ยังไม่มีชุดเก็บคะแนนในห้องนี้ (เพิ่มได้ที่แท็บ เก็บคะแนน)
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <select
+                    value={importSessionId}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setImportSessionId(id)
+                      if (!editingColId && id) {
+                        const found = roomSessions.find((s) => s.id === id)
+                        if (found) {
+                          if (!newColTitle.trim()) setNewColTitle(found.title)
+                          setNewColMax(String(found.maxScore || 10))
+                        }
+                      }
+                    }}
+                    className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] outline-none focus:border-[#1B4332]"
+                  >
+                    <option value="">-- เลือกชุดเก็บคะแนน --</option>
+                    {roomSessions.map((ses) => (
+                      <option key={ses.id} value={ses.id}>
+                        {ses.title} (PIN {ses.pinCode} • เต็ม {ses.maxScore})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!importSessionId || importingScores}
+                    onClick={handleImportScoresFromSession}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#1B4332] bg-white py-1.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9] disabled:opacity-45"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {importingScores
+                      ? 'กำลังนำเข้าคะแนน...'
+                      : editingColId
+                      ? 'Import คะแนนเข้าช่องนี้'
+                      : 'สร้างช่อง & Import คะแนนเลย'}
+                  </button>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center gap-2 pt-1">
               {editingColId && (
