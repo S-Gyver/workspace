@@ -412,9 +412,33 @@ export default function ScoringLobbyModal({
                                   {att.scaledScore}/{liveSession.maxScore} ({att.percent}%)
                                 </span>
                               </div>
+                            ) : liveSession.status === 'RUNNING' ? (
+                              <div className="mt-1 space-y-1">
+                                <div className="flex items-center justify-between text-[10px] font-bold text-[#57534E]">
+                                  <span>ทำไปแล้ว</span>
+                                  <span className="font-mono text-[#1B4332]">
+                                    {att.answeredCount || 0}/{att.rawTotal || liveSession.questionCount} ข้อ
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2DDD2]">
+                                  <div
+                                    className="h-full rounded-full bg-[#1B4332] transition-all duration-300"
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.round(
+                                          ((att.answeredCount || 0) /
+                                            Math.max(1, att.rawTotal || liveSession.questionCount)) *
+                                            100
+                                        )
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
                             ) : (
                               <div className="mt-0.5 text-[10px] font-semibold text-[#78716C]">
-                                {liveSession.status === 'RUNNING' ? 'กำลังทำคำถาม...' : 'พร้อมเริ่มแล้ว'}
+                                พร้อมเริ่มแล้ว
                               </div>
                             )}
                           </div>

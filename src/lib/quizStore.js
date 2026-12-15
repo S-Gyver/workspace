@@ -353,6 +353,7 @@ export async function fetchSessionAttemptsAsync(sessionId) {
     status: row.status || 'WAITING',
     rawScore: Number(row.raw_score) || 0,
     rawTotal: Number(row.raw_total) || 0,
+    answeredCount: Array.isArray(row.answers) ? row.answers.length : 0,
     scaledScore: Number(row.scaled_score) || 0,
     percent: Number(row.percent) || 0,
     isPassed: Boolean(row.is_passed),
@@ -426,6 +427,19 @@ export async function joinExamSessionAsync({ sessionId, studentId = null, studen
       isPassed: false,
     },
   }
+}
+
+export async function updateExamAttemptProgressAsync(attemptId, { totalCount, answers }) {
+  if (!supabase || !attemptId) return
+  await supabase
+    .from('exam_attempts')
+    .update({
+      status: 'RUNNING',
+      raw_total: Number(totalCount) || 0,
+      answers: Array.isArray(answers) ? answers : [],
+    })
+    .eq('id', attemptId)
+    .neq('status', 'SUBMITTED')
 }
 
 export async function submitExamAttemptAsync(attemptId, { rawScore, rawTotal, scaledScore, percent, isPassed, answers }) {

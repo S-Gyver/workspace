@@ -11,6 +11,7 @@ import {
   getQuizByIdAsync,
   joinExamSessionAsync,
   submitExamAttemptAsync,
+  updateExamAttemptProgressAsync,
 } from '../../lib/quizStore'
 
 const LETTERS = ['A', 'B', 'C', 'D']
@@ -179,6 +180,23 @@ export default function StudentExamPage() {
       return
     }
     setAttempt(res.attempt)
+  }
+
+  const handlePickAnswer = (qIdx, cIdx) => {
+    setAnswers((prev) => {
+      const next = { ...prev, [qIdx]: cIdx }
+      if (attempt?.id && attempt.status !== 'SUBMITTED') {
+        const progressRows = Object.entries(next).map(([idx, picked]) => ({
+          questionId: paper[Number(idx)]?.id || idx,
+          picked,
+        }))
+        updateExamAttemptProgressAsync(attempt.id, {
+          totalCount: paper.length,
+          answers: progressRows,
+        }).catch(() => {})
+      }
+      return next
+    })
   }
 
   const handleSubmitExam = async () => {
@@ -423,7 +441,7 @@ export default function StudentExamPage() {
                           <button
                             key={cIdx}
                             type="button"
-                            onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: cIdx }))}
+                            onClick={() => handlePickAnswer(qIdx, cIdx)}
                             className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
                               selected
                                 ? 'border-[#1B4332] bg-[#1B4332] text-[#FFFDF9]'
