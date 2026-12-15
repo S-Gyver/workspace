@@ -895,7 +895,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                   </button>
                 </div>
 
-                <div className="overflow-hidden rounded-xl border border-[#E2DDD2] bg-[#FFFDF9]">
+                <div className="overflow-x-auto rounded-xl border border-[#E2DDD2] bg-[#FFFDF9]">
                   {filteredStudents.length === 0 ? (
                     <div className="py-14 text-center text-xs text-[#78716C]">
                       ยังไม่มีรายชื่อนักเรียนในห้องนี้ กด "QR เข้าห้อง" หรือ "เพิ่มนักเรียน"
@@ -904,38 +904,50 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-[#E2DDD2] bg-[#F7F5F0]/70 text-[#78716C]">
-                          <th className="w-14 px-4 py-2.5 font-semibold">เลขที่</th>
-                          <th className="px-4 py-2.5 font-semibold">นักเรียน</th>
-                          <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">ชื่อ-นามสกุล</th>
-                          <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">ชั้น</th>
-                          <th className="hidden px-4 py-2.5 font-semibold md:table-cell">เครื่องที่ผูกไว้</th>
+                          <th className="w-12 px-4 py-2.5 font-semibold whitespace-nowrap">ที่</th>
+                          <th className="w-16 px-3 py-2.5 font-semibold whitespace-nowrap">รูป</th>
+                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ชื่อเล่น</th>
+                          <th className="hidden px-3 py-2.5 font-semibold whitespace-nowrap sm:table-cell">ชื่อจริง-นามสกุล</th>
+                          <th className="hidden px-3 py-2.5 font-semibold whitespace-nowrap sm:table-cell">ชั้น</th>
+                          <th className="hidden w-16 px-3 py-2.5 text-center font-semibold whitespace-nowrap sm:table-cell">เลขที่</th>
+                          <th className="hidden px-3 py-2.5 font-semibold whitespace-nowrap md:table-cell">เครื่องที่ผูกไว้</th>
                           <th className="w-20 px-4 py-2.5 text-right font-semibold" />
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EFECE4]">
-                        {filteredStudents.map((stu) => {
+                        {sortStudentsByClassAndNo(filteredStudents).map((stu, idx) => {
                           const devs = getStudentDevices(stu)
                           return (
                             <tr key={stu.id} className="transition hover:bg-[#F7F5F0]/60">
-                              <td className="px-4 py-3 font-mono text-[#78716C] tabular-nums">{stu.no}</td>
-                              <td className="px-4 py-3">
-                                <div className="flex items-center gap-3">
+                              <td className="px-4 py-3 font-mono font-bold text-[#78716C] tabular-nums">{idx + 1}</td>
+                              <td className="px-3 py-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewPhotoStudent(stu)}
+                                  className="overflow-hidden rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] transition hover:scale-105 hover:border-[#1B4332]"
+                                  title="คลิกเพื่อดูรูปขนาดใหญ่"
+                                >
                                   <img
                                     src={stu.avatar}
                                     alt={stu.nickname}
-                                    className="h-8 w-8 rounded-full border border-[#E2DDD2] bg-[#F7F5F0] object-cover"
+                                    className="h-9 w-9 object-cover"
                                   />
-                                  <div>
-                                    <div className="font-bold text-[#1C1917]">{stu.nickname}</div>
-                                    <div className="text-[11px] text-[#78716C] sm:hidden">{stu.fullName}</div>
-                                  </div>
+                                </button>
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="font-extrabold text-[#1C1917]">{stu.nickname}</div>
+                                <div className="text-[11px] text-[#78716C] sm:hidden">
+                                  {stu.fullName} {stu.classLevel ? `• ${stu.classLevel}` : ''} • เลขที่ {stu.no}
                                 </div>
                               </td>
-                              <td className="hidden px-4 py-3 text-[#57534E] sm:table-cell">{stu.fullName}</td>
-                              <td className="hidden px-4 py-3 text-[#57534E] sm:table-cell">
+                              <td className="hidden px-3 py-3 text-[#57534E] sm:table-cell">{stu.fullName}</td>
+                              <td className="hidden px-3 py-3 text-[#57534E] sm:table-cell">
                                 {stu.classLevel || '-'}
                               </td>
-                              <td className="hidden px-4 py-3 md:table-cell">
+                              <td className="hidden px-3 py-3 text-center font-mono text-[#57534E] tabular-nums sm:table-cell">
+                                {stu.no}
+                              </td>
+                              <td className="hidden px-3 py-3 md:table-cell">
                                 {devs.length === 0 ? (
                                   <span className="text-[11px] text-[#A8A29E]">ยังไม่ผูกเครื่อง</span>
                                 ) : (
@@ -1003,62 +1015,60 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
             {/* Tab 2: Attendance */}
             {activeTab === 'attendance' && (
               <div className="mt-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-3.5 py-2.5 lg:flex-nowrap">
-                  <div className="flex shrink-0 items-center gap-2">
-                    <label
-                      className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#1C1917] transition hover:border-[#1B4332]"
-                      title="คลิกเพื่อเลือกวันที่เช็กชื่อ"
-                    >
-                      <Calendar className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex items-center gap-2 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#1C1917]">
+                      <Calendar className="h-3.5 w-3.5 text-[#1B4332]" />
                       <span>{formatThaiDate(attendDate)}</span>
-                      <input
-                        type="date"
-                        value={attendDate}
-                        onChange={(e) => setAttendDate(e.target.value || getLocalTodayIso())}
-                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                      />
-                    </label>
+                    </div>
+                    <input
+                      type="date"
+                      value={attendDate}
+                      onChange={(e) => setAttendDate(e.target.value || getLocalTodayIso())}
+                      className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#1C1917] outline-none focus:border-[#1B4332] focus:bg-white"
+                      title="เลือกวันที่เช็กชื่อ"
+                    />
                     {attendDate !== getLocalTodayIso() && (
                       <button
                         type="button"
                         onClick={() => setAttendDate(getLocalTodayIso())}
-                        className="rounded-lg border border-[#D6D0C4] bg-white px-2 py-1.5 text-[11px] font-bold whitespace-nowrap text-[#1B4332] hover:border-[#1B4332]"
+                        className="rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1B4332] hover:border-[#1B4332]"
                       >
-                        วันนี้
+                        กลับวันนี้
                       </button>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={handleOpenCheckinLobby}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#FFFDF9] transition hover:bg-[#143326]"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
                       >
-                        <QrCode className="h-3.5 w-3.5 shrink-0" />
+                        <QrCode className="h-3.5 w-3.5" />
                         QR เช็กชื่อ
                       </button>
                       <button
                         type="button"
                         onClick={handleMarkAllPresent}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
                       >
-                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <Check className="h-3.5 w-3.5" />
                         มาครบทุกคน
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowExportAttModal(true)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-3.5 py-1.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
                         title="บวกคะแนนเข้าเรียนสะสมลงช่องเข้าเรียนในสมุดคะแนน"
                       >
-                        <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                        บันทึกเข้าสมุดคะแนน
+                        <GraduationCap className="h-3.5 w-3.5" />
+                        บันทึกคะแนน
                       </button>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5 border-l border-[#E2DDD2] pl-2.5 text-xs font-semibold whitespace-nowrap text-[#57534E]">
+                    <div className="flex flex-wrap items-center gap-3 border-l border-[#E2DDD2] pl-3 text-xs font-semibold text-[#57534E]">
                       <span>มา <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
                       <span>สาย <strong className="font-mono text-[#B45309]">{attCounts.late}</strong></span>
                       <span>ลา <strong className="font-mono text-[#57534E]">{attCounts.leave}</strong></span>
