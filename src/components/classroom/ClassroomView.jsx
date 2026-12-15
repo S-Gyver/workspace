@@ -988,7 +988,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
                       >
                         <QrCode className="h-3.5 w-3.5" />
-                        เปิด QR เช็กชื่อสด (Lobby)
+                        QR เช็กชื่อ
                       </button>
                       <button
                         type="button"
