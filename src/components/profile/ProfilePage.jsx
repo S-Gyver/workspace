@@ -143,7 +143,7 @@ export default function ProfilePage({
     },
     {
       id: 'gradebook',
-      title: 'ประวัติกิจกรรม & คะแนน ปพ.5',
+      title: 'ประวัติกิจกรรม & สมุดคะแนน',
       sub: 'ดูผลคะแนนสอบและตารางบันทึกคะแนนนักเรียน',
       icon: History,
       locked: !isTeacherOrAbove,
@@ -265,7 +265,7 @@ export default function ProfilePage({
             <p className="mt-1 text-xs text-[#78716C]">
               {activeTab === 'info' && 'แก้ไขชื่อแสดงผล รูปโปรไฟล์ และตรวจสอบระดับสิทธิ์บัญชีของคุณ'}
               {activeTab === 'security' && 'เปลี่ยนรหัสผ่านใหม่สำหรับเข้าสู่ระบบ Gyver Workspace'}
-              {activeTab === 'tools' && 'เข้าถึงห้องเรียน การเช็กชื่อ คะแนน ปพ.5 และเครื่องมือตามยศของคุณ'}
+              {activeTab === 'tools' && 'เข้าถึงห้องเรียน การเช็กชื่อ สมุดคะแนน และเครื่องมือตามยศของคุณ'}
             </p>
           </div>
 
