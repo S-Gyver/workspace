@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  addAttendancePointsToGradebookAsync,
   addGradebookColumnAsync,
   addStudentManualAsync,
   clearStudentDevicesAsync,
@@ -181,6 +182,16 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const [showAddCol, setShowAddCol] = useState(false)
   const [newColTitle, setNewColTitle] = useState('')
   const [newColMax, setNewColMax] = useState('10')
+
+  // Modal: บวกคะแนนเข้าเรียนลงสมุดคะแนน ปพ.5
+  const [showExportAttModal, setShowExportAttModal] = useState(false)
+  const [ptPresent, setPtPresent] = useState(1)
+  const [ptLate, setPtLate] = useState(0.5)
+  const [ptLeave, setPtLeave] = useState(0)
+  const [ptAbsent, setPtAbsent] = useState(0)
+  const [capAtMaxScore, setCapAtMaxScore] = useState(true)
+  const [exportingAttScore, setExportingAttScore] = useState(false)
+  const [exportedAttDates, setExportedAttDates] = useState({})
 
   const refreshClassrooms = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -551,6 +562,42 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
       onToast('บันทึกเช็กชื่อมาเรียนครบทุกคนเรียบร้อยแล้ว')
     } catch (err) {
       onToast(err?.message || 'บันทึกไม่สำเร็จ')
+    }
+  }
+
+  const handleConfirmExportAttendanceToGradebook = async (e) => {
+    e.preventDefault()
+    if (!activeClass) return
+    setExportingAttScore(true)
+    try {
+      const res = await addAttendancePointsToGradebookAsync({
+        classroom: activeClass,
+        pointsByStatus: {
+          present: Number(ptPresent) || 0,
+          late: Number(ptLate) || 0,
+          leave: Number(ptLeave) || 0,
+          absent: Number(ptAbsent) || 0,
+        },
+        capAtMax: capAtMaxScore,
+      })
+
+      updateActiveClassLocal((cls) => {
+        const nextCols = res.createdCol ? [res.createdCol, ...cls.columns] : cls.columns
+        const nextScores = { ...cls.scores }
+        Object.entries(res.nextScoresByStudent).forEach(([stuId, scoreVal]) => {
+          nextScores[stuId] = { ...(nextScores[stuId] || {}), [res.column.id]: scoreVal }
+        })
+        return { ...cls, columns: nextCols, scores: nextScores }
+      })
+
+      const key = `${activeClass.id}_${attendDate}`
+      setExportedAttDates((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
+      setShowExportAttModal(false)
+      onToast(`บวกคะแนนลงช่อง "${res.column.title}" ใน ปพ.5 เรียบร้อยแล้ว (${res.affectedCount} คนได้รับคะแนนเพิ่ม)`)
+    } catch (err) {
+      onToast(err?.message || 'บันทึกคะแนนลง ปพ.5 ไม่สำเร็จ')
+    } finally {
+      setExportingAttScore(false)
     }
   }
 
@@ -997,6 +1044,15 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                       >
                         <Check className="h-3.5 w-3.5" />
                         เช็กมาครบทุกคน
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowExportAttModal(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-3.5 py-1.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                        title="บวกคะแนนเข้าเรียนสะสมลงช่องเข้าเรียนในสมุดคะแนน ปพ.5"
+                      >
+                        <GraduationCap className="h-3.5 w-3.5" />
+                        บันทึกเข้า ปพ.5
                       </button>
                     </div>
 
@@ -2132,6 +2188,138 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                 </div>
               </div>
             </div>
+          </div>
+        )
+      })()}
+
+      {/* Export Attendance Score to Gradebook (ปพ.5) Modal */}
+      {showExportAttModal && activeClass && (() => {
+        const attCol = (activeClass.columns || []).find(
+          (c) => c.term === 'attendance' || String(c.title || '').includes('เข้าเรียน')
+        )
+        const alreadyCount = exportedAttDates[`${activeClass.id}_${attendDate}`] || 0
+        return (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+            <form
+              onSubmit={handleConfirmExportAttendanceToGradebook}
+              className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
+                    <GraduationCap className="h-4 w-4" />
+                    บวกคะแนนเข้าเรียนลง ปพ.5
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[#78716C]">
+                    {formatThaiDate(attendDate)} • ช่องปลายทาง:{' '}
+                    <strong className="text-[#1C1917]">
+                      {attCol ? `${attCol.title} (เต็ม ${attCol.max})` : 'เข้าเรียน (สร้างให้อัตโนมัติ เต็ม 10)'}
+                    </strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowExportAttModal(false)}
+                  className="text-[#78716C] hover:text-[#1C1917]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {alreadyCount > 0 && (
+                <div className="rounded-xl border border-[#E7D39F] bg-[#FEF3C7] px-3 py-2 text-[11px] font-bold text-[#92400E]">
+                  หมายเหตุ: วันนี้คุณบันทึกเข้า ปพ.5 ไปแล้ว {alreadyCount} ครั้ง หากกดยืนยันอีก ระบบจะบวกคะแนนเพิ่มเข้าไปอีก
+                </div>
+              )}
+
+              <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3.5 text-xs">
+                <div className="mb-2.5 font-bold text-[#57534E]">
+                  กำหนดคะแนนที่จะบวกเพิ่ม (+) ตามสถานะวันนี้:
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#1B4332]">
+                      มา ({attCounts.present} คน)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={ptPresent}
+                      onChange={(e) => setPtPresent(e.target.value)}
+                      className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold outline-none focus:border-[#1B4332]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#B45309]">
+                      สาย ({attCounts.late} คน)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={ptLate}
+                      onChange={(e) => setPtLate(e.target.value)}
+                      className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold outline-none focus:border-[#1B4332]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                      ลา ({attCounts.leave} คน)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={ptLeave}
+                      onChange={(e) => setPtLeave(e.target.value)}
+                      className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold outline-none focus:border-[#1B4332]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#991B1B]">
+                      ขาด ({attCounts.absent} คน)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={ptAbsent}
+                      onChange={(e) => setPtAbsent(e.target.value)}
+                      className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold outline-none focus:border-[#1B4332]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#57534E]">
+                <input
+                  type="checkbox"
+                  checked={capAtMaxScore}
+                  onChange={(e) => setCapAtMaxScore(e.target.checked)}
+                  className="h-4 w-4 accent-[#1B4332]"
+                />
+                <span>จำกัดคะแนนสะสมไม่ให้เกินคะแนนเต็มของช่อง ({attCol?.max || 10} คะแนน)</span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowExportAttModal(false)}
+                  className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={exportingAttScore}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+                >
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  {exportingAttScore ? 'กำลังบันทึก...' : 'ยืนยันบวกคะแนนเข้า ปพ.5'}
+                </button>
+              </div>
+            </form>
           </div>
         )
       })()}

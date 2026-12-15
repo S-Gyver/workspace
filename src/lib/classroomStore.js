@@ -319,6 +319,75 @@ export async function saveGradebookScoreAsync(itemId, studentId, score) {
   if (error) throw error
 }
 
+export async function addAttendancePointsToGradebookAsync({
+  classroom,
+  pointsByStatus = { present: 1, late: 0.5, leave: 0, absent: 0 },
+  capAtMax = true,
+}) {
+  const sb = ensureSupabase()
+  if (!classroom) throw new Error('ไม่พบห้องเรียน')
+
+  // 1) หาช่อง "เข้าเรียน" (term === 'attendance' หรือชื่อมีคำว่า เข้าเรียน) ถ้ายังไม่มีให้สร้างใหม่
+  let attCol = (classroom.columns || []).find(
+    (c) => c.term === 'attendance' || String(c.title || '').includes('เข้าเรียน')
+  )
+  let createdCol = null
+  if (!attCol) {
+    const { data, error } = await sb
+      .from('gradebook_items')
+      .insert({
+        classroom_id: classroom.id,
+        title: 'เข้าเรียน',
+        term: 'attendance',
+        max_score: 10,
+        sort_order: 0,
+      })
+      .select()
+      .single()
+    if (error) throw error
+    attCol = { id: data.id, title: data.title, max: Number(data.max_score) || 10, term: 'attendance' }
+    createdCol = attCol
+  }
+
+  // 2) คำนวณคะแนนสะสมใหม่ (+ บวกเพิ่มจากคะแนนเดิมในช่องเข้าเรียน)
+  const nowIso = new Date().toISOString()
+  const upsertRows = []
+  const nextScoresByStudent = {}
+  let affectedCount = 0
+
+  ;(classroom.students || []).forEach((stu) => {
+    const st = classroom.attendance?.[stu.id] || 'absent'
+    const delta = Number(pointsByStatus[st]) || 0
+    const prevScore = Number(classroom.scores?.[stu.id]?.[attCol.id]) || 0
+    let nextScore = Math.round((prevScore + delta) * 100) / 100
+    if (capAtMax && attCol.max > 0) {
+      nextScore = Math.min(attCol.max, nextScore)
+    }
+    if (delta > 0) affectedCount += 1
+    nextScoresByStudent[stu.id] = nextScore
+    upsertRows.push({
+      item_id: attCol.id,
+      student_id: stu.id,
+      score: nextScore,
+      updated_at: nowIso,
+    })
+  })
+
+  if (upsertRows.length > 0) {
+    const { error } = await sb
+      .from('gradebook_scores')
+      .upsert(upsertRows, { onConflict: 'item_id,student_id' })
+    if (error) throw error
+  }
+
+  return {
+    column: attCol,
+    createdCol,
+    nextScoresByStudent,
+    affectedCount,
+  }
+}
+
 // ====================================================
 // Student Scan & Multi-Device Binding (100% Supabase)
 // ====================================================
