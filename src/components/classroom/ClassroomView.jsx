@@ -47,6 +47,7 @@ import {
 } from '../../lib/classroomStore'
 import { supabase } from '../../lib/supabase'
 import { convertImageToWebP } from '../../lib/imageUtils'
+import ScoringLobbyModal from './ScoringLobbyModal'
 import {
   createClassroomSessionAsync,
   deleteClassroomSessionAsync,
@@ -170,6 +171,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
 
   // Other Modals
   const [showQrModal, setShowQrModal] = useState(false)
+  const [activeLobbySession, setActiveLobbySession] = useState(null)
   const [previewPhotoStudent, setPreviewPhotoStudent] = useState(null)
   const [showCheckinLobby, setShowCheckinLobby] = useState(false)
   const [checkinRound, setCheckinRound] = useState(null)
@@ -1365,9 +1367,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                           </div>
                           <button
                             type="button"
-                            onClick={() =>
-                              onToast(`เปิดเก็บคะแนน "${ses.title}" (PIN: ${ses.pinCode}) สำหรับห้อง ${activeClass.name}`)
-                            }
+                            onClick={() => setActiveLobbySession(ses)}
                             className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
                           >
                             <Radio className="h-3.5 w-3.5" />
@@ -2644,6 +2644,20 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
           </div>
         )
       })()}
+
+      {/* Live Scoring Lobby Modal */}
+      {activeLobbySession && activeClass && (
+        <ScoringLobbyModal
+          session={activeLobbySession}
+          classroom={activeClass}
+          onSessionUpdated={(updated) => {
+            setActiveLobbySession(updated)
+            setRoomSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+          }}
+          onClose={() => setActiveLobbySession(null)}
+          onToast={onToast}
+        />
+      )}
 
       {/* Large Student Photo Popup */}
       {previewPhotoStudent && (

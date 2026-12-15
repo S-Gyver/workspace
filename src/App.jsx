@@ -8,6 +8,7 @@ import WallpaperModal, { WALLPAPERS } from './components/WallpaperModal'
 import LaunchpadDrawer from './components/LaunchpadDrawer'
 import ClassroomView from './components/classroom/ClassroomView'
 import StudentJoinPage from './components/student/StudentJoinPage'
+import StudentExamPage from './components/student/StudentExamPage'
 import LoginPage from './components/auth/LoginPage'
 import AdminDashboard from './components/admin/AdminDashboard'
 import ProfilePage from './components/profile/ProfilePage'
@@ -98,6 +99,7 @@ export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const isStudentJoinRoute = location.pathname.startsWith('/join')
+  const isStudentExamRoute = location.pathname.startsWith('/exam')
   const activeView = location.pathname.startsWith('/admin')
     ? 'admin'
     : location.pathname.startsWith('/profile')
@@ -249,6 +251,10 @@ export default function App() {
 
   if (isStudentJoinRoute) {
     return <StudentJoinPage />
+  }
+
+  if (isStudentExamRoute) {
+    return <StudentExamPage />
   }
 
   return (

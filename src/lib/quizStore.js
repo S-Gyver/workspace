@@ -264,6 +264,198 @@ export async function deleteClassroomSessionAsync(sessionId) {
   if (error) throw error
 }
 
+// ====================================================
+// Live Exam Session & Attempts (exam_sessions + exam_attempts)
+// ====================================================
+export async function getQuizByIdAsync(quizId) {
+  if (!supabase || !quizId) return null
+  const { data, error } = await supabase
+    .from('quizzes')
+    .select('*')
+    .eq('id', quizId)
+    .maybeSingle()
+  if (error || !data) return null
+  return mapQuizRow(data)
+}
+
+export async function findExamSessionByPinAsync(pinCode) {
+  if (!supabase) return null
+  const clean = String(pinCode || '').trim().toUpperCase()
+  if (!clean) return null
+  const { data, error } = await supabase
+    .from('exam_sessions')
+    .select('*')
+    .eq('pin_code', clean)
+    .maybeSingle()
+  if (error || !data) return null
+  return {
+    ...mapSessionRow(data),
+    startedAt: data.started_at || null,
+    finishedAt: data.finished_at || null,
+  }
+}
+
+export async function getExamSessionByIdAsync(sessionId) {
+  if (!supabase || !sessionId) return null
+  const { data, error } = await supabase
+    .from('exam_sessions')
+    .select('*')
+    .eq('id', sessionId)
+    .maybeSingle()
+  if (error || !data) return null
+  return {
+    ...mapSessionRow(data),
+    startedAt: data.started_at || null,
+    finishedAt: data.finished_at || null,
+  }
+}
+
+export async function setExamSessionStatusAsync(sessionId, status) {
+  const sb = ensureSupabase()
+  const payload = { status }
+  if (status === 'RUNNING') {
+    payload.started_at = new Date().toISOString()
+    payload.finished_at = null
+  } else if (status === 'FINISHED') {
+    payload.finished_at = new Date().toISOString()
+  } else if (status === 'WAITING') {
+    payload.started_at = null
+    payload.finished_at = null
+  }
+  const { data, error } = await sb
+    .from('exam_sessions')
+    .update(payload)
+    .eq('id', sessionId)
+    .select('*')
+    .single()
+  if (error) throw error
+  return {
+    ...mapSessionRow(data),
+    startedAt: data.started_at || null,
+    finishedAt: data.finished_at || null,
+  }
+}
+
+export async function fetchSessionAttemptsAsync(sessionId) {
+  if (!supabase || !sessionId) return []
+  const { data, error } = await supabase
+    .from('exam_attempts')
+    .select('*')
+    .eq('session_id', sessionId)
+    .order('joined_at', { ascending: true })
+  if (error || !Array.isArray(data)) return []
+  return data.map((row) => ({
+    id: row.id,
+    sessionId: row.session_id,
+    studentId: row.student_id || null,
+    studentName: row.student_name || '',
+    studentAvatar: row.student_avatar || '',
+    status: row.status || 'WAITING',
+    rawScore: Number(row.raw_score) || 0,
+    rawTotal: Number(row.raw_total) || 0,
+    scaledScore: Number(row.scaled_score) || 0,
+    percent: Number(row.percent) || 0,
+    isPassed: Boolean(row.is_passed),
+    joinedAt: row.joined_at,
+    submittedAt: row.submitted_at,
+  }))
+}
+
+export async function joinExamSessionAsync({ sessionId, studentId = null, studentName, studentAvatar = '' }) {
+  const sb = ensureSupabase()
+  // ถ้ามี studentId และเคยเข้าร่วมรอบนี้แล้ว ให้ดึง attempt เดิมมาใช้ต่อ
+  if (studentId) {
+    const { data: existing } = await sb
+      .from('exam_attempts')
+      .select('*')
+      .eq('session_id', sessionId)
+      .eq('student_id', studentId)
+      .maybeSingle()
+    if (existing) {
+      return {
+        ok: true,
+        attempt: {
+          id: existing.id,
+          sessionId: existing.session_id,
+          studentId: existing.student_id,
+          studentName: existing.student_name,
+          studentAvatar: existing.student_avatar || '',
+          status: existing.status,
+          rawScore: Number(existing.raw_score) || 0,
+          rawTotal: Number(existing.raw_total) || 0,
+          scaledScore: Number(existing.scaled_score) || 0,
+          percent: Number(existing.percent) || 0,
+          isPassed: Boolean(existing.is_passed),
+        },
+      }
+    }
+  }
+
+  const { data, error } = await sb
+    .from('exam_attempts')
+    .insert({
+      session_id: sessionId,
+      student_id: studentId || null,
+      student_name: String(studentName || '').trim() || 'ผู้เข้าร่วม',
+      student_avatar: studentAvatar || '',
+      status: 'WAITING',
+    })
+    .select('*')
+    .single()
+
+  if (error) {
+    if (error.code === '23505') {
+      return { ok: false, error: 'ชื่อนี้มีคนเลือกเข้าห้องไปแล้ว กรุณาเลือกชื่อของตัวเอง' }
+    }
+    return { ok: false, error: error.message }
+  }
+
+  return {
+    ok: true,
+    attempt: {
+      id: data.id,
+      sessionId: data.session_id,
+      studentId: data.student_id,
+      studentName: data.student_name,
+      studentAvatar: data.student_avatar || '',
+      status: data.status,
+      rawScore: 0,
+      rawTotal: 0,
+      scaledScore: 0,
+      percent: 0,
+      isPassed: false,
+    },
+  }
+}
+
+export async function submitExamAttemptAsync(attemptId, { rawScore, rawTotal, scaledScore, percent, isPassed, answers }) {
+  const sb = ensureSupabase()
+  const { data, error } = await sb
+    .from('exam_attempts')
+    .update({
+      status: 'SUBMITTED',
+      raw_score: Number(rawScore) || 0,
+      raw_total: Number(rawTotal) || 0,
+      scaled_score: Number(scaledScore) || 0,
+      percent: Number(percent) || 0,
+      is_passed: Boolean(isPassed),
+      answers: Array.isArray(answers) ? answers : [],
+      submitted_at: new Date().toISOString(),
+    })
+    .eq('id', attemptId)
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export async function clearSessionAttemptsAsync(sessionId) {
+  const sb = ensureSupabase()
+  const { error } = await sb.from('exam_attempts').delete().eq('session_id', sessionId)
+  if (error) throw error
+}
+
 /**
  * แปลงข้อความคำถาม 4 ตัวเลือกเป็นอาร์เรย์คำถาม
  * รองรับทั้ง:
