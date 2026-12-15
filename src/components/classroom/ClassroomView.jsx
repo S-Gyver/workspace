@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
   BookOpen,
+  Calendar,
   Camera,
   Check,
   ClipboardList,
@@ -74,6 +75,31 @@ function getFirstNameOnly(fullName = '') {
   return cleaned.split(/\s+/)[0] || ''
 }
 
+function getLocalTodayIso() {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function formatThaiDate(isoDate) {
+  if (!isoDate) return ''
+  const [y, m, d] = isoDate.split('-').map(Number)
+  if (!y || !m || !d) return isoDate
+  const dateObj = new Date(y, m - 1, d)
+  const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์']
+  const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+  return `วัน${days[dateObj.getDay()]}ที่ ${d} ${months[m - 1]} ${y + 543}`
+}
+
+function formatThaiTime(isoTs) {
+  if (!isoTs) return ''
+  const d = new Date(isoTs)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} น.`
+}
+
 export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -97,6 +123,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const [assigning, setAssigning] = useState(false)
   const [activeId, setActiveId] = useState(() => searchParams.get('classId') || null)
   const [searchText, setSearchText] = useState('')
+  const [attendDate, setAttendDate] = useState(() => getLocalTodayIso())
 
   const validTabs = ['students', 'attendance', 'quiz', 'gradebook']
   const tabFromUrl = searchParams.get('tab')
@@ -137,7 +164,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const refreshClassrooms = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const list = await fetchClassroomsAsync()
+      const list = await fetchClassroomsAsync(attendDate)
       setClassrooms(list)
       setActiveId((prev) => {
         if (prev && list.some((c) => c.id === prev)) return prev
@@ -150,7 +177,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [onToast, searchParams])
+  }, [attendDate, onToast, searchParams])
 
   useEffect(() => {
     refreshClassrooms(false)
@@ -456,7 +483,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
       attendance: { ...cls.attendance, [stuId]: status },
     }))
     try {
-      await setAttendanceAsync(activeClass.id, stuId, status)
+      await setAttendanceAsync(activeClass.id, stuId, status, null, attendDate)
     } catch (err) {
       onToast(err?.message || 'บันทึกเช็กชื่อไม่สำเร็จ')
     }
@@ -470,7 +497,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
     })
     updateActiveClassLocal((cls) => ({ ...cls, attendance: all }))
     try {
-      await markAllPresentAsync(activeClass.id, activeClass.students.map((s) => s.id))
+      await markAllPresentAsync(activeClass.id, activeClass.students.map((s) => s.id), attendDate)
       onToast('บันทึกเช็กชื่อมาเรียนครบทุกคนเรียบร้อยแล้ว')
     } catch (err) {
       onToast(err?.message || 'บันทึกไม่สำเร็จ')
@@ -879,31 +906,55 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
             {/* Tab 2: Attendance */}
             {activeTab === 'attendance' && (
               <div className="mt-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="inline-flex items-center gap-2 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#1C1917]">
+                      <Calendar className="h-3.5 w-3.5 text-[#1B4332]" />
+                      <span>{formatThaiDate(attendDate)}</span>
+                    </div>
+                    <input
+                      type="date"
+                      value={attendDate}
+                      onChange={(e) => setAttendDate(e.target.value || getLocalTodayIso())}
+                      className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#1C1917] outline-none focus:border-[#1B4332] focus:bg-white"
+                      title="เลือกวันที่เช็กชื่อ"
+                    />
+                    {attendDate !== getLocalTodayIso() && (
+                      <button
+                        type="button"
+                        onClick={() => setAttendDate(getLocalTodayIso())}
+                        className="rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1B4332] hover:border-[#1B4332]"
+                      >
+                        กลับวันนี้
+                      </button>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#57534E]">
                     <span>มาเรียน <strong className="font-mono text-[#1B4332]">{attCounts.present}</strong></span>
                     <span>สาย <strong className="font-mono text-[#B45309]">{attCounts.late}</strong></span>
                     <span>ขาด <strong className="font-mono text-[#991B1B]">{attCounts.absent}</strong></span>
                     <span>ลา <strong className="font-mono text-[#57534E]">{attCounts.leave}</strong></span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleOpenCheckinLobby}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
-                    >
-                      <QrCode className="h-3.5 w-3.5" />
-                      เปิด QR เช็กชื่อสด (Lobby)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleMarkAllPresent}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      เช็กมาครบทุกคน
-                    </button>
-                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenCheckinLobby}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    เปิด QR เช็กชื่อสด (Lobby)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleMarkAllPresent}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-white"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    เช็กมาครบทุกคน
+                  </button>
                 </div>
 
                 <div className="divide-y divide-[#EFECE4] overflow-hidden rounded-xl border border-[#E2DDD2] bg-[#FFFDF9]">
@@ -927,6 +978,9 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                                   <span className="inline-flex items-center gap-1 rounded bg-[#E6F0EA] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1B4332]">
                                     <Smartphone className="h-2.5 w-2.5" />
                                     {activeClass.attendanceMeta[stu.id].deviceLabel} • {activeClass.attendanceMeta[stu.id].deviceId}
+                                    {activeClass.attendanceMeta[stu.id].time
+                                      ? ` • ${formatThaiTime(activeClass.attendanceMeta[stu.id].time)}`
+                                      : ''}
                                   </span>
                                 )}
                               </div>
