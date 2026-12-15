@@ -183,7 +183,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   const [newColTitle, setNewColTitle] = useState('')
   const [newColMax, setNewColMax] = useState('10')
 
-  // Modal: บวกคะแนนเข้าเรียนลงสมุดคะแนน ปพ.5
+  // Modal: บวกคะแนนเข้าเรียนลงสมุดคะแนน
   const [showExportAttModal, setShowExportAttModal] = useState(false)
   const [ptPresent, setPtPresent] = useState(1)
   const [ptLate, setPtLate] = useState(0.5)
@@ -593,9 +593,9 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
       const key = `${activeClass.id}_${attendDate}`
       setExportedAttDates((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
       setShowExportAttModal(false)
-      onToast(`บวกคะแนนลงช่อง "${res.column.title}" ใน ปพ.5 เรียบร้อยแล้ว (${res.affectedCount} คนได้รับคะแนนเพิ่ม)`)
+      onToast(`บวกคะแนนลงช่อง "${res.column.title}" ในสมุดคะแนนเรียบร้อยแล้ว (${res.affectedCount} คนได้รับคะแนนเพิ่ม)`)
     } catch (err) {
-      onToast(err?.message || 'บันทึกคะแนนลง ปพ.5 ไม่สำเร็จ')
+      onToast(err?.message || 'บันทึกคะแนนลงสมุดคะแนนไม่สำเร็จ')
     } finally {
       setExportingAttScore(false)
     }
@@ -751,7 +751,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
             </div>
             <h2 className="text-xl font-extrabold text-[#1C1917]">ยังไม่มีห้องเรียนในระบบ</h2>
             <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#78716C]">
-              เริ่มสร้างรายวิชาและห้องเรียนแรกของคุณ เพื่อจัดการรายชื่อ เช็กชื่อ และบันทึกคะแนน ปพ.5
+              เริ่มสร้างรายวิชาและห้องเรียนแรกของคุณ เพื่อจัดการรายชื่อ เช็กชื่อ และบันทึกคะแนน
             </p>
             <div className="mt-5 flex items-center gap-2.5">
               <button
@@ -849,7 +849,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                 { id: 'students', label: `รายชื่อ (${activeClass.students.length})`, icon: Users },
                 { id: 'attendance', label: 'เช็กชื่อ', icon: ClipboardList },
                 { id: 'quiz', label: 'เก็บคะแนน', icon: BookOpen },
-                { id: 'gradebook', label: 'สมุดคะแนน ปพ.5', icon: GraduationCap },
+                { id: 'gradebook', label: 'สมุดคะแนน', icon: GraduationCap },
               ].map((tab) => {
                 const Icon = tab.icon
                 const active = activeTab === tab.id
@@ -1049,10 +1049,10 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                         type="button"
                         onClick={() => setShowExportAttModal(true)}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-3.5 py-1.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
-                        title="บวกคะแนนเข้าเรียนสะสมลงช่องเข้าเรียนในสมุดคะแนน ปพ.5"
+                        title="บวกคะแนนเข้าเรียนสะสมลงช่องเข้าเรียนในสมุดคะแนน"
                       >
                         <GraduationCap className="h-3.5 w-3.5" />
-                        บันทึกเข้า ปพ.5
+                        บันทึกเข้าสมุดคะแนน
                       </button>
                     </div>
 
@@ -2192,7 +2192,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
         )
       })()}
 
-      {/* Export Attendance Score to Gradebook (ปพ.5) Modal */}
+      {/* Export Attendance Score to Gradebook Modal */}
       {showExportAttModal && activeClass && (() => {
         const attCol = (activeClass.columns || []).find(
           (c) => c.term === 'attendance' || String(c.title || '').includes('เข้าเรียน')
@@ -2208,7 +2208,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                 <div>
                   <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
                     <GraduationCap className="h-4 w-4" />
-                    บวกคะแนนเข้าเรียนลง ปพ.5
+                    บวกคะแนนเข้าเรียนลงสมุดคะแนน
                   </h3>
                   <p className="mt-0.5 text-[11px] text-[#78716C]">
                     {formatThaiDate(attendDate)} • ช่องปลายทาง:{' '}
@@ -2228,7 +2228,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
 
               {alreadyCount > 0 && (
                 <div className="rounded-xl border border-[#E7D39F] bg-[#FEF3C7] px-3 py-2 text-[11px] font-bold text-[#92400E]">
-                  หมายเหตุ: วันนี้คุณบันทึกเข้า ปพ.5 ไปแล้ว {alreadyCount} ครั้ง หากกดยืนยันอีก ระบบจะบวกคะแนนเพิ่มเข้าไปอีก
+                  หมายเหตุ: วันนี้คุณบันทึกเข้าสมุดคะแนนไปแล้ว {alreadyCount} ครั้ง หากกดยืนยันอีก ระบบจะบวกคะแนนเพิ่มเข้าไปอีก
                 </div>
               )}
 
@@ -2316,7 +2316,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
                 >
                   <GraduationCap className="h-3.5 w-3.5" />
-                  {exportingAttScore ? 'กำลังบันทึก...' : 'ยืนยันบวกคะแนนเข้า ปพ.5'}
+                  {exportingAttScore ? 'กำลังบันทึก...' : 'ยืนยันบวกคะแนนเข้าสมุดคะแนน'}
                 </button>
               </div>
             </form>
