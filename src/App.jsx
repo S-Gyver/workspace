@@ -15,6 +15,7 @@ import ProfilePage from './components/profile/ProfilePage'
 import UpgradePage from './components/profile/UpgradePage'
 import GyverQuizPage from './components/quiz/GyverQuizPage'
 import RiddleAiPage from './components/riddle/RiddleAiPage'
+import RiddlePlayerPage from './components/riddle/RiddlePlayerPage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -101,6 +102,7 @@ export default function App() {
   const navigate = useNavigate()
   const isStudentJoinRoute = location.pathname.startsWith('/join')
   const isStudentExamRoute = location.pathname.startsWith('/exam')
+  const isRiddlePlayerRoute = location.pathname.startsWith('/riddle-play')
   const activeView = location.pathname.startsWith('/admin')
     ? 'admin'
     : location.pathname.startsWith('/profile')
@@ -258,6 +260,10 @@ export default function App() {
 
   if (isStudentExamRoute) {
     return <StudentExamPage />
+  }
+
+  if (isRiddlePlayerRoute) {
+    return <RiddlePlayerPage />
   }
 
   return (

@@ -45,6 +45,7 @@ import {
   saveGeminiModel,
   updateRiddleSetAsync,
 } from '../../lib/geminiRiddle'
+import RiddleLobbyModal from './RiddleLobbyModal'
 
 const EMPTY_RIDDLE = () => ({
   id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -92,7 +93,8 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
   const [draftKey, setDraftKey] = useState(() => getSavedGeminiKey())
   const [draftModel, setDraftModel] = useState(() => getSavedGeminiModel())
 
-  // Play Mode (เปิดเมื่อกด "▶ เล่นชุดนี้เลย")
+  // Play Mode (Solo) & Live Multiplayer Lobby
+  const [showLobbyModal, setShowLobbyModal] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [playIndex, setPlayIndex] = useState(0)
   const [userAnswer, setUserAnswer] = useState('')
@@ -311,6 +313,11 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
       onToast?.('ยังไม่มีคำถามในชุดนี้ กรุณาเพิ่มคำถามอย่างน้อย 1 ข้อก่อนเล่น')
       return
     }
+    setShowLobbyModal(true)
+  }
+
+  const startSoloPlayMode = () => {
+    setShowLobbyModal(false)
     setPlayIndex(0)
     setScore(0)
     setStreak(0)
@@ -1106,6 +1113,19 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Live Multiplayer Riddle Lobby Modal */}
+      {showLobbyModal && (
+        <RiddleLobbyModal
+          title={isEditingOwn ? title : selectedPublicSet?.title || 'คำถามกวนๆ AI'}
+          items={activePlayItems}
+          apiKey={apiKey}
+          model={model}
+          onClose={() => setShowLobbyModal(false)}
+          onPlaySolo={startSoloPlayMode}
+          onToast={onToast}
+        />
       )}
 
       {/* Google AI Studio Settings Modal */}

@@ -241,6 +241,106 @@ export async function saveRiddleSetsAsync(sets) {
   return sets
 }
 
+// ====================================================
+// Live Multiplayer Riddle Room (atomic rows in system_settings)
+// ====================================================
+export async function createRiddleRoomAsync({
+  title,
+  items = [],
+  questionCount = 10,
+  timeMinutes = 10,
+  apiKey = '',
+  model = 'gemini-3.5-flash-lite',
+}) {
+  if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const validItems = (items || []).filter((r) => String(r?.question || '').trim())
+  const pin = generateRiddleShareCode()
+  const room = {
+    pin,
+    title: String(title || '').trim() || 'คำถามกวนๆ AI',
+    status: 'WAITING', // 'WAITING' | 'RUNNING' | 'FINISHED'
+    questionCount: Math.min(Math.max(1, Number(questionCount) || 10), Math.max(1, validItems.length)),
+    timeMinutes: Math.max(1, Number(timeMinutes) || 10),
+    items: validItems,
+    apiKey: String(apiKey || '').trim(),
+    model: DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite'),
+    startedAt: null,
+    finishedAt: null,
+    createdAt: Date.now(),
+  }
+
+  const { error } = await supabase.from('system_settings').upsert({
+    key: `riddle_room_${pin}`,
+    value: room,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+  return room
+}
+
+export async function getRiddleRoomAsync(pin) {
+  if (!supabase || !pin) return null
+  const clean = String(pin).trim()
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', `riddle_room_${clean}`)
+    .maybeSingle()
+  if (error || !data?.value) return null
+  return data.value
+}
+
+export async function updateRiddleRoomAsync(pin, patch) {
+  if (!supabase || !pin) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const current = await getRiddleRoomAsync(pin)
+  if (!current) throw new Error('ไม่พบห้องเกมนี้')
+  const next = { ...current, ...patch }
+  const { error } = await supabase.from('system_settings').upsert({
+    key: `riddle_room_${String(pin).trim()}`,
+    value: next,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+  return next
+}
+
+export async function upsertRiddlePlayerAsync(pin, player) {
+  if (!supabase || !pin || !player?.id) throw new Error('ข้อมูลผู้เล่นไม่ครบ')
+  const cleanPin = String(pin).trim()
+  const payload = {
+    id: player.id,
+    name: String(player.name || '').trim() || 'ผู้เล่น',
+    avatar: player.avatar || '',
+    score: Number(player.score) || 0,
+    answeredCount: Number(player.answeredCount) || 0,
+    totalCount: Number(player.totalCount) || 0,
+    status: player.status || 'WAITING', // 'WAITING' | 'PLAYING' | 'DONE'
+    lastAnswerText: player.lastAnswerText || '',
+    updatedAt: Date.now(),
+  }
+  const { error } = await supabase.from('system_settings').upsert({
+    key: `riddle_p_${cleanPin}_${player.id}`,
+    value: payload,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+  return payload
+}
+
+export async function fetchRiddleRoomPlayersAsync(pin) {
+  if (!supabase || !pin) return []
+  const cleanPin = String(pin).trim()
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('value')
+    .like('key', `riddle_p_${cleanPin}_%`)
+  if (error || !Array.isArray(data)) return []
+  return data
+    .map((r) => r.value)
+    .filter(Boolean)
+    .sort((a, b) => (b.score || 0) - (a.score || 0) || (b.answeredCount || 0) - (a.answeredCount || 0))
+}
+
 export const AI_RIDDLE_PROMPT = `ช่วยสร้างชุดคำถามกวนๆ / ปัญหาเชาวน์ภาษาไทยแบบไม่มีช้อยส์ จำนวน [ใส่จำนวนข้อ เช่น 10] ข้อ
 แนวคำถาม: ตลก สร้างสรรค์ สุภาพ เหมาะสำหรับเล่นในห้องเรียนหรือกลุ่มเพื่อน
 
