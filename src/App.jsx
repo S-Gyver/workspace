@@ -16,6 +16,7 @@ import UpgradePage from './components/profile/UpgradePage'
 import GyverQuizPage from './components/quiz/GyverQuizPage'
 import RiddleAiPage from './components/riddle/RiddleAiPage'
 import RiddlePlayerPage from './components/riddle/RiddlePlayerPage'
+import CommunityHubPage from './components/hub/CommunityHubPage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -110,6 +111,8 @@ export default function App() {
     ? 'profile'
     : location.pathname.startsWith('/upgrade')
     ? 'upgrade'
+    : location.pathname.startsWith('/hub')
+    ? 'hub'
     : location.pathname.startsWith('/quiz')
     ? 'quiz'
     : location.pathname.startsWith('/riddle')
@@ -367,6 +370,17 @@ export default function App() {
         />
       )}
 
+      {/* Community Hub Overlay (Gyver Market / Hub) */}
+      {activeView === 'hub' && (
+        <CommunityHubPage
+          initialTab={location.pathname.includes('riddle') ? 'riddle' : 'quiz'}
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
+          onNavigate={(path) => navigate(path)}
+          onToast={showToast}
+        />
+      )}
+
       {/* Standalone Gyver Quiz Page */}
       {activeView === 'quiz' && user && (
         <GyverQuizPage
@@ -435,6 +449,14 @@ export default function App() {
           if (checkFeatureAccess('wallpaper', 'พื้นหลัง')) setShowWallpaperModal(true)
         }}
         onSelectApp={(appName, appId) => {
+          if (appId === 'hub-quiz' || appName === 'คลัง Quiz กลาง') {
+            openMemberFeature('คลัง Quiz กลาง', '/hub/quiz', 'hub-quiz')
+            return
+          }
+          if (appId === 'hub-riddle' || appName === 'คลังคำถามกวนๆ กลาง') {
+            openMemberFeature('คลังคำถามกวนๆ กลาง', '/hub/riddle', 'hub-riddle')
+            return
+          }
           if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {
             openMemberFeature('คำถามกวนๆ AI', '/riddle', 'riddle')
             return

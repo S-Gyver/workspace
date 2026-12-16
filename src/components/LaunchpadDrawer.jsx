@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  HUB_FEATURES,
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
   canUserAccessFeature,
@@ -16,6 +17,7 @@ import {
 
 const QUICK_TOOLS = QUICK_TOOL_FEATURES.map((f) => ({ ...f, type: f.id }))
 const CLASSROOM_APPS = MAIN_APP_FEATURES
+const HUB_APPS = HUB_FEATURES
 
 export default function LaunchpadDrawer({
   open,
@@ -42,6 +44,11 @@ export default function LaunchpadDrawer({
     (a) =>
       canUserSeeFeature(a.id, currentUser, systemSettings) &&
       (a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q))
+  )
+  const filteredHubs = HUB_APPS.filter(
+    (h) =>
+      canUserSeeFeature(h.id, currentUser, systemSettings) &&
+      (h.label.toLowerCase().includes(q) || h.desc.toLowerCase().includes(q))
   )
 
   const handleToolClick = (type) => {
@@ -282,6 +289,79 @@ export default function LaunchpadDrawer({
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold text-slate-100">{app.label}</div>
                           <div className="truncate text-[10px] text-slate-400">{app.desc}</div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Section 3: Gyver Market / Hub */}
+          {filteredHubs.length > 0 && (
+            <section>
+              <div className="mb-3 border-b border-white/10 pb-2 text-[11px] font-extrabold tracking-wide text-amber-300">
+                ✨ 3. ศูนย์รวมแบ่งปัน (GYVER MARKET / HUB)
+              </div>
+
+              {viewMode === 'grid' ? (
+                <div className="grid grid-cols-3 gap-x-3 gap-y-4">
+                  {filteredHubs.map((hub) => {
+                    const Icon = hub.icon
+                    const access = canUserAccessFeature(hub.id, currentUser, systemSettings)
+                    const lvMeta = getLevelMeta(access.requiredLevel)
+                    return (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        title={access.allowed ? hub.desc : access.reason}
+                        onClick={() => {
+                          onClose()
+                          onSelectApp(hub.label, hub.id)
+                        }}
+                        className="group relative flex flex-col items-center gap-2 text-center"
+                      >
+                        {!access.allowed && (
+                          <span className="absolute right-1 -top-1 z-10 inline-flex items-center gap-0.5 rounded-full bg-slate-900/95 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 shadow ring-1 ring-amber-400/50">
+                            <Lock className="h-2.5 w-2.5" />
+                            {access.disabled ? 'ปิด' : lvMeta.code}
+                          </span>
+                        )}
+                        <div
+                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${hub.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                            !access.allowed ? 'opacity-45 grayscale' : ''
+                          }`}
+                        >
+                          <Icon className="h-7 w-7 text-white drop-shadow" />
+                        </div>
+                        <span className="text-[11px] font-semibold leading-tight text-slate-200 group-hover:text-white">
+                          {hub.label}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {filteredHubs.map((hub) => {
+                    const Icon = hub.icon
+                    return (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => {
+                          onClose()
+                          onSelectApp(hub.label, hub.id)
+                        }}
+                        className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
+                      >
+                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${hub.bg}`}>
+                          <Icon className="h-4 w-4 text-white" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-100">{hub.label}</div>
+                          <div className="truncate text-[10px] text-slate-400">{hub.desc}</div>
                         </div>
                       </button>
                     )

@@ -47,6 +47,7 @@ import {
 import { isSupabaseConfigured } from '../../lib/supabase'
 import {
   ALL_FEATURES,
+  HUB_FEATURES,
   LEVEL_OPTIONS,
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
@@ -683,6 +684,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
 
               {[
                 { title: 'ระบบหลัก & ห้องเรียน', list: MAIN_APP_FEATURES },
+                { title: 'ศูนย์รวมแบ่งปัน (Gyver Market / Hub)', list: HUB_FEATURES },
                 { title: 'เครื่องมือด่วน & กระดาน (Quick Tools)', list: QUICK_TOOL_FEATURES },
               ].map((section) => (
                 <section key={section.title} className="space-y-3">

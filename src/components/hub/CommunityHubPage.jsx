@@ -1,0 +1,499 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Download,
+  Eye,
+  Globe,
+  Hash,
+  Search,
+  Smile,
+  Sparkles,
+  Tag,
+  User,
+  X,
+} from 'lucide-react'
+import { listAllUsersAsync } from '../../lib/authStore'
+import { cloneQuizToMyBankAsync, fetchPublicQuizzesAsync } from '../../lib/quizStore'
+import { cloneRiddleSetAsync, loadRiddleSetsAsync } from '../../lib/geminiRiddle'
+
+function getUsernameFromUser(u, fallbackName = '') {
+  if (u?.email) {
+    return u.email.includes('@') ? u.email.split('@')[0] : u.email
+  }
+  return fallbackName || 'member'
+}
+
+export default function CommunityHubPage({
+  initialTab = 'quiz', // 'quiz' | 'riddle'
+  currentUser,
+  onBackToBoard,
+  onNavigate,
+  onToast,
+}) {
+  const [activeTab, setActiveTab] = useState(initialTab === 'riddle' ? 'riddle' : 'quiz')
+  const [loading, setLoading] = useState(true)
+  const [publicQuizzes, setPublicQuizzes] = useState([])
+  const [publicRiddles, setPublicRiddles] = useState([])
+  const [usersMap, setUsersMap] = useState({})
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('ALL')
+  const [cloningId, setCloningId] = useState('')
+  const [savedIds, setSavedIds] = useState({})
+  const [previewItem, setPreviewItem] = useState(null) // { kind: 'quiz' | 'riddle', item }
+
+  useEffect(() => {
+    setActiveTab(initialTab === 'riddle' ? 'riddle' : 'quiz')
+    setSelectedCategory('ALL')
+  }, [initialTab])
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    Promise.all([
+      fetchPublicQuizzesAsync().catch(() => []),
+      loadRiddleSetsAsync().catch(() => []),
+      listAllUsersAsync().catch(() => []),
+    ])
+      .then(([quizzes, allRiddles, users]) => {
+        if (!active) return
+        setPublicQuizzes(quizzes)
+        setPublicRiddles(allRiddles.filter((r) => r.isPublic))
+        const uMap = {}
+        users.forEach((u) => {
+          uMap[u.id] = u
+        })
+        setUsersMap(uMap)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const currentList = activeTab === 'quiz' ? publicQuizzes : publicRiddles
+
+  const categories = useMemo(() => {
+    const set = new Set()
+    currentList.forEach((item) => {
+      if (item.category?.trim()) set.add(item.category.trim())
+    })
+    return Array.from(set)
+  }, [currentList])
+
+  const filteredList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase().replace(/^@/, '')
+    return currentList.filter((item) => {
+      if (selectedCategory !== 'ALL' && (item.category || '').trim() !== selectedCategory) {
+        return false
+      }
+      if (!q) return true
+      const owner = usersMap[item.ownerId]
+      const uname = getUsernameFromUser(owner, item.authorName).toLowerCase()
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.shareCode || '').toLowerCase().includes(q) ||
+        (item.authorName || '').toLowerCase().includes(q) ||
+        uname.includes(q)
+      )
+    })
+  }, [currentList, searchQuery, selectedCategory, usersMap])
+
+  const handleSaveToMyBank = async (kind, item) => {
+    if (!currentUser) {
+      onToast?.('กรุณาเข้าสู่ระบบก่อนบันทึกชุดคำถามเข้าคลังของคุณ')
+      return
+    }
+    setCloningId(item.id)
+    try {
+      const owner = usersMap[item.ownerId]
+      const creditUsername = getUsernameFromUser(owner, item.authorName)
+      const creditTag = `เครดิตจาก @${creditUsername}`
+      const nextDesc = item.description
+        ? item.description.includes(creditTag)
+          ? item.description
+          : `${item.description} (${creditTag})`
+        : creditTag
+
+      if (kind === 'quiz') {
+        await cloneQuizToMyBankAsync(
+          { ...item, description: nextDesc },
+          { ownerId: currentUser.id, authorName: currentUser.name || 'ผู้ใช้งาน' }
+        )
+        setPublicQuizzes((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, cloneCount: (q.cloneCount || 0) + 1 } : q))
+        )
+      } else {
+        await cloneRiddleSetAsync(
+          { ...item, description: nextDesc },
+          { ownerId: currentUser.id, authorName: currentUser.name || 'ผู้ใช้งาน' }
+        )
+        setPublicRiddles((prev) =>
+          prev.map((r) => (r.id === item.id ? { ...r, cloneCount: (r.cloneCount || 0) + 1 } : r))
+        )
+      }
+      setSavedIds((prev) => ({ ...prev, [item.id]: true }))
+      onToast?.(`บันทึก "${item.title}" เข้าคลังของคุณเรียบร้อยแล้ว! (${creditTag})`)
+    } catch (err) {
+      onToast?.(err?.message || 'บันทึกเข้าคลังไม่สำเร็จ')
+    } finally {
+      setCloningId('')
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 top-14 z-30 overflow-y-auto bg-[#F7F5F0] text-[#1C1917] select-text">
+      <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-8">
+        {/* Top Header */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E2DDD2] pb-4">
+          <div>
+            <button
+              type="button"
+              onClick={onBackToBoard}
+              className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] transition hover:text-[#1C1917]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              กลับหน้ากระดาน
+            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-sm">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-extrabold tracking-tight text-[#1C1917] sm:text-2xl">
+                  ศูนย์รวมแบ่งปัน (Gyver Market / Hub)
+                </h1>
+                <p className="text-xs text-[#78716C]">
+                  คลังกลางรวมชุดคำถามที่ทุกคนเปิดแบ่งปัน — กดดูตัวอย่างและบันทึกเข้าคลังของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate(activeTab === 'quiz' ? '/quiz' : '/riddle')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-4 py-2 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+          >
+            {activeTab === 'quiz' ? <BookOpen className="h-3.5 w-3.5" /> : <Smile className="h-3.5 w-3.5" />}
+            ไปที่คลังของฉัน
+          </button>
+        </div>
+
+        {/* Tab Switcher + Search */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('quiz')
+                setSelectedCategory('ALL')
+                onNavigate('/hub/quiz')
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-extrabold transition ${
+                activeTab === 'quiz'
+                  ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              คลัง Quiz กลาง ({publicQuizzes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('riddle')
+                setSelectedCategory('ALL')
+                onNavigate('/hub/riddle')
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-extrabold transition ${
+                activeTab === 'riddle'
+                  ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              <Smile className="h-3.5 w-3.5" />
+              คลังคำถามกวนๆ กลาง ({publicRiddles.length})
+            </button>
+          </div>
+
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ค้นหาชื่อชุด, หมวดหมู่, @username, รหัส..."
+              className="w-full rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] py-2 pl-9 pr-3 text-xs font-semibold outline-none focus:border-[#1B4332]"
+            />
+          </div>
+        </div>
+
+        {/* Category Filter Pills */}
+        {categories.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('ALL')}
+              className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                selectedCategory === 'ALL'
+                  ? 'bg-[#1B4332] text-[#FFFDF9]'
+                  : 'border border-[#D6D0C4] bg-[#FFFDF9] text-[#57534E] hover:border-[#1B4332]'
+              }`}
+            >
+              ทั้งหมด ({currentList.length})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                  selectedCategory === cat
+                    ? 'bg-[#1B4332] text-[#FFFDF9]'
+                    : 'border border-[#D6D0C4] bg-[#FFFDF9] text-[#57534E] hover:border-[#1B4332]'
+                }`}
+              >
+                <Tag className="h-3 w-3" />
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Cards Grid */}
+        {loading ? (
+          <div className="py-20 text-center text-xs font-bold text-[#78716C]">กำลังโหลดคลังแบ่งปัน...</div>
+        ) : filteredList.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#D6D0C4] bg-[#FFFDF9] py-16 text-center">
+            <Globe className="mx-auto mb-2 h-8 w-8 text-[#A8A29E]" />
+            <div className="text-sm font-extrabold text-[#1C1917]">ยังไม่มีชุดคำถามที่ตรงกับการค้นหา</div>
+            <p className="mt-1 text-xs text-[#78716C]">
+              ลองเปิดปุ่ม "แบ่งปันสาธารณะ" ในชุดคำถามของคุณเพื่อให้ทุกคนนำไปใช้ได้
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredList.map((item) => {
+              const owner = usersMap[item.ownerId]
+              const creditUsername = getUsernameFromUser(owner, item.authorName)
+              const count = activeTab === 'quiz' ? (item.questions?.length || 0) : (item.items?.length || 0)
+              const isSaved = Boolean(savedIds[item.id])
+              const isMine = currentUser?.id && item.ownerId === currentUser.id
+
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs transition hover:border-[#1B4332]/50 hover:shadow-sm"
+                >
+                  {/* Credit Header Bar: โชว์เครดิต Username ผู้สร้างชัดเจน */}
+                  <div className="flex items-center justify-between gap-2 border-b border-[#EFECE4] bg-[#F7F5F0] px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {owner?.avatar ? (
+                        <img
+                          src={owner.avatar}
+                          alt={creditUsername}
+                          className="h-6 w-6 shrink-0 rounded-full border border-[#D6D0C4] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E6F0EA] text-[#1B4332]">
+                          <User className="h-3.5 w-3.5" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="truncate font-mono text-[11px] font-extrabold text-[#1B4332]">
+                          @{creditUsername}
+                        </div>
+                        {owner?.name && owner.name !== creditUsername && (
+                          <div className="truncate text-[10px] text-[#78716C]">โดย {owner.name}</div>
+                        )}
+                      </div>
+                    </div>
+
+                    {item.shareCode && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#D6D0C4] bg-white px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#57534E]">
+                        <Hash className="h-2.5 w-2.5" />
+                        {item.shareCode}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Body */}
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-extrabold leading-snug text-[#1C1917]">{item.title}</h3>
+                        <span className="shrink-0 rounded-full bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-[#1B4332]">
+                          {count} ข้อ
+                        </span>
+                      </div>
+
+                      {item.description && (
+                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#78716C]">
+                          {item.description}
+                        </p>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                        {item.category && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E2DDD2] bg-[#F7F5F0] px-2 py-0.5 text-[#57534E]">
+                            <Tag className="h-2.5 w-2.5" />
+                            {item.category}
+                          </span>
+                        )}
+                        <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[#92400E]">
+                          บันทึกไปใช้แล้ว {item.cloneCount || 0} ครั้ง
+                        </span>
+                        {isMine && (
+                          <span className="rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[#1E40AF]">
+                            ของคุณ
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div className="mt-4 flex items-center gap-2 border-t border-[#EFECE4] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewItem({ kind: activeTab, item })}
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#57534E] transition hover:border-[#1B4332] hover:text-[#1B4332]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        ดูตัวอย่าง
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={cloningId === item.id || isSaved}
+                        onClick={() => handleSaveToMyBank(activeTab, item)}
+                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                          isSaved
+                            ? 'border border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
+                            : 'bg-[#1B4332] text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50'
+                        }`}
+                      >
+                        {isSaved ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                        {cloningId === item.id
+                          ? 'กำลังบันทึก...'
+                          : isSaved
+                          ? 'บันทึกเข้าคลังแล้ว'
+                          : 'บันทึกเข้าคลังฉัน'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Preview Modal */}
+      {previewItem && (() => {
+        const { kind, item } = previewItem
+        const owner = usersMap[item.ownerId]
+        const creditUsername = getUsernameFromUser(owner, item.authorName)
+        const list = kind === 'quiz' ? (item.questions || []) : (item.items || [])
+        const isSaved = Boolean(savedIds[item.id])
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+            <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl">
+              {/* Credit Header */}
+              <div className="flex items-center justify-between gap-3 border-b border-[#EFECE4] bg-[#F7F5F0] px-5 py-3.5">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-[#1B4332]">
+                    <User className="h-3 w-3" />
+                    เครดิตจาก @{creditUsername}
+                    {owner?.name && owner.name !== creditUsername ? ` (${owner.name})` : ''}
+                  </div>
+                  <h3 className="mt-1 text-base font-extrabold text-[#1C1917]">{item.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(null)}
+                  className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Questions / Riddles Preview List */}
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
+                {list.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[#78716C]">ยังไม่มีรายการคำถามในชุดนี้</div>
+                ) : (
+                  list.map((q, idx) => (
+                    <div key={q.id || idx} className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3.5 text-xs">
+                      <div className="font-extrabold text-[#1C1917]">
+                        ข้อ {idx + 1}. {q.question || q.text}
+                      </div>
+                      {kind === 'quiz' && Array.isArray(q.choices) && (
+                        <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                          {q.choices.map((c, ci) => (
+                            <div
+                              key={ci}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] ${
+                                ci === q.correctIndex
+                                  ? 'bg-[#E6F0EA] font-extrabold text-[#1B4332]'
+                                  : 'bg-white text-[#57534E]'
+                              }`}
+                            >
+                              {['A', 'B', 'C', 'D'][ci] || ci + 1}. {c}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {kind === 'riddle' && (
+                        <div className="mt-1.5 text-[11px] font-bold text-[#1B4332]">
+                          เฉลยหลัก: {q.answer}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-between gap-2 border-t border-[#EFECE4] bg-[#F7F5F0] px-5 py-3.5">
+                <span className="text-xs font-bold text-[#78716C]">ทั้งหมด {list.length} ข้อ</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewItem(null)}
+                    className="rounded-xl border border-[#D6D0C4] bg-white px-4 py-2 text-xs font-bold text-[#57534E]"
+                  >
+                    ปิด
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cloningId === item.id || isSaved}
+                    onClick={() => handleSaveToMyBank(kind, item)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-extrabold transition ${
+                      isSaved
+                        ? 'border border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
+                        : 'bg-[#1B4332] text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50'
+                    }`}
+                  >
+                    {isSaved ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                    {cloningId === item.id
+                      ? 'กำลังบันทึก...'
+                      : isSaved
+                      ? 'บันทึกเข้าคลังแล้ว'
+                      : 'บันทึกเข้าคลังฉัน'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+    </div>
+  )
+}
