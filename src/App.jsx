@@ -14,6 +14,7 @@ import AdminDashboard from './components/admin/AdminDashboard'
 import ProfilePage from './components/profile/ProfilePage'
 import UpgradePage from './components/profile/UpgradePage'
 import GyverQuizPage from './components/quiz/GyverQuizPage'
+import RiddleAiPage from './components/riddle/RiddleAiPage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -108,6 +109,8 @@ export default function App() {
     ? 'upgrade'
     : location.pathname.startsWith('/quiz')
     ? 'quiz'
+    : location.pathname.startsWith('/riddle')
+    ? 'riddle'
     : location.pathname.startsWith('/classroom')
     ? 'classroom'
     : 'board'
@@ -345,6 +348,14 @@ export default function App() {
         />
       )}
 
+      {/* AI Riddle Game Page (Google AI Studio) */}
+      {activeView === 'riddle' && (
+        <RiddleAiPage
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
       {/* Floating Draggable Widgets */}
       {(activeView === 'board' || !user) && widgets.map((widget) => (
         <WidgetWindow
@@ -387,6 +398,10 @@ export default function App() {
         onSpawnWidget={spawnWidget}
         onOpenWallpaper={() => setShowWallpaperModal(true)}
         onSelectApp={(appName) => {
+          if (appName === 'คำถามกวนๆ AI') {
+            navigate('/riddle')
+            return
+          }
           if (appName === 'Gyver Quiz') {
             openMemberFeature('Gyver Quiz', '/quiz')
             return

@@ -13,6 +13,7 @@ import {
   QrCode,
   Search,
   Shuffle,
+  Smile,
   Timer,
   TrafficCone,
   Users,
@@ -40,8 +41,9 @@ const QUICK_TOOLS = [
 ]
 
 const CLASSROOM_APPS = [
-  { id: 'classroom', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ สอบสด และคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600' },
-  { id: 'quiz', label: 'Gyver Quiz', desc: 'คลังข้อสอบ & สร้างชุดข้อสอบแยกอิสระ', icon: BookOpen, bg: 'from-pink-400 to-rose-600' },
+  { id: 'classroom', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ เก็บคะแนน และสมุดคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600' },
+  { id: 'quiz', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600' },
+  { id: 'riddle', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด ตรวจคำตอบด้วย Google AI Studio', icon: Smile, bg: 'from-amber-400 to-orange-600' },
 ]
 
 export default function LaunchpadDrawer({
