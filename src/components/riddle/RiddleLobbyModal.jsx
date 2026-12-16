@@ -4,6 +4,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  EyeOff,
   Play,
   QrCode,
   Radio,
@@ -36,6 +37,7 @@ export default function RiddleLobbyModal({
   const [players, setPlayers] = useState([])
   const [qCount, setQCount] = useState(Math.min(10, Math.max(1, totalBank)))
   const [secPerQ, setSecPerQ] = useState(30)
+  const [showQr, setShowQr] = useState(true)
   const [busy, setBusy] = useState(false)
 
   // สร้างห้องทันทีตอนเปิด Lobby
@@ -179,6 +181,18 @@ export default function RiddleLobbyModal({
             )}
             <button
               type="button"
+              onClick={() => setShowQr((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                showQr
+                  ? 'border-[#D6D0C4] bg-[#F7F5F0] text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]'
+                  : 'border-[#1B4332] bg-[#E6F0EA] text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]'
+              }`}
+            >
+              {showQr ? <EyeOff className="h-3.5 w-3.5" /> : <QrCode className="h-3.5 w-3.5" />}
+              {showQr ? 'ซ่อน QR Code' : `แสดง QR Code${room?.pin ? ` (${room.pin})` : ''}`}
+            </button>
+            <button
+              type="button"
               onClick={onPlaySolo}
               className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
             >
@@ -256,12 +270,24 @@ export default function RiddleLobbyModal({
           {/* 2-Column Lobby Body */}
           <div className="grid gap-4 lg:grid-cols-12">
             {/* Left: Big 4-Digit PIN & QR Code */}
-            <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-center lg:col-span-5">
-              <div className="w-full space-y-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1 text-[11px] font-extrabold text-[#1B4332]">
-                  <QrCode className="h-3.5 w-3.5" />
-                  สแกน QR Code หรือใส่รหัส PIN
-                </span>
+            {showQr && (
+              <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-center lg:col-span-5">
+                <div className="w-full space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1 text-[11px] font-extrabold text-[#1B4332]">
+                      <QrCode className="h-3.5 w-3.5" />
+                      สแกน QR Code หรือใส่รหัส PIN
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowQr(false)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                      title="ซ่อน QR Code เพื่อขยายจอผู้เล่นเต็มหน้า"
+                    >
+                      <EyeOff className="h-3 w-3" />
+                      ซ่อน QR
+                    </button>
+                  </div>
 
                 <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
@@ -314,10 +340,15 @@ export default function RiddleLobbyModal({
                   </a>
                 )}
               </div>
-            </div>
+              </div>
+            )}
 
             {/* Right: Players & Live Leaderboard */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 lg:col-span-7">
+            <div
+              className={`flex flex-col justify-between rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 ${
+                showQr ? 'lg:col-span-7' : 'lg:col-span-12'
+              }`}
+            >
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
                   <div className="flex items-center gap-2">
@@ -342,7 +373,11 @@ export default function RiddleLobbyModal({
                       <p className="mt-1">ให้ผู้เล่นสแกน QR Code ฝั่งซ้าย หรือกรอก PIN {room?.pin || '----'}</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div
+                      className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${
+                        showQr ? '' : 'lg:grid-cols-3'
+                      }`}
+                    >
                       {players.map((p, idx) => (
                         <div
                           key={p.id}
