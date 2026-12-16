@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Crown,
   ExternalLink,
   EyeOff,
   Play,
@@ -104,6 +105,7 @@ export default function RiddleLobbyModal({
         finishedAt: null,
       })
       setRoom(updated)
+      setShowQr(false) // สลับเป็นบัลลังก์แชมป์อัตโนมัติเมื่อเริ่มเกม
       onToast?.('เริ่มเกมแล้ว! หน้าจอผู้เข้าร่วมทุกคนเริ่มตอบคำถามได้ทันที')
     } finally {
       setBusy(false)
@@ -139,12 +141,21 @@ export default function RiddleLobbyModal({
       })
       setPlayers([])
       setRoom(created)
+      setShowQr(true)
       onToast?.(`เปิดห้องรอบใหม่ PIN ${created.pin} แล้ว!`)
     } finally {
       setBusy(false)
     }
   }
 
+  const rankedPlayers = [...players].sort((a, b) => {
+    if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0)
+    if ((b.answeredCount || 0) !== (a.answeredCount || 0)) return (b.answeredCount || 0) - (a.answeredCount || 0)
+    return (a.updatedAt || 0) - (b.updatedAt || 0)
+  })
+  const podium1 = rankedPlayers[0] || null
+  const podium2 = rankedPlayers[1] || null
+  const podium3 = rankedPlayers[2] || null
   const doneCount = players.filter((p) => p.status === 'DONE').length
 
   return (
@@ -184,12 +195,12 @@ export default function RiddleLobbyModal({
               onClick={() => setShowQr((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
                 showQr
-                  ? 'border-[#D6D0C4] bg-[#F7F5F0] text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]'
+                  ? 'border-[#E7D39F] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
                   : 'border-[#1B4332] bg-[#E6F0EA] text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]'
               }`}
             >
-              {showQr ? <EyeOff className="h-3.5 w-3.5" /> : <QrCode className="h-3.5 w-3.5" />}
-              {showQr ? 'ซ่อน QR Code' : `แสดง QR Code${room?.pin ? ` (${room.pin})` : ''}`}
+              {showQr ? <Trophy className="h-3.5 w-3.5" /> : <QrCode className="h-3.5 w-3.5" />}
+              {showQr ? 'ซ่อน QR / ดูบัลลังก์แชมป์' : `แสดง QR Code${room?.pin ? ` (${room.pin})` : ''}`}
             </button>
             <button
               type="button"
@@ -269,8 +280,8 @@ export default function RiddleLobbyModal({
 
           {/* 2-Column Lobby Body */}
           <div className="grid gap-4 lg:grid-cols-12">
-            {/* Left: Big 4-Digit PIN & QR Code */}
-            {showQr && (
+            {/* Left: QR Code OR Champion Podium (2 - 1 - 3) */}
+            {showQr ? (
               <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-center lg:col-span-5">
                 <div className="w-full space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -282,73 +293,200 @@ export default function RiddleLobbyModal({
                       type="button"
                       onClick={() => setShowQr(false)}
                       className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
-                      title="ซ่อน QR Code เพื่อขยายจอผู้เล่นเต็มหน้า"
+                      title="ซ่อน QR Code เพื่อดูบัลลังก์แชมป์"
                     >
                       <EyeOff className="h-3 w-3" />
                       ซ่อน QR
                     </button>
                   </div>
 
-                <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
-                    รหัสเข้าห้อง (ROOM PIN)
+                  <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
+                      รหัสเข้าห้อง (ROOM PIN)
+                    </div>
+                    <div className="mt-0.5 font-mono text-4xl font-black tracking-[0.25em] text-[#1B4332]">
+                      {room?.pin || '----'}
+                    </div>
                   </div>
-                  <div className="mt-0.5 font-mono text-4xl font-black tracking-[0.25em] text-[#1B4332]">
-                    {room?.pin || '----'}
-                  </div>
-                </div>
 
-                <div className="mx-auto inline-block rounded-2xl border border-[#E2DDD2] bg-white p-3.5 shadow-xs">
-                  {qrImg ? (
-                    <img src={qrImg} alt="Riddle Game QR" className="h-52 w-52 rounded-lg" />
-                  ) : (
-                    <div className="flex h-52 w-52 items-center justify-center text-xs text-[#78716C]">
-                      กำลังสร้าง QR...
+                  <div className="mx-auto inline-block rounded-2xl border border-[#E2DDD2] bg-white p-3.5 shadow-xs">
+                    {qrImg ? (
+                      <img src={qrImg} alt="Riddle Game QR" className="h-52 w-52 rounded-lg" />
+                    ) : (
+                      <div className="flex h-52 w-52 items-center justify-center text-xs text-[#78716C]">
+                        กำลังสร้าง QR...
+                      </div>
+                    )}
+                  </div>
+
+                  {joinUrl && (
+                    <div className="truncate rounded-lg bg-[#F7F5F0] px-3 py-1.5 font-mono text-[10px] text-[#78716C]">
+                      {joinUrl}
                     </div>
                   )}
                 </div>
 
-                {joinUrl && (
-                  <div className="truncate rounded-lg bg-[#F7F5F0] px-3 py-1.5 font-mono text-[10px] text-[#78716C]">
-                    {joinUrl}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex w-full flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!joinUrl) return
-                    navigator.clipboard?.writeText(joinUrl)
-                    onToast?.('คัดลอกลิงก์เข้าเล่นแล้ว')
-                  }}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  คัดลอกลิงก์
-                </button>
-                {joinUrl && (
-                  <a
-                    href={joinUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2 text-xs font-bold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                <div className="flex w-full flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!joinUrl) return
+                      navigator.clipboard?.writeText(joinUrl)
+                      onToast?.('คัดลอกลิงก์เข้าเล่นแล้ว')
+                    }}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    เปิดหน้าสแกน
-                  </a>
-                )}
+                    <Copy className="h-3.5 w-3.5" />
+                    คัดลอกลิงก์
+                  </button>
+                  {joinUrl && (
+                    <a
+                      href={joinUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2 text-xs font-bold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      เปิดหน้าสแกน
+                    </a>
+                  )}
+                </div>
               </div>
+            ) : (
+              /* Champion Podium (2 - 1 - 3) */
+              <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-center lg:col-span-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E7D39F] bg-[#FEF3C7] px-3 py-1 text-[11px] font-extrabold text-[#92400E]">
+                    <Trophy className="h-3.5 w-3.5" />
+                    บัลลังก์แชมป์ (TOP 3)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowQr(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-1 text-[11px] font-bold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                  >
+                    <QrCode className="h-3 w-3" />
+                    แสดง QR
+                  </button>
+                </div>
+
+                {/* Podium 2 - 1 - 3 */}
+                <div className="grid flex-1 grid-cols-3 items-end gap-2.5 pt-6 pb-2">
+                  {/* Rank 2 (Left) */}
+                  <div className="flex flex-col items-center">
+                    {podium2 ? (
+                      <>
+                        <img
+                          src={podium2.avatar}
+                          alt={podium2.name}
+                          className="h-14 w-14 rounded-2xl border-2 border-[#94A3B8] bg-[#F7F5F0] object-cover shadow-xs"
+                        />
+                        <div className="mt-1.5 max-w-full truncate px-1 text-xs font-extrabold text-[#1C1917]">
+                          {podium2.name}
+                        </div>
+                        <div className="mb-2 rounded-full bg-[#F1F5F9] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#475569]">
+                          {podium2.score || 0} คะแนน
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-[#F7F5F0] text-lg font-black text-[#A8A29E]">
+                          ?
+                        </div>
+                        <div className="mt-1.5 mb-2 text-[11px] font-bold text-[#A8A29E]">รออันดับ 2</div>
+                      </>
+                    )}
+                    <div className="flex h-24 w-full flex-col items-center justify-center rounded-t-2xl border border-b-0 border-[#CBD5E1] bg-gradient-to-b from-[#F1F5F9] to-[#E2E8F0] shadow-inner">
+                      <span className="font-mono text-2xl font-black text-[#475569]">2</span>
+                      <span className="text-[10px] font-bold text-[#64748B]">รองชนะเลิศ</span>
+                    </div>
+                  </div>
+
+                  {/* Rank 1 (Center - Tallest) */}
+                  <div className="flex flex-col items-center">
+                    <Crown className="mb-1 h-6 w-6 text-[#D97706] drop-shadow-xs" />
+                    {podium1 ? (
+                      <>
+                        <img
+                          src={podium1.avatar}
+                          alt={podium1.name}
+                          className="h-16 w-16 rounded-2xl border-3 border-[#D97706] bg-[#FEF3C7] object-cover shadow-md"
+                        />
+                        <div className="mt-1.5 max-w-full truncate px-1 text-sm font-black text-[#1C1917]">
+                          {podium1.name}
+                        </div>
+                        <div className="mb-2 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 font-mono text-xs font-black text-[#92400E]">
+                          {podium1.score || 0} คะแนน
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-dashed border-[#F59E0B] bg-[#FEF3C7]/40 text-xl font-black text-[#D97706]">
+                          ?
+                        </div>
+                        <div className="mt-1.5 mb-2 text-[11px] font-bold text-[#B45309]">รอแชมป์</div>
+                      </>
+                    )}
+                    <div className="flex h-32 w-full flex-col items-center justify-center rounded-t-2xl border border-b-0 border-[#F59E0B] bg-gradient-to-b from-[#FEF3C7] to-[#FDE68A] shadow-inner">
+                      <span className="font-mono text-3xl font-black text-[#92400E]">1</span>
+                      <span className="text-[10px] font-extrabold text-[#B45309]">แชมป์สูงสุด</span>
+                    </div>
+                  </div>
+
+                  {/* Rank 3 (Right) */}
+                  <div className="flex flex-col items-center">
+                    {podium3 ? (
+                      <>
+                        <img
+                          src={podium3.avatar}
+                          alt={podium3.name}
+                          className="h-14 w-14 rounded-2xl border-2 border-[#C27849] bg-[#F7F5F0] object-cover shadow-xs"
+                        />
+                        <div className="mt-1.5 max-w-full truncate px-1 text-xs font-extrabold text-[#1C1917]">
+                          {podium3.name}
+                        </div>
+                        <div className="mb-2 rounded-full bg-[#FFEDD5] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#9A3412]">
+                          {podium3.score || 0} คะแนน
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-dashed border-[#D6B49B] bg-[#F7F5F0] text-lg font-black text-[#A8A29E]">
+                          ?
+                        </div>
+                        <div className="mt-1.5 mb-2 text-[11px] font-bold text-[#A8A29E]">รออันดับ 3</div>
+                      </>
+                    )}
+                    <div className="flex h-18 w-full flex-col items-center justify-center rounded-t-2xl border border-b-0 border-[#E0B899] bg-gradient-to-b from-[#FFEDD5] to-[#FED7AA] shadow-inner">
+                      <span className="font-mono text-2xl font-black text-[#9A3412]">3</span>
+                      <span className="text-[10px] font-bold text-[#9A3412]">อันดับ 3</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact PIN Footer */}
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 text-xs">
+                  <span className="font-bold text-[#57534E]">
+                    PIN ห้อง: <span className="font-mono font-black tracking-widest text-[#1B4332]">{room?.pin || '----'}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!joinUrl) return
+                      navigator.clipboard?.writeText(joinUrl)
+                      onToast?.('คัดลอกลิงก์เข้าเล่นแล้ว')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1C1917] hover:border-[#1B4332]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    คัดลอกลิงก์
+                  </button>
+                </div>
               </div>
             )}
 
             {/* Right: Players & Live Leaderboard */}
-            <div
-              className={`flex flex-col justify-between rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 ${
-                showQr ? 'lg:col-span-7' : 'lg:col-span-12'
-              }`}
-            >
+            <div className="flex flex-col justify-between rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 lg:col-span-7">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
                   <div className="flex items-center gap-2">
@@ -373,12 +511,8 @@ export default function RiddleLobbyModal({
                       <p className="mt-1">ให้ผู้เล่นสแกน QR Code ฝั่งซ้าย หรือกรอก PIN {room?.pin || '----'}</p>
                     </div>
                   ) : (
-                    <div
-                      className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${
-                        showQr ? '' : 'lg:grid-cols-3'
-                      }`}
-                    >
-                      {players.map((p, idx) => (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {rankedPlayers.map((p, idx) => (
                         <div
                           key={p.id}
                           className={`flex items-center gap-3 rounded-xl border p-3 ${
