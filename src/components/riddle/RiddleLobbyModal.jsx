@@ -284,22 +284,6 @@ export default function RiddleLobbyModal({
             {showQr ? (
               <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-center lg:col-span-5">
                 <div className="w-full space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1 text-[11px] font-extrabold text-[#1B4332]">
-                      <QrCode className="h-3.5 w-3.5" />
-                      สแกน QR Code หรือใส่รหัส PIN
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowQr(false)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
-                      title="ซ่อน QR Code เพื่อดูบัลลังก์แชมป์"
-                    >
-                      <EyeOff className="h-3 w-3" />
-                      ซ่อน QR
-                    </button>
-                  </div>
-
                   <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
                       รหัสเข้าห้อง (ROOM PIN)
