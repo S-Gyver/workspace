@@ -40,9 +40,11 @@ import {
   getSavedGeminiModel,
   judgeRiddleWithGemini,
   loadRiddleSetsAsync,
+  loadUserGeminiConfigAsync,
   parseBulkRiddleText,
   saveGeminiKey,
   saveGeminiModel,
+  saveUserGeminiConfigAsync,
   updateRiddleSetAsync,
 } from '../../lib/geminiRiddle'
 import RiddleLobbyModal from './RiddleLobbyModal'
@@ -107,6 +109,28 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
 
   const ownerId = currentUser?.id || 'guest'
   const authorName = currentUser?.name || 'ผู้ใช้งาน'
+
+  // ซิงก์ API Key + โมเดลของผู้ใช้จากฐานข้อมูล (ใช้ได้ทั้ง localhost และ GitHub Pages)
+  useEffect(() => {
+    if (!ownerId || ownerId === 'guest') return
+    let active = true
+    loadUserGeminiConfigAsync(ownerId).then((cfg) => {
+      if (!active || !cfg) return
+      if (cfg.apiKey && !getSavedGeminiKey()) {
+        saveGeminiKey(cfg.apiKey)
+        setApiKey(cfg.apiKey)
+        setDraftKey(cfg.apiKey)
+      }
+      if (cfg.model) {
+        saveGeminiModel(cfg.model)
+        setModel(cfg.model)
+        setDraftModel(cfg.model)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [ownerId])
 
   const selectSet = (s) => {
     setSelectedId(s.id)
@@ -292,14 +316,16 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
     if (isEditingOwn) await handleSaveSet(nextItems)
   }
 
-  const handleSaveApiSettings = (e) => {
+  const handleSaveApiSettings = async (e) => {
     e.preventDefault()
-    saveGeminiKey(draftKey)
+    const cleanKey = draftKey.trim()
+    saveGeminiKey(cleanKey)
     saveGeminiModel(draftModel)
-    setApiKey(draftKey.trim())
+    setApiKey(cleanKey)
     setModel(draftModel)
+    await saveUserGeminiConfigAsync(ownerId, { apiKey: cleanKey, model: draftModel })
     setShowKeyModal(false)
-    onToast?.(draftKey.trim() ? 'บันทึก Google AI Studio API Key แล้ว' : 'ล้าง API Key แล้ว')
+    onToast?.(cleanKey ? 'บันทึก Google AI Studio API Key แล้ว (ซิงก์ข้ามอุปกรณ์อัตโนมัติ)' : 'ล้าง API Key แล้ว')
   }
 
   // Play Mode helpers (กรองเฉพาะข้อที่มีข้อความคำถามจริง)

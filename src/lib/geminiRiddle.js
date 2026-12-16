@@ -99,6 +99,41 @@ export function saveGeminiModel(model) {
   }
 }
 
+export async function loadUserGeminiConfigAsync(ownerId) {
+  if (!supabase || !ownerId || ownerId === 'guest') return null
+  try {
+    const { data, error } = await supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', `riddle_ai_cfg_${ownerId}`)
+      .maybeSingle()
+    if (error || !data?.value) return null
+    const rawModel = data.value.model || 'gemini-3.5-flash-lite'
+    return {
+      apiKey: String(data.value.apiKey || '').trim(),
+      model: DEPRECATED_MODELS.has(rawModel) ? 'gemini-3.5-flash-lite' : rawModel,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function saveUserGeminiConfigAsync(ownerId, { apiKey = '', model = 'gemini-3.5-flash-lite' }) {
+  if (!supabase || !ownerId || ownerId === 'guest') return
+  try {
+    await supabase.from('system_settings').upsert({
+      key: `riddle_ai_cfg_${ownerId}`,
+      value: {
+        apiKey: String(apiKey || '').trim(),
+        model: DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite'),
+      },
+      updated_at: new Date().toISOString(),
+    })
+  } catch {
+    // ignore
+  }
+}
+
 // ====================================================
 // Multi-Set Riddle Bank (ตาราง public.riddle_sets พร้อม fallback system_settings)
 // ====================================================
@@ -414,18 +449,51 @@ export function parseBulkRiddleText(rawText) {
   return parsed
 }
 
+function normalizeThaiFuzzy(text) {
+  return String(text || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s.,!?()'"\-]+/g, '')
+    // ตัดวรรณยุกต์ ไม้ไต่คู้ การันต์ และไม้หันอากาศที่มักพิมพ์สลับกัน (เช่น โตัะ / โต้ะ / โต๊ะ -> โตะ)
+    .replace(/[\u0E31\u0E47-\u0E4E]/g, '')
+    // ยุบตัวอักษรพิมพ์ซ้ำติดกัน (เช่น แผลลล -> แผล)
+    .replace(/(.)\1+/g, '$1')
+}
+
 function localFallbackJudge(riddle, userAnswer) {
   const normUser = String(userAnswer || '').trim().toLowerCase().replace(/\s+/g, '')
-  const normAns = String(riddle.answer || '').trim().toLowerCase().replace(/\s+/g, '')
-  const keywords = Array.isArray(riddle.keywords) ? riddle.keywords : []
+  const fuzzyUser = normalizeThaiFuzzy(userAnswer)
+  if (!fuzzyUser) {
+    return {
+      correct: false,
+      mode: 'local',
+      reaction: 'ยังไม่ตรงน้าา ลองคิดมุมกวนๆ ดูอีกที!',
+    }
+  }
 
-  const hitAnswer = normAns && (normUser.includes(normAns) || normAns.includes(normUser))
-  const hitKeyword = keywords.some((kw) => {
-    const cleanKw = String(kw || '').trim().toLowerCase().replace(/\s+/g, '')
-    return cleanKw && normUser.includes(cleanKw)
+  // แยกเฉลยหลักที่มีคำว่า "หรือ" / "/" / "," เช่น "โต๊ะ หรือ เก้าอี้"
+  const answerParts = String(riddle.answer || '')
+    .split(/\s*(?:หรือ|\/|,)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  const candidates = [String(riddle.answer || '').trim(), ...answerParts, ...(Array.isArray(riddle.keywords) ? riddle.keywords : [])]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+
+  const isHit = candidates.some((cand) => {
+    const cleanCand = cand.toLowerCase().replace(/\s+/g, '')
+    const fuzzyCand = normalizeThaiFuzzy(cand)
+    if (!fuzzyCand) return false
+    const exactMatch = cleanCand && (normUser.includes(cleanCand) || (normUser.length >= 2 && cleanCand.includes(normUser)))
+    const fuzzyMatch =
+      fuzzyUser === fuzzyCand ||
+      fuzzyUser.includes(fuzzyCand) ||
+      (fuzzyUser.length >= 2 && fuzzyCand.includes(fuzzyUser))
+    return exactMatch || fuzzyMatch
   })
 
-  if (hitAnswer || hitKeyword) {
+  if (isHit) {
     return {
       correct: true,
       mode: 'local',
@@ -468,6 +536,7 @@ export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model 
 
 กติกาการตรวจ:
 - ถ้าคำตอบของผู้เล่นมีความหมายตรงกับเฉลยหลัก หรือสื่อถึงใจความเดียวกัน (เช่น เฉลย "เป็นแผล" แต่ผู้เล่นตอบ "แผล", "น่าจะเป็นแผล", "คิดว่าเป็นแผล", "มีแผล", "หางเป็นแผล") ให้ถือว่า "correct": true
+- ให้อภัยคำพิมพ์ผิด สะกดผิด พิมพ์ตัวอักษรซ้ำ หรือใช้วรรณยุกต์/สระคลาดเคลื่อนเล็กน้อย (เช่น ตอบ "โตัะ", "โต้ะ", "โตะ" แทน "โต๊ะ" หรือ "แผลล" แทน "แผล") ให้ถือว่า "correct": true
 - ถ้าไม่ตรง ให้ถือว่า "correct": false และให้คำแซว/คำใบ้สั้นๆ ที่สนุก (ห้ามเฉลยคำตอบตรงๆ)
 
 ตอบกลับเป็น JSON เท่านั้น ตามรูปแบบนี้:
@@ -477,32 +546,34 @@ export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model 
     activeModel
   )}:generateContent?key=${encodeURIComponent(cleanKey)}`
 
-  const resp = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.3,
-        responseMimeType: 'application/json',
-      },
-    }),
-  })
+  try {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.3,
+          responseMimeType: 'application/json',
+        },
+      }),
+    })
 
-  if (!resp.ok) {
-    const errBody = await resp.json().catch(() => ({}))
-    const msg = errBody?.error?.message || `HTTP ${resp.status}`
-    throw new Error(`เรียก Google AI Studio ไม่สำเร็จ: ${msg}`)
-  }
+    if (!resp.ok) {
+      return localFallbackJudge(riddle, userAnswer)
+    }
 
-  const json = await resp.json()
-  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
-  const parsed = parseJsonFromGemini(text)
+    const json = await resp.json()
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
+    const parsed = parseJsonFromGemini(text)
 
-  return {
-    correct: Boolean(parsed.correct),
-    mode: 'gemini',
-    reaction: String(parsed.reaction || (parsed.correct ? 'ถูกต้องครับ!' : 'ยังไม่ใช่น้า ลองใหม่อีกที!')),
+    return {
+      correct: Boolean(parsed.correct),
+      mode: 'gemini',
+      reaction: String(parsed.reaction || (parsed.correct ? 'ถูกต้องครับ!' : 'ยังไม่ใช่น้า ลองใหม่อีกที!')),
+    }
+  } catch {
+    return localFallbackJudge(riddle, userAnswer)
   }
 }
 
