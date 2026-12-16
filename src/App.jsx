@@ -351,6 +351,7 @@ export default function App() {
       {/* AI Riddle Game Page (Google AI Studio) */}
       {activeView === 'riddle' && (
         <RiddleAiPage
+          currentUser={user}
           onBackToBoard={() => navigate('/?board=1')}
           onToast={showToast}
         />

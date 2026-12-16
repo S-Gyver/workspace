@@ -1,106 +1,353 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   CheckCircle2,
+  Copy,
+  Download,
   Eye,
+  FileUp,
   Flame,
+  Globe,
   KeyRound,
   Lightbulb,
+  Lock,
+  Play,
   Plus,
+  Save,
+  Search,
   Send,
   Settings,
+  Share2,
   Shuffle,
   Smile,
   Sparkles,
+  Tag,
   Trash2,
   Trophy,
   X,
   XCircle,
 } from 'lucide-react'
 import {
+  AI_RIDDLE_PROMPT,
   GEMINI_MODELS,
   STARTER_RIDDLES,
+  generateRiddleShareCode,
   generateRiddleWithGemini,
   getSavedGeminiKey,
   getSavedGeminiModel,
   judgeRiddleWithGemini,
-  loadRiddlesAsync,
+  loadRiddleSetsAsync,
+  parseBulkRiddleText,
   saveGeminiKey,
   saveGeminiModel,
-  saveRiddlesAsync,
+  saveRiddleSetsAsync,
 } from '../../lib/geminiRiddle'
 
-export default function RiddleAiPage({ onBackToBoard, onToast }) {
-  const [tab, setTab] = useState('play') // 'play' | 'manage'
-  const [riddles, setRiddles] = useState(STARTER_RIDDLES)
-  const [currentIndex, setCurrentIndex] = useState(0)
+const EMPTY_RIDDLE = () => ({
+  id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  question: '',
+  answer: '',
+  keywords: [],
+  hint: '',
+})
 
-  // AI Studio config
+export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
+  // Bank state (เหมือนหน้า Gyver Quiz)
+  const [allSets, setAllSets] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [bankTab, setBankTab] = useState('mine') // 'mine' | 'community'
+  const [selectedId, setSelectedId] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [codeInput, setCodeInput] = useState('')
+
+  // Editable draft of currently selected set
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [category, setCategory] = useState('')
+  const [isPublic, setIsPublic] = useState(false)
+  const [shareCode, setShareCode] = useState('')
+  const [items, setItems] = useState([])
+  const [saving, setSaving] = useState(false)
+  const [generating, setGenerating] = useState(false)
+
+  // Modals: Create / Import / AI Key
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newCategory, setNewCategory] = useState('')
+  const [newDesc, setNewDesc] = useState('')
+  const [newIsPublic, setNewIsPublic] = useState(false)
+  const [withStarter, setWithStarter] = useState(true)
+
+  const [showImportModal, setShowImportModal] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [copiedPrompt, setCopiedPrompt] = useState(false)
+
+  // Google AI Studio config
   const [apiKey, setApiKey] = useState(() => getSavedGeminiKey())
   const [model, setModel] = useState(() => getSavedGeminiModel())
   const [showKeyModal, setShowKeyModal] = useState(false)
   const [draftKey, setDraftKey] = useState(() => getSavedGeminiKey())
   const [draftModel, setDraftModel] = useState(() => getSavedGeminiModel())
 
-  // Gameplay state
+  // Play Mode (เปิดเมื่อกด "▶ เล่นชุดนี้เลย")
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [playIndex, setPlayIndex] = useState(0)
   const [userAnswer, setUserAnswer] = useState('')
   const [checking, setChecking] = useState(false)
-  const [generating, setGenerating] = useState(false)
-  const [result, setResult] = useState(null) // { correct, reaction, mode }
+  const [verdict, setVerdict] = useState(null)
   const [showHint, setShowHint] = useState(false)
   const [revealed, setRevealed] = useState(false)
   const [score, setScore] = useState(0)
   const [streak, setStreak] = useState(0)
 
-  // Add custom riddle form
-  const [newQ, setNewQ] = useState('')
-  const [newA, setNewA] = useState('')
-  const [newKw, setNewKw] = useState('')
-  const [newHint, setNewHint] = useState('')
+  const ownerId = currentUser?.id || 'guest'
+  const authorName = currentUser?.name || 'ผู้ใช้งาน'
+
+  const selectSet = (s) => {
+    setSelectedId(s.id)
+    setTitle(s.title || '')
+    setDescription(s.description || '')
+    setCategory(s.category || '')
+    setIsPublic(Boolean(s.isPublic))
+    setShareCode(s.shareCode || '')
+    setItems(Array.isArray(s.items) ? s.items : [])
+    setIsPlaying(false)
+  }
 
   useEffect(() => {
-    loadRiddlesAsync().then((list) => {
-      if (list.length > 0) setRiddles(list)
-    })
-  }, [])
+    loadRiddleSetsAsync()
+      .then((list) => {
+        setAllSets(list)
+        const mine = list.filter((s) => !currentUser?.id || s.ownerId === currentUser.id)
+        if (mine.length > 0) selectSet(mine[0])
+      })
+      .finally(() => setLoading(false))
+  }, [currentUser?.id])
 
-  const currentRiddle = riddles[currentIndex] || riddles[0]
+  const mySets = useMemo(
+    () => allSets.filter((s) => !currentUser?.id || s.ownerId === currentUser.id),
+    [allSets, currentUser?.id]
+  )
+  const publicSets = useMemo(() => allSets.filter((s) => s.isPublic), [allSets])
 
-  const resetQuestionState = () => {
+  const activeList = useMemo(() => {
+    const src = bankTab === 'mine' ? mySets : publicSets
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return src
+    return src.filter(
+      (s) =>
+        (s.title || '').toLowerCase().includes(q) ||
+        (s.category || '').toLowerCase().includes(q) ||
+        (s.shareCode || '').toLowerCase().includes(q) ||
+        (s.authorName || '').toLowerCase().includes(q)
+    )
+  }, [bankTab, mySets, publicSets, searchQuery])
+
+  const selectedMySet = useMemo(() => mySets.find((s) => s.id === selectedId) || null, [mySets, selectedId])
+  const selectedPublicSet = useMemo(
+    () => publicSets.find((s) => s.id === selectedId) || allSets.find((s) => s.id === selectedId) || null,
+    [publicSets, allSets, selectedId]
+  )
+  const isEditingOwn = bankTab === 'mine' && Boolean(selectedMySet)
+
+  const importPreview = useMemo(() => parseBulkRiddleText(importText), [importText])
+
+  const persistSets = async (nextSets) => {
+    setAllSets(nextSets)
+    await saveRiddleSetsAsync(nextSets)
+  }
+
+  const handleCreateSet = async (e) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    const created = {
+      id: `rset-${Date.now()}`,
+      ownerId,
+      authorName,
+      title: newTitle.trim(),
+      description: newDesc.trim(),
+      category: newCategory.trim(),
+      isPublic: newIsPublic,
+      shareCode: generateRiddleShareCode(),
+      cloneCount: 0,
+      items: withStarter ? STARTER_RIDDLES.map((r) => ({ ...r, id: `r-${Date.now()}-${r.id}` })) : [],
+      updatedAt: new Date().toISOString(),
+    }
+    try {
+      const next = [created, ...allSets]
+      await persistSets(next)
+      setBankTab('mine')
+      selectSet(created)
+      setNewTitle('')
+      setNewCategory('')
+      setNewDesc('')
+      setNewIsPublic(false)
+      setShowCreateModal(false)
+      onToast?.(`สร้างชุดคำถามกวนๆ "${created.title}" เรียบร้อยแล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'สร้างชุดคำถามไม่สำเร็จ')
+    }
+  }
+
+  const handleSaveSet = async (overrideItems = null) => {
+    if (!selectedId || !isEditingOwn) return
+    setSaving(true)
+    try {
+      const nextCode = shareCode || generateRiddleShareCode()
+      const finalItems = overrideItems ?? items
+      const nextSets = allSets.map((s) =>
+        s.id === selectedId
+          ? {
+              ...s,
+              title: title.trim() || 'ชุดคำถามกวนๆ',
+              description: description.trim(),
+              category: category.trim(),
+              isPublic,
+              shareCode: nextCode,
+              items: finalItems,
+              updatedAt: new Date().toISOString(),
+            }
+          : s
+      )
+      setShareCode(nextCode)
+      await persistSets(nextSets)
+      onToast?.('บันทึกชุดคำถามเรียบร้อยแล้ว')
+    } catch (err) {
+      onToast?.(err?.message || 'บันทึกไม่สำเร็จ')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDeleteSet = async (target) => {
+    if (!window.confirm(`ยืนยันการลบชุดคำถาม "${target.title}"?`)) return
+    try {
+      const next = allSets.filter((s) => s.id !== target.id)
+      await persistSets(next)
+      if (selectedId === target.id) {
+        const remaining = next.filter((s) => !currentUser?.id || s.ownerId === currentUser.id)
+        if (remaining.length > 0) selectSet(remaining[0])
+        else setSelectedId('')
+      }
+      onToast?.(`ลบชุด "${target.title}" แล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'ลบไม่สำเร็จ')
+    }
+  }
+
+  const handleLookupShareCode = (e) => {
+    e.preventDefault()
+    const clean = codeInput.trim()
+    if (!clean) return
+    const found = allSets.find((s) => String(s.shareCode || '') === clean)
+    if (!found) {
+      onToast?.(`ไม่พบชุดคำถามรหัส ${clean}`)
+      return
+    }
+    setBankTab('community')
+    selectSet(found)
+    setCodeInput('')
+    onToast?.(`พบชุดคำถาม "${found.title}" แล้ว`)
+  }
+
+  const handleCloneSet = async (source) => {
+    if (!source) return
+    const cloned = {
+      ...source,
+      id: `rset-${Date.now()}`,
+      ownerId,
+      authorName,
+      title: `${source.title} (คัดลอก)`,
+      isPublic: false,
+      shareCode: generateRiddleShareCode(),
+      cloneCount: 0,
+      updatedAt: new Date().toISOString(),
+    }
+    const next = [
+      cloned,
+      ...allSets.map((s) => (s.id === source.id ? { ...s, cloneCount: (s.cloneCount || 0) + 1 } : s)),
+    ]
+    await persistSets(next)
+    setBankTab('mine')
+    selectSet(cloned)
+    onToast?.(`คัดลอก "${source.title}" มาไว้ในคลังของคุณแล้ว`)
+  }
+
+  const handleAiGenerateOne = async () => {
+    if (!apiKey) {
+      setShowKeyModal(true)
+      onToast?.('กรุณาใส่ Google AI Studio Key ก่อนเพื่อให้ AI คิดโจทย์เพิ่ม')
+      return
+    }
+    setGenerating(true)
+    try {
+      const created = await generateRiddleWithGemini({
+        apiKey,
+        model,
+        existingQuestions: items.map((i) => i.question),
+      })
+      const nextItems = [...items, created]
+      setItems(nextItems)
+      if (isEditingOwn) await handleSaveSet(nextItems)
+      onToast?.('AI คิดคำถามกวนๆ เพิ่มให้ 1 ข้อและบันทึกแล้ว!')
+    } catch (err) {
+      onToast?.(err?.message || 'AI คิดโจทย์ไม่สำเร็จ')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleBulkImportAndSave = async () => {
+    if (importPreview.length === 0) return
+    const nextItems = [...items, ...importPreview]
+    setItems(nextItems)
+    setImportText('')
+    setShowImportModal(false)
+    if (isEditingOwn) await handleSaveSet(nextItems)
+  }
+
+  const handleSaveApiSettings = (e) => {
+    e.preventDefault()
+    saveGeminiKey(draftKey)
+    saveGeminiModel(draftModel)
+    setApiKey(draftKey.trim())
+    setModel(draftModel)
+    setShowKeyModal(false)
+    onToast?.(draftKey.trim() ? 'บันทึก Google AI Studio API Key แล้ว' : 'ล้าง API Key แล้ว')
+  }
+
+  // Play Mode helpers
+  const activePlayItems = isEditingOwn ? items : selectedPublicSet?.items || []
+  const currentPlayRiddle = activePlayItems[playIndex] || activePlayItems[0]
+
+  const startPlayMode = () => {
+    if (activePlayItems.length === 0) {
+      onToast?.('ยังไม่มีคำถามในชุดนี้ กรุณาเพิ่มคำถามอย่างน้อย 1 ข้อก่อนเล่น')
+      return
+    }
+    setPlayIndex(0)
+    setScore(0)
+    setStreak(0)
     setUserAnswer('')
-    setResult(null)
+    setVerdict(null)
     setShowHint(false)
     setRevealed(false)
+    setIsPlaying(true)
   }
 
-  const handleNext = () => {
-    setCurrentIndex((prev) => (prev + 1) % Math.max(1, riddles.length))
-    resetQuestionState()
-  }
-
-  const handleRandom = () => {
-    if (riddles.length <= 1) return
-    let next = currentIndex
-    while (next === currentIndex) {
-      next = Math.floor(Math.random() * riddles.length)
-    }
-    setCurrentIndex(next)
-    resetQuestionState()
-  }
-
-  const handleSubmitAnswer = async (e) => {
+  const handleSubmitPlayAnswer = async (e) => {
     e.preventDefault()
-    if (!currentRiddle || !userAnswer.trim() || checking) return
+    if (!currentPlayRiddle || !userAnswer.trim() || checking) return
     setChecking(true)
     try {
-      const verdict = await judgeRiddleWithGemini({
-        riddle: currentRiddle,
+      const res = await judgeRiddleWithGemini({
+        riddle: currentPlayRiddle,
         userAnswer: userAnswer.trim(),
         apiKey,
         model,
       })
-      setResult(verdict)
-      if (verdict.correct) {
+      setVerdict(res)
+      if (res.correct) {
         if (!revealed) {
           setScore((s) => s + 1)
           setStreak((st) => st + 1)
@@ -115,217 +362,259 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
     }
   }
 
-  const handleGenerateAiRiddle = async () => {
-    if (!apiKey) {
-      setShowKeyModal(true)
-      onToast?.('กรุณาใส่ Google AI Studio API Key ก่อนเพื่อให้ AI คิดโจทย์ใหม่')
-      return
-    }
-    setGenerating(true)
-    try {
-      const created = await generateRiddleWithGemini({
-        apiKey,
-        model,
-        existingQuestions: riddles.map((r) => r.question),
-      })
-      if (!created.question || !created.answer) {
-        throw new Error('AI ส่งข้อมูลไม่ครบ กรุณาลองอีกครั้ง')
-      }
-      const nextList = [...riddles, created]
-      setRiddles(nextList)
-      setCurrentIndex(nextList.length - 1)
-      resetQuestionState()
-      await saveRiddlesAsync(nextList).catch(() => {})
-      onToast?.('AI คิดคำถามกวนๆ ข้อใหม่ให้เรียบร้อยแล้ว!')
-    } catch (err) {
-      onToast?.(err?.message || 'สร้างโจทย์ใหม่ไม่สำเร็จ')
-    } finally {
-      setGenerating(false)
-    }
-  }
-
-  const handleSaveApiSettings = (e) => {
-    e.preventDefault()
-    saveGeminiKey(draftKey)
-    saveGeminiModel(draftModel)
-    setApiKey(draftKey.trim())
-    setModel(draftModel)
-    setShowKeyModal(false)
-    onToast?.(draftKey.trim() ? 'บันทึก Google AI Studio API Key แล้ว' : 'ล้าง API Key แล้ว (ใช้โหมดตรวจคำพื้นฐาน)')
-  }
-
-  const handleAddCustomRiddle = async (e) => {
-    e.preventDefault()
-    if (!newQ.trim() || !newA.trim()) return
-    const item = {
-      id: `r-custom-${Date.now()}`,
-      question: newQ.trim(),
-      answer: newA.trim(),
-      keywords: newKw
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      hint: newHint.trim(),
-    }
-    const nextList = [item, ...riddles]
-    setRiddles(nextList)
-    setNewQ('')
-    setNewA('')
-    setNewKw('')
-    setNewHint('')
-    try {
-      await saveRiddlesAsync(nextList)
-      onToast?.('เพิ่มคำถามกวนๆ ลงคลังเรียบร้อยแล้ว')
-    } catch (err) {
-      onToast?.(err?.message || 'บันทึกไม่สำเร็จ')
-    }
-  }
-
-  const handleDeleteRiddle = async (id) => {
-    if (riddles.length <= 1) {
-      onToast?.('ต้องมีคำถามอย่างน้อย 1 ข้อในคลัง')
-      return
-    }
-    const nextList = riddles.filter((r) => r.id !== id)
-    setRiddles(nextList)
-    if (currentIndex >= nextList.length) setCurrentIndex(0)
-    await saveRiddlesAsync(nextList).catch(() => {})
-    onToast?.('ลบคำถามแล้ว')
-  }
-
   return (
-    <div className="fixed inset-0 top-14 z-30 flex flex-col overflow-y-auto bg-[#F7F5F0] text-[#1C1917] select-text">
-      <div className="mx-auto w-full max-w-4xl space-y-5 px-5 py-6 sm:px-8">
-        {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD2] pb-4">
-          <div>
-            <button
-              type="button"
-              onClick={onBackToBoard}
-              className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] hover:text-[#1C1917]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              กลับหน้ากระดาน
-            </button>
-            <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-[#1C1917]">
-              <Smile className="h-6 w-6 text-[#1B4332]" />
-              คำถามกวนๆ AI
-            </h1>
-            <p className="mt-0.5 text-xs text-[#78716C]">
-              พิมพ์คำตอบเองแบบไม่มีช้อยส์ — ใช้ AI จาก Google AI Studio ตรวจคำตอบตามความหมาย (ตอบใกล้เคียง/พิมพ์ยาวก็ถูกหมด!)
-            </p>
-          </div>
+    <div className="fixed inset-0 top-14 z-30 flex bg-[#F7F5F0] text-[#1C1917] select-text">
+      {/* Left Sidebar (เหมือน Gyver Quiz เป๊ะ) */}
+      <aside className="flex w-76 shrink-0 flex-col border-r border-[#E2DDD2] bg-[#EFECE4]">
+        <div className="flex items-center justify-between border-b border-[#E2DDD2] px-4 py-3.5">
+          <button
+            type="button"
+            onClick={onBackToBoard}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] transition hover:text-[#1C1917]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            กลับหน้ากระดาน
+          </button>
+          <span className="rounded bg-[#1B4332] px-2 py-0.5 text-[10px] font-bold text-[#FFFDF9]">
+            คำถามกวนๆ AI
+          </span>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Mine vs Community */}
+        <div className="p-3 pb-2">
+          <div className="grid grid-cols-2 rounded-xl border border-[#D6D0C4] bg-[#E6E2D8] p-1">
             <button
               type="button"
               onClick={() => {
-                setDraftKey(apiKey)
-                setDraftModel(model)
-                setShowKeyModal(true)
+                setBankTab('mine')
+                if (mySets.length > 0) selectSet(mySets[0])
+                else setSelectedId('')
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-                apiKey
-                  ? 'border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]'
-                  : 'border-[#E7D39F] bg-[#FEF3C7] text-[#92400E] hover:border-[#92400E]'
+              className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                bankTab === 'mine' ? 'bg-[#FFFDF9] text-[#1B4332] shadow-xs' : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
-              <KeyRound className="h-3.5 w-3.5" />
-              {apiKey ? `AI Studio พร้อมใช้ (${model})` : 'ใส่ Google AI Studio Key'}
+              คลังของฉัน ({mySets.length})
             </button>
-
-            <div className="flex rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1">
-              <button
-                type="button"
-                onClick={() => setTab('play')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  tab === 'play' ? 'bg-[#FFFDF9] text-[#1B4332] shadow-xs' : 'text-[#57534E]'
-                }`}
-              >
-                เล่นเกม
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('manage')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  tab === 'manage' ? 'bg-[#FFFDF9] text-[#1B4332] shadow-xs' : 'text-[#57534E]'
-                }`}
-              >
-                คลังโจทย์ ({riddles.length})
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setBankTab('community')
+                if (publicSets.length > 0) selectSet(publicSets[0])
+                else setSelectedId('')
+              }}
+              className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                bankTab === 'community' ? 'bg-[#FFFDF9] text-[#1B4332] shadow-xs' : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              คลังแบ่งปัน ({publicSets.length})
+            </button>
           </div>
         </div>
 
-        {/* ==================== TAB 1: PLAY ==================== */}
-        {tab === 'play' && currentRiddle && (
-          <div className="space-y-4">
-            {/* Score & Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3">
+        {/* Search + Create / Share Code */}
+        <div className="space-y-2 px-3 pb-3">
+          <div className="flex items-center gap-2 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 focus-within:border-[#1B4332]">
+            <Search className="h-3.5 w-3.5 text-[#78716C]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ค้นหาชื่อ หมวดหมู่ รหัสแชร์..."
+              className="w-full bg-transparent text-xs outline-none"
+            />
+          </div>
+
+          {bankTab === 'mine' ? (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#1B4332] py-2 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              สร้างชุดคำถามกวนๆ ใหม่
+            </button>
+          ) : (
+            <form onSubmit={handleLookupShareCode} className="flex gap-1.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder="กรอกรหัสแชร์ 4 หลัก..."
+                className="flex-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-[#1B4332] px-3 py-1.5 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
+              >
+                ค้นหา
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* Sets List */}
+        <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-4">
+          {loading ? (
+            <div className="px-2 py-6 text-center text-xs text-[#78716C]">กำลังโหลดคลังคำถาม...</div>
+          ) : activeList.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#D6D0C4] bg-[#F7F5F0] p-4 text-center text-xs text-[#78716C]">
+              {bankTab === 'mine'
+                ? 'ยังไม่มีชุดคำถามกวนๆ กด "+ สร้างชุดคำถามกวนๆ ใหม่" ด้านบน'
+                : 'ยังไม่มีชุดคำถามสาธารณะ หรือลองกรอกรหัสแชร์ 4 หลัก'}
+            </div>
+          ) : (
+            activeList.map((s) => {
+              const active = s.id === selectedId
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => selectSet(s)}
+                  className={`group flex cursor-pointer items-start justify-between gap-2 rounded-xl border p-3 transition ${
+                    active
+                      ? 'border-[#1B4332] bg-[#FFFDF9] shadow-xs'
+                      : 'border-transparent hover:border-[#D6D0C4] hover:bg-[#F7F5F0]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      {s.isPublic ? (
+                        <Globe className="h-3 w-3 shrink-0 text-[#1B4332]" />
+                      ) : (
+                        <Lock className="h-3 w-3 shrink-0 text-[#A8A29E]" />
+                      )}
+                      <span className="truncate text-xs font-extrabold text-[#1C1917]">{s.title}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#78716C]">
+                      <span>{(s.items || []).length} ข้อ</span>
+                      {s.category && (
+                        <>
+                          <span>•</span>
+                          <span className="rounded bg-[#EFECE4] px-1.5 py-0.5 font-semibold text-[#57534E]">
+                            {s.category}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {bankTab === 'mine' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleDeleteSet(s)
+                      }}
+                      className="rounded p-1 text-[#A8A29E] opacity-0 transition hover:bg-[#FEE2E2] hover:text-[#991B1B] group-hover:opacity-100"
+                      title="ลบชุดคำถาม"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* Bottom AI Studio Key Button */}
+        <div className="border-t border-[#E2DDD2] p-3">
+          <button
+            type="button"
+            onClick={() => {
+              setDraftKey(apiKey)
+              setDraftModel(model)
+              setShowKeyModal(true)
+            }}
+            className={`flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+              apiKey
+                ? 'border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]'
+                : 'border-[#E7D39F] bg-[#FEF3C7] text-[#92400E] hover:border-[#92400E]'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            {apiKey ? `AI Studio พร้อมใช้ (${model})` : 'ใส่ Google AI Studio Key'}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 overflow-y-auto px-6 py-7 sm:px-10">
+        {!selectedId ? (
+          <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] px-6 py-14 text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F0EA] text-[#1B4332]">
+              <Smile className="h-6 w-6" />
+            </div>
+            <h2 className="text-lg font-extrabold text-[#1C1917]">คลังคำถามกวนๆ AI</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#78716C]">
+              สร้างชุดคำถามปลายเปิดแบบไม่มีช้อยส์ เก็บเป็นคลัง แบ่งปันได้ และให้ Google AI Studio ตรวจคำตอบตามความหมาย
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
+            >
+              <Plus className="h-4 w-4" />
+              สร้างชุดคำถามกวนๆ แรก
+            </button>
+          </div>
+        ) : isPlaying && currentPlayRiddle ? (
+          /* ==================== PLAY MODE ==================== */
+          <div className="mx-auto max-w-3xl space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPlaying(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                กลับหน้าคลังคำถาม
+              </button>
+
               <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
-                <span className="inline-flex items-center gap-1.5 text-[#1B4332]">
+                <span className="inline-flex items-center gap-1 text-[#1B4332]">
                   <Trophy className="h-4 w-4" />
-                  ตอบถูก {score} ข้อ
+                  ถูก {score} ข้อ
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[#B45309]">
+                <span className="inline-flex items-center gap-1 text-[#B45309]">
                   <Flame className="h-4 w-4" />
-                  ต่อเนื่อง {streak} ข้อ
+                  ต่อเนื่อง {streak}
                 </span>
                 <span className="font-mono text-[#78716C]">
-                  ข้อที่ {currentIndex + 1} / {riddles.length}
+                  ข้อ {playIndex + 1}/{activePlayItems.length}
                 </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRandom}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  สุ่มข้ออื่น
-                </button>
-                <button
-                  type="button"
-                  disabled={generating}
-                  onClick={handleGenerateAiRiddle}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {generating ? 'AI กำลังคิดโจทย์...' : 'ให้ AI คิดโจทย์ใหม่'}
-                </button>
               </div>
             </div>
 
-            {/* Question Card */}
             <div className="rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-xs sm:p-8">
               <div className="mb-3 flex items-center justify-between">
                 <span className="rounded-full bg-[#E6F0EA] px-3 py-0.5 text-[11px] font-extrabold text-[#1B4332]">
-                  คำถามกวนๆ ข้อที่ {currentIndex + 1}
+                  {isEditingOwn ? title : selectedPublicSet?.title} • ข้อที่ {playIndex + 1}
                 </span>
                 <span className="text-[11px] font-semibold text-[#78716C]">
-                  {apiKey ? 'ตรวจคำตอบด้วย Google AI Studio' : 'โหมดตรวจคำพื้นฐาน (ใส่ API Key เพื่อใช้ AI)'}
+                  {apiKey ? `ตรวจด้วย ${model}` : 'โหมดตรวจคำพื้นฐาน'}
                 </span>
               </div>
 
-              <div className="py-4 text-center text-2xl font-extrabold leading-relaxed text-[#1C1917] sm:text-3xl">
-                “{currentRiddle.question}”
+              <div className="py-5 text-center text-2xl font-extrabold leading-relaxed text-[#1C1917] sm:text-3xl">
+                “{currentPlayRiddle.question}”
               </div>
 
-              {showHint && currentRiddle.hint && (
+              {showHint && currentPlayRiddle.hint && (
                 <div className="mx-auto mb-4 max-w-lg rounded-xl border border-[#E7D39F] bg-[#FEF3C7]/70 px-4 py-2.5 text-center text-xs font-semibold text-[#92400E]">
-                  💡 คำใบ้: {currentRiddle.hint}
+                  💡 คำใบ้: {currentPlayRiddle.hint}
                 </div>
               )}
 
               {revealed && (
                 <div className="mx-auto mb-4 max-w-lg rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-4 py-2.5 text-center text-sm font-extrabold text-[#1B4332]">
-                  เฉลย: {currentRiddle.answer}
+                  เฉลย: {currentPlayRiddle.answer}
                 </div>
               )}
 
-              {/* Answer Input Form */}
-              <form onSubmit={handleSubmitAnswer} className="mx-auto mt-4 max-w-xl space-y-3">
+              <form onSubmit={handleSubmitPlayAnswer} className="mx-auto mt-4 max-w-xl space-y-3">
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -337,42 +626,40 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
                   <button
                     type="submit"
                     disabled={checking || !userAnswer.trim()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-3 text-sm font-extrabold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-45"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-3 text-sm font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-45"
                   >
                     <Send className="h-4 w-4" />
                     {checking ? 'AI กำลังตรวจ...' : 'ส่งคำตอบ'}
                   </button>
                 </div>
 
-                {/* Result Feedback */}
-                {result && (
+                {verdict && (
                   <div
                     className={`flex items-start gap-3 rounded-xl border p-4 text-sm font-bold ${
-                      result.correct
+                      verdict.correct
                         ? 'border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
                         : 'border-[#EAB8B8] bg-[#FEE2E2] text-[#991B1B]'
                     }`}
                   >
-                    {result.correct ? (
+                    {verdict.correct ? (
                       <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                     ) : (
                       <XCircle className="mt-0.5 h-5 w-5 shrink-0" />
                     )}
                     <div className="flex-1">
-                      <div>{result.reaction}</div>
-                      {result.correct && (
+                      <div>{verdict.reaction}</div>
+                      {verdict.correct && (
                         <div className="mt-1 text-xs font-semibold opacity-80">
-                          เฉลยหลัก: {currentRiddle.answer}
+                          เฉลยหลัก: {currentPlayRiddle.answer}
                         </div>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* Helper Action Buttons */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <div className="flex gap-2">
-                    {currentRiddle.hint && (
+                    {currentPlayRiddle.hint && (
                       <button
                         type="button"
                         onClick={() => setShowHint((v) => !v)}
@@ -388,133 +675,452 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#57534E] hover:border-[#1B4332]"
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      ยอมแพ้ / ดูเฉลย
+                      ดูเฉลย
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleNext}
-                    className="rounded-lg bg-[#EFECE4] px-4 py-1.5 text-xs font-extrabold text-[#1C1917] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
-                  >
-                    ข้อถัดไป →
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activePlayItems.length <= 1) return
+                        let next = playIndex
+                        while (next === playIndex) next = Math.floor(Math.random() * activePlayItems.length)
+                        setPlayIndex(next)
+                        setUserAnswer('')
+                        setVerdict(null)
+                        setShowHint(false)
+                        setRevealed(false)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#57534E] hover:border-[#1B4332]"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      สุ่มข้อ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlayIndex((p) => (p + 1) % activePlayItems.length)
+                        setUserAnswer('')
+                        setVerdict(null)
+                        setShowHint(false)
+                        setRevealed(false)
+                      }}
+                      className="rounded-lg bg-[#1B4332] px-4 py-1.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+                    >
+                      ข้อถัดไป →
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>
           </div>
-        )}
+        ) : !isEditingOwn && selectedPublicSet ? (
+          /* ==================== COMMUNITY READ-ONLY PREVIEW ==================== */
+          <div className="mx-auto max-w-4xl space-y-6 pb-16">
+            <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F0EA] px-2.5 py-0.5 text-[10px] font-bold text-[#1B4332]">
+                      <Globe className="h-3 w-3" />
+                      คลังแบ่งปันสาธารณะ
+                    </span>
+                    {selectedPublicSet.category && (
+                      <span className="rounded-full bg-[#EFECE4] px-2.5 py-0.5 text-[10px] font-bold text-[#57534E]">
+                        {selectedPublicSet.category}
+                      </span>
+                    )}
+                    {selectedPublicSet.shareCode && (
+                      <span className="font-mono text-[11px] font-bold text-[#78716C]">
+                        รหัส: {selectedPublicSet.shareCode}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="mt-2 text-xl font-extrabold text-[#1C1917]">{selectedPublicSet.title}</h1>
+                  {selectedPublicSet.description && (
+                    <p className="mt-1 text-xs text-[#78716C]">{selectedPublicSet.description}</p>
+                  )}
+                </div>
 
-        {/* ==================== TAB 2: MANAGE RIDDLES ==================== */}
-        {tab === 'manage' && (
-          <div className="grid gap-5 lg:grid-cols-12">
-            {/* Add New Riddle Form */}
-            <form
-              onSubmit={handleAddCustomRiddle}
-              className="space-y-3.5 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 lg:col-span-5"
-            >
-              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
-                <Plus className="h-4 w-4" />
-                เพิ่มคำถามกวนๆ เอง
-              </h2>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-[#57534E]">คำถาม *</label>
-                <input
-                  type="text"
-                  required
-                  value={newQ}
-                  onChange={(e) => setNewQ(e.target.value)}
-                  placeholder="เช่น จระเข้หางขาดจะเป็นอะไร?"
-                  className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-[#57534E]">เฉลยหลัก *</label>
-                <input
-                  type="text"
-                  required
-                  value={newA}
-                  onChange={(e) => setNewA(e.target.value)}
-                  placeholder="เช่น เป็นแผล"
-                  className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                  คำสำคัญเพิ่มเติม (คั่นด้วยลูกน้ำ ,)
-                </label>
-                <input
-                  type="text"
-                  value={newKw}
-                  onChange={(e) => setNewKw(e.target.value)}
-                  placeholder="เช่น แผล, เจ็บ, เลือดออก"
-                  className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-[#57534E]">คำใบ้ (ไม่บังคับ)</label>
-                <input
-                  type="text"
-                  value={newHint}
-                  onChange={(e) => setNewHint(e.target.value)}
-                  placeholder="คำใบ้สั้นๆ"
-                  className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-[#1B4332] py-2.5 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
-              >
-                เพิ่มลงคลังคำถาม
-              </button>
-            </form>
-
-            {/* List of Riddles */}
-            <div className="space-y-2.5 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 lg:col-span-7">
-              <div className="text-sm font-extrabold text-[#1C1917]">
-                คำถามกวนๆ ทั้งหมด ({riddles.length} ข้อ)
-              </div>
-              <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1">
-                {riddles.map((r, idx) => (
-                  <div
-                    key={r.id || idx}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[#EFECE4] bg-[#F7F5F0]/70 p-3"
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={startPlayMode}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#E6F0EA] px-4 py-2 text-xs font-extrabold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-extrabold text-[#1C1917]">
-                        {idx + 1}. {r.question}
-                      </div>
-                      <div className="mt-1 text-[11px] font-bold text-[#1B4332]">เฉลย: {r.answer}</div>
-                      {r.hint && <div className="mt-0.5 text-[10px] text-[#78716C]">คำใบ้: {r.hint}</div>}
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    ลองเล่นชุดนี้
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCloneSet(selectedPublicSet)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    คัดลอกไปใช้ในคลังของฉัน
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {(selectedPublicSet.items || []).map((r, idx) => (
+                <div key={r.id || idx} className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5">
+                  <div className="text-xs font-extrabold text-[#1B4332]">ข้อที่ {idx + 1}</div>
+                  <div className="mt-1 text-sm font-bold text-[#1C1917]">{r.question}</div>
+                  <div className="mt-2 text-xs font-bold text-[#1B4332]">เฉลย: {r.answer}</div>
+                  {r.hint && <div className="mt-1 text-[11px] text-[#78716C]">คำใบ้: {r.hint}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          /* ==================== OWNER BANK EDITOR (เหมือน Gyver Quiz) ==================== */
+          <div className="mx-auto max-w-4xl space-y-6 pb-16">
+            {/* Header Card */}
+            <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="ชื่อชุดคำถามกวนๆ..."
+                    className="w-full border-b border-transparent bg-transparent text-xl font-extrabold text-[#1C1917] outline-none focus:border-[#1B4332]"
+                  />
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="คำอธิบายสั้นๆ (ไม่บังคับ)"
+                    className="w-full bg-transparent text-xs text-[#78716C] outline-none focus:text-[#1C1917]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startPlayMode}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#E6F0EA] px-3.5 py-2 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    เล่นชุดนี้เลย
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={handleAiGenerateOne}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332] disabled:opacity-50"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#1B4332]" />
+                    {generating ? 'AI กำลังคิด...' : 'AI คิดเพิ่ม 1 ข้อ'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                  >
+                    <FileUp className="h-3.5 w-3.5 text-[#1B4332]" />
+                    วางข้อความนำเข้า
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveSet()}
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {saving ? 'กำลังบันทึก...' : 'บันทึก'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[#EFECE4] pt-4 text-xs text-[#57534E]">
+                <label className="inline-flex items-center gap-1.5">
+                  <Tag className="h-3.5 w-3.5 text-[#1B4332]" />
+                  <input
+                    type="text"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    placeholder="หมวดหมู่ (เช่น กวนๆ, ปัญหาเชาวน์)"
+                    className="w-44 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                  />
+                </label>
+
+                <span className="font-mono text-xs font-bold text-[#1B4332]">ทั้งหมด {items.length} ข้อ</span>
+
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPublic((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                      isPublic
+                        ? 'border-[#1B4332] bg-[#E6F0EA] text-[#1B4332]'
+                        : 'border-[#D6D0C4] bg-[#F7F5F0] text-[#57534E]'
+                    }`}
+                  >
+                    {isPublic ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                    {isPublic ? 'แบ่งปันสาธารณะ' : 'ส่วนตัว'}
+                  </button>
+
+                  {shareCode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(shareCode)
+                        onToast?.(`คัดลอกรหัสแชร์ ${shareCode} แล้ว`)
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 font-mono text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                    >
+                      <Share2 className="h-3.5 w-3.5 text-[#1B4332]" />
+                      {shareCode}
+                      <Copy className="h-3 w-3 text-[#78716C]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Riddle Items Editor */}
+            <div className="space-y-4">
+              {items.map((item, idx) => (
+                <div key={item.id || idx} className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-lg bg-[#EFECE4] px-2.5 py-1 text-xs font-extrabold text-[#1B4332]">
+                      ข้อที่ {idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[#991B1B] hover:bg-[#FEE2E2]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      ลบข้อนี้
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={item.question}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, question: e.target.value } : x))
+                      )
+                    }
+                    placeholder="พิมพ์คำถามกวนๆ เช่น จระเข้หางขาดจะเป็นอะไร?"
+                    className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3.5 py-2 text-sm font-semibold outline-none focus:border-[#1B4332] focus:bg-white"
+                  />
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#1B4332]">เฉลยหลัก *</label>
+                      <input
+                        type="text"
+                        value={item.answer}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, answer: e.target.value } : x))
+                          )
+                        }
+                        placeholder="เช่น เป็นแผล"
+                        className="w-full rounded-lg border border-[#C6DDD0] bg-[#E6F0EA]/40 px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+                      />
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentIndex(idx)
-                          resetQuestionState()
-                          setTab('play')
-                        }}
-                        className="rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1B4332] hover:border-[#1B4332]"
-                      >
-                        เล่นข้อนี้
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRiddle(r.id)}
-                        className="rounded-lg p-1.5 text-[#A8A29E] hover:bg-[#FEE2E2] hover:text-[#991B1B]"
-                        title="ลบ"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        คำสำคัญเพิ่มเติม (คั่นด้วยลูกน้ำ ,)
+                      </label>
+                      <input
+                        type="text"
+                        value={Array.isArray(item.keywords) ? item.keywords.join(', ') : ''}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? {
+                                    ...x,
+                                    keywords: e.target.value
+                                      .split(',')
+                                      .map((k) => k.trim())
+                                      .filter(Boolean),
+                                  }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="เช่น แผล, เจ็บ, เลือดออก"
+                        className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                      />
                     </div>
                   </div>
-                ))}
-              </div>
+
+                  <input
+                    type="text"
+                    value={item.hint || ''}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, hint: e.target.value } : x))
+                      )
+                    }
+                    placeholder="คำใบ้สั้นๆ (ไม่บังคับ)"
+                    className="w-full rounded-lg border border-[#EFECE4] bg-[#F7F5F0]/70 px-3 py-1.5 text-xs text-[#57534E] outline-none focus:border-[#1B4332] focus:bg-white"
+                  />
+                </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setItems((prev) => [...prev, EMPTY_RIDDLE()])}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#D6D0C4] bg-[#FFFDF9]/60 py-4 text-xs font-extrabold text-[#1B4332] transition hover:border-[#1B4332] hover:bg-[#FFFDF9]"
+              >
+                <Plus className="h-4 w-4" />
+                เพิ่มคำถามข้อใหม่
+              </button>
             </div>
           </div>
         )}
-      </div>
+      </main>
+
+      {/* Create New Set Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleCreateSet}
+            className="w-full max-w-sm space-y-3.5 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">สร้างชุดคำถามกวนๆ ใหม่</h3>
+              <button type="button" onClick={() => setShowCreateModal(false)} className="text-[#78716C] hover:text-[#1C1917]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อชุดคำถาม *</label>
+              <input
+                type="text"
+                required
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="เช่น คำถามกวนๆ คลายเครียด"
+                className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">หมวดหมู่ (ไม่บังคับ)</label>
+              <input
+                type="text"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                placeholder="เช่น กวนๆ, ปัญหาเชาวน์, เกมห้องเรียน"
+                className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">คำอธิบาย (ไม่บังคับ)</label>
+              <input
+                type="text"
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="รายละเอียดสั้นๆ"
+                className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917]">
+              <input
+                type="checkbox"
+                checked={withStarter}
+                onChange={(e) => setWithStarter(e.target.checked)}
+                className="h-4 w-4 accent-[#1B4332]"
+              />
+              <span>ใส่โจทย์ตัวอย่างเริ่มต้น 6 ข้อให้ด้วย</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917]">
+              <input
+                type="checkbox"
+                checked={newIsPublic}
+                onChange={(e) => setNewIsPublic(e.target.checked)}
+                className="h-4 w-4 accent-[#1B4332]"
+              />
+              <span>เปิดแบ่งปันสาธารณะให้คนอื่นคัดลอกไปใช้ได้</span>
+            </label>
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-[#1B4332] py-2.5 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326]"
+            >
+              สร้างชุดคำถาม
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Bulk Paste Import Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-xl space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">วางข้อความนำเข้าคำถามกวนๆ เป็นชุด</h3>
+              <button type="button" onClick={() => setShowImportModal(false)} className="text-[#78716C] hover:text-[#1C1917]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3.5 py-2.5">
+              <div className="text-[11px] text-[#57534E]">
+                คัดลอก Prompt ไปสั่ง Gemini / ChatGPT ให้สร้างโจทย์กวนๆ ตรงแพทเทิร์นได้เลย
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(AI_RIDDLE_PROMPT)
+                  setCopiedPrompt(true)
+                  onToast?.('คัดลอก Prompt แล้ว!')
+                  setTimeout(() => setCopiedPrompt(false), 2200)
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#1B4332] bg-[#FFFDF9] px-3 py-1.5 text-xs font-bold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {copiedPrompt ? 'คัดลอกแล้ว ✓' : 'คัดลอก Prompt สั่ง AI'}
+              </button>
+            </div>
+
+            <textarea
+              rows={9}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder={'ข้อ 1. จระเข้หางขาดจะเป็นอะไร?\nเฉลย: เป็นแผล\nคำสำคัญ: แผล, เจ็บ\nคำใบ้: คิดตามความเป็นจริง'}
+              className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] p-3 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#1B4332]">
+                {importText.trim()
+                  ? importPreview.length > 0
+                    ? `ตรวจพบ ${importPreview.length} ข้อ พร้อมนำเข้า`
+                    : 'ยังไม่พบรูปแบบโจทย์ + เฉลย:'
+                  : 'วางข้อความด้านบนเพื่อตรวจสอบอัตโนมัติ'}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(false)}
+                  className="rounded-xl border border-[#D6D0C4] px-3.5 py-2 text-xs font-bold text-[#57534E]"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  disabled={importPreview.length === 0}
+                  onClick={handleBulkImportAndSave}
+                  className="rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-bold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-45"
+                >
+                  นำเข้า &amp; บันทึกเลย ({importPreview.length} ข้อ)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Google AI Studio Settings Modal */}
       {showKeyModal && (
@@ -532,7 +1138,6 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-
             <p className="text-xs leading-relaxed text-[#78716C]">
               นำ API Key ฟรีจาก{' '}
               <a
@@ -545,7 +1150,6 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
               </a>{' '}
               มาวางด้านล่าง คีย์จะถูกเก็บไว้เฉพาะในเบราว์เซอร์เครื่องนี้เท่านั้น
             </p>
-
             <div>
               <label className="mb-1 block text-xs font-bold text-[#57534E]">Gemini API Key</label>
               <input
@@ -556,7 +1160,6 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
                 className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
               />
             </div>
-
             <div>
               <label className="mb-1 block text-xs font-bold text-[#57534E]">เลือกโมเดล Gemini</label>
               <select
@@ -571,7 +1174,6 @@ export default function RiddleAiPage({ onBackToBoard, onToast }) {
                 ))}
               </select>
             </div>
-
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"

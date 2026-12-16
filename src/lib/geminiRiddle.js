@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 
 const API_KEY_STORAGE = 'gyver_gemini_api_key'
 const MODEL_STORAGE = 'gyver_gemini_model'
+const SETS_KEY = 'gyver_riddle_sets_v1'
 
 export const GEMINI_MODELS = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (แนะนำ • เร็วและฉลาด)' },
@@ -54,6 +55,10 @@ export const STARTER_RIDDLES = [
   },
 ]
 
+export function generateRiddleShareCode() {
+  return String(Math.floor(1000 + Math.random() * 9000))
+}
+
 export function getSavedGeminiKey() {
   try {
     return localStorage.getItem(API_KEY_STORAGE) || ''
@@ -88,28 +93,105 @@ export function saveGeminiModel(model) {
   }
 }
 
-export async function loadRiddlesAsync() {
-  if (!supabase) return STARTER_RIDDLES
+// ====================================================
+// Multi-Set Riddle Bank (stored in system_settings)
+// ====================================================
+export async function loadRiddleSetsAsync() {
+  if (!supabase) return []
   const { data, error } = await supabase
     .from('system_settings')
     .select('value')
-    .eq('key', 'gyver_riddles_bank')
+    .eq('key', SETS_KEY)
     .maybeSingle()
-  if (error || !Array.isArray(data?.value) || data.value.length === 0) {
-    return STARTER_RIDDLES
+
+  if (!error && Array.isArray(data?.value)) {
+    return data.value
   }
-  return data.value
+  return []
 }
 
-export async function saveRiddlesAsync(riddles) {
-  if (!supabase) return riddles
+export async function saveRiddleSetsAsync(sets) {
+  if (!supabase) return sets
   const { error } = await supabase.from('system_settings').upsert({
-    key: 'gyver_riddles_bank',
-    value: riddles,
+    key: SETS_KEY,
+    value: sets,
     updated_at: new Date().toISOString(),
   })
   if (error) throw error
-  return riddles
+  return sets
+}
+
+export const AI_RIDDLE_PROMPT = `ช่วยสร้างชุดคำถามกวนๆ / ปัญหาเชาวน์ภาษาไทยแบบไม่มีช้อยส์ จำนวน [ใส่จำนวนข้อ เช่น 10] ข้อ
+แนวคำถาม: ตลก สร้างสรรค์ สุภาพ เหมาะสำหรับเล่นในห้องเรียนหรือกลุ่มเพื่อน
+
+ข้อกำหนดสำคัญมาก: กรุณาจัดรูปแบบคำตอบตามแพทเทิร์นด้านล่างนี้เท่านั้น เพื่อให้ก๊อปวางลงระบบได้ทันที:
+
+ข้อ 1. จระเข้หางขาดจะเป็นอะไร?
+เฉลย: เป็นแผล
+คำสำคัญ: แผล, เจ็บ, เลือดออก
+คำใบ้: ไม่ต้องคิดลึก คิดตามความเป็นจริง
+
+ข้อ 2. [คำถามข้อที่ 2]
+เฉลย: [เฉลยสั้นๆ]
+คำสำคัญ: [คำที่ยอมรับได้ คั่นด้วยลูกน้ำ]
+คำใบ้: [คำใบ้สั้นๆ]
+
+(ทำต่อเนื่องจนครบตามจำนวนข้อที่ระบุ)`
+
+export function parseBulkRiddleText(rawText) {
+  const cleaned = String(rawText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\*\*/g, '')
+    .trim()
+  if (!cleaned) return []
+
+  const blocks = cleaned
+    .split(/(?:^|\n)(?=(?:ข้อที่|ข้อ)\s*\d+|\d+[.)]\s)/)
+    .map((b) => b.trim())
+    .filter(Boolean)
+
+  const parsed = []
+  blocks.forEach((block) => {
+    const numMatch = block.match(/^(?:ข้อที่|ข้อ)?\s*(\d+)[.)]?\s*/)
+    const body = numMatch ? block.slice(numMatch[0].length).trim() : block
+    const lines = body.split('\n').map((l) => l.trim()).filter(Boolean)
+
+    let question = ''
+    let answer = ''
+    let keywords = []
+    let hint = ''
+
+    lines.forEach((line) => {
+      const ansM = line.match(/^(?:เฉลย|คำตอบ)\s*[:：\-]?\s*(.+)$/i)
+      const kwM = line.match(/^(?:คำสำคัญ|คีย์เวิร์ด|keywords?)\s*[:：\-]?\s*(.+)$/i)
+      const hintM = line.match(/^(?:คำใบ้|ใบ้|hint)\s*[:：\-]?\s*(.+)$/i)
+
+      if (ansM) {
+        answer = ansM[1].trim()
+      } else if (kwM) {
+        keywords = kwM[1]
+          .split(/[,،、]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      } else if (hintM) {
+        hint = hintM[1].trim()
+      } else {
+        question = question ? `${question} ${line}` : line
+      }
+    })
+
+    if (question && answer) {
+      parsed.push({
+        id: `r-imp-${Date.now()}-${parsed.length}-${Math.random().toString(36).slice(2, 5)}`,
+        question,
+        answer,
+        keywords,
+        hint,
+      })
+    }
+  })
+
+  return parsed
 }
 
 function localFallbackJudge(riddle, userAnswer) {
@@ -149,10 +231,6 @@ function parseJsonFromGemini(text) {
   return JSON.parse(candidate)
 }
 
-/**
- * ใช้ Google AI Studio (Gemini API) ตรวจคำตอบแบบเข้าใจความหมาย (Semantic)
- * เช่น เฉลย "เป็นแผล" แต่ผู้เล่นตอบ "แผล", "น่าจะเป็นแผล", "คิดว่าเป็นแผล" -> ให้ถูกหมด!
- */
 export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model = 'gemini-2.5-flash' }) {
   const cleanKey = String(apiKey || '').trim()
   if (!cleanKey) {
@@ -207,9 +285,6 @@ export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model 
   }
 }
 
-/**
- * ให้ Google AI Studio คิดคำถามกวนๆ ใหม่ 1 ข้อแบบสุภาพ สนุก เล่นได้ทุกวัย
- */
 export async function generateRiddleWithGemini({ apiKey, model = 'gemini-2.5-flash', existingQuestions = [] }) {
   const cleanKey = String(apiKey || '').trim()
   if (!cleanKey) {
