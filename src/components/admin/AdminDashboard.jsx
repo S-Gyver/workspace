@@ -570,6 +570,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                     <tr className="border-b border-[#E2DDD2] bg-[#F7F5F0]/80 text-[#78716C]">
                       <th className="px-4 py-3 font-semibold">รหัสห้อง</th>
                       <th className="px-4 py-3 font-semibold">ชื่อวิชา / ห้อง</th>
+                      <th className="px-4 py-3 font-semibold">ผู้สร้างห้อง (Username)</th>
                       <th className="px-4 py-3 text-center font-semibold">นักเรียน</th>
                       <th className="px-4 py-3 text-center font-semibold">เครื่องที่ผูก</th>
                       <th className="px-4 py-3 text-right font-semibold">จัดการ</th>
@@ -582,6 +583,12 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                         (sum, s) => sum + getStudentDevices(s).length,
                         0
                       )
+                      const creator = users.find((u) => u.id === cls.teacherId)
+                      const creatorUsername = creator?.email
+                        ? creator.email.includes('@')
+                          ? creator.email.split('@')[0]
+                          : creator.email
+                        : ''
                       return (
                         <tr key={cls.id} className="hover:bg-[#F7F5F0]/50">
                           <td className="px-4 py-3 font-mono font-bold text-[#1B4332]">{cls.roomCode}</td>
@@ -591,6 +598,19 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                               {cls.subjectCode ? `${cls.subjectCode} • ` : ''}
                               {cls.gradeLevel} • เทอม {cls.term}
                             </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            {creator ? (
+                              <div>
+                                <div className="font-mono text-xs font-bold text-[#1B4332]">@{creatorUsername}</div>
+                                <div className="text-[11px] text-[#78716C]">
+                                  {creator.name}
+                                  {creator.email && creator.email !== creatorUsername ? ` (${creator.email})` : ''}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-[#A8A29E]">ไม่ระบุผู้สร้าง</span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-center font-mono font-bold tabular-nums">{stuCount}</td>
                           <td className="px-4 py-3 text-center font-mono text-[#57534E] tabular-nums">{devCount}</td>
