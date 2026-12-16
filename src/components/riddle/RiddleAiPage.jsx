@@ -300,8 +300,10 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
     onToast?.(draftKey.trim() ? 'บันทึก Google AI Studio API Key แล้ว' : 'ล้าง API Key แล้ว')
   }
 
-  // Play Mode helpers
-  const activePlayItems = isEditingOwn ? items : selectedPublicSet?.items || []
+  // Play Mode helpers (กรองเฉพาะข้อที่มีข้อความคำถามจริง)
+  const activePlayItems = (isEditingOwn ? items : selectedPublicSet?.items || []).filter((r) =>
+    String(r?.question || '').trim()
+  )
   const currentPlayRiddle = activePlayItems[playIndex] || activePlayItems[0]
 
   const startPlayMode = () => {

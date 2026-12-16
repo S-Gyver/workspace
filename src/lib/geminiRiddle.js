@@ -5,10 +5,12 @@ const MODEL_STORAGE = 'gyver_gemini_model'
 const SETS_KEY = 'gyver_riddle_sets_v1'
 
 export const GEMINI_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (แนะนำ • เร็วและฉลาด)' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (เร็วมาก • ประหยัดโควต้า)' },
-  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (แนะนำ • เร็วและใหม่ล่าสุด)' },
+  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (ฉลาดสุด)' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
 ]
+
+const DEPRECATED_MODELS = new Set(['gemini-2.5-flash-lite', 'gemini-2.0-flash'])
 
 export const STARTER_RIDDLES = [
   {
@@ -79,15 +81,19 @@ export function saveGeminiKey(key) {
 
 export function getSavedGeminiModel() {
   try {
-    return localStorage.getItem(MODEL_STORAGE) || 'gemini-2.5-flash'
+    const saved = localStorage.getItem(MODEL_STORAGE) || ''
+    if (!saved || DEPRECATED_MODELS.has(saved)) {
+      return 'gemini-3.5-flash-lite'
+    }
+    return saved
   } catch {
-    return 'gemini-2.5-flash'
+    return 'gemini-3.5-flash-lite'
   }
 }
 
 export function saveGeminiModel(model) {
   try {
-    localStorage.setItem(MODEL_STORAGE, model || 'gemini-2.5-flash')
+    localStorage.setItem(MODEL_STORAGE, model || 'gemini-3.5-flash-lite')
   } catch {
     // ignore
   }
@@ -345,11 +351,12 @@ function parseJsonFromGemini(text) {
   return JSON.parse(candidate)
 }
 
-export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model = 'gemini-2.5-flash' }) {
+export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model = 'gemini-3.5-flash-lite' }) {
   const cleanKey = String(apiKey || '').trim()
   if (!cleanKey) {
     return localFallbackJudge(riddle, userAnswer)
   }
+  const activeModel = DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite')
 
   const prompt = `คุณคือพิธีกรเกม "คำถามกวนๆ" สไตล์สนุกสนาน เป็นกันเอง สุภาพเหมาะกับทุกวัย
 หน้าที่ของคุณคือตรวจคำตอบของผู้เล่นแบบ "ดูความหมายและเจตนา" ไม่ยึดติดคำเป๊ะๆ
@@ -367,7 +374,7 @@ export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model 
 {"correct": true หรือ false, "reaction": "ข้อความตอบกลับสั้นๆ 1-2 ประโยค สนุกและเป็นกันเอง"}`
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
+    activeModel
   )}:generateContent?key=${encodeURIComponent(cleanKey)}`
 
   const resp = await fetch(endpoint, {
@@ -399,11 +406,12 @@ export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model 
   }
 }
 
-export async function generateRiddleWithGemini({ apiKey, model = 'gemini-2.5-flash', existingQuestions = [] }) {
+export async function generateRiddleWithGemini({ apiKey, model = 'gemini-3.5-flash-lite', existingQuestions = [] }) {
   const cleanKey = String(apiKey || '').trim()
   if (!cleanKey) {
     throw new Error('กรุณาใส่ API Key ของ Google AI Studio ก่อนเพื่อให้ AI คิดโจทย์ใหม่')
   }
+  const activeModel = DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite')
 
   const avoidList = existingQuestions.slice(-15).join(' | ')
   const prompt = `ช่วยคิด "คำถามกวนๆ / ปัญหาเชาวน์ภาษาไทย" ใหม่ 1 ข้อ ที่ตลก สร้างสรรค์ สุภาพ เหมาะสำหรับเล่นในห้องเรียนหรือกลุ่มเพื่อน (ห้ามซ้ำกับโจทย์เหล่านี้: ${avoidList || 'ไม่มี'})
@@ -417,7 +425,7 @@ export async function generateRiddleWithGemini({ apiKey, model = 'gemini-2.5-fla
 }`
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
+    activeModel
   )}:generateContent?key=${encodeURIComponent(cleanKey)}`
 
   const resp = await fetch(endpoint, {
