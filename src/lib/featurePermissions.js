@@ -18,11 +18,33 @@ import {
 } from 'lucide-react'
 
 export const LEVEL_OPTIONS = [
-  { level: 0, code: 'Lv.0', label: 'Lv.0 ทุกคน (รวมผู้เยี่ยมชม)', shortLabel: 'Lv.0 ทุกคน', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
-  { level: 1, code: 'Lv.1', label: 'Lv.1 Member ขึ้นไป', shortLabel: 'Lv.1 Member', badgeClass: 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]' },
-  { level: 2, code: 'Lv.2', label: 'Lv.2 Pro ขึ้นไป', shortLabel: 'Lv.2 Pro', badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' },
-  { level: 3, code: 'Lv.3', label: 'Lv.3 Admin เท่านั้น', shortLabel: 'Lv.3 Admin', badgeClass: 'bg-[#FCE7F3] text-[#9D174D] border-[#FBCFE8]' },
+  { level: 0, code: 'Lv.0', roleId: 'member', label: 'Lv.0 Member (ทุกคน)', shortLabel: 'Lv.0 Member', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
+  { level: 1, code: 'Lv.1', roleId: 'standard', label: 'Lv.1 Standard ขึ้นไป', shortLabel: 'Lv.1 Standard', badgeClass: 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]' },
+  { level: 2, code: 'Lv.2', roleId: 'pro', label: 'Lv.2 Pro ขึ้นไป', shortLabel: 'Lv.2 Pro', badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' },
+  { level: 3, code: 'Lv.3', roleId: 'premium', label: 'Lv.3 Premium ขึ้นไป', shortLabel: 'Lv.3 Premium', badgeClass: 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]' },
+  { level: 4, code: 'Lv.4', roleId: 'super', label: 'Lv.4 Super ขึ้นไป', shortLabel: 'Lv.4 Super', badgeClass: 'bg-[#FCE7F3] text-[#9D174D] border-[#FBCFE8]' },
+  { level: 5, code: 'Admin', roleId: 'admin', label: 'Admin เท่านั้น', shortLabel: 'Admin เท่านั้น', badgeClass: 'bg-[#1C1917] text-[#FFFDF9] border-[#1C1917]' },
 ]
+
+export const ROLE_META = {
+  member: { id: 'member', level: 0, label: 'Member (Lv.0)', shortLabel: 'Member', lvText: 'Lv.0' },
+  standard: { id: 'standard', level: 1, label: 'Standard (Lv.1)', shortLabel: 'Standard', lvText: 'Lv.1' },
+  pro: { id: 'pro', level: 2, label: 'Pro (Lv.2)', shortLabel: 'Pro', lvText: 'Lv.2' },
+  teacher: { id: 'pro', level: 2, label: 'Pro (Lv.2)', shortLabel: 'Pro', lvText: 'Lv.2' },
+  premium: { id: 'premium', level: 3, label: 'Premium (Lv.3)', shortLabel: 'Premium', lvText: 'Lv.3' },
+  super: { id: 'super', level: 4, label: 'Super (Lv.4)', shortLabel: 'Super', lvText: 'Lv.4' },
+  admin: { id: 'admin', level: 5, label: 'Admin (ผู้ดูแลระบบ)', shortLabel: 'Admin', lvText: 'Admin' },
+}
+
+export function normalizeRoleId(role) {
+  if (!role) return 'member'
+  if (role === 'teacher') return 'pro'
+  return ROLE_META[role] ? role : 'member'
+}
+
+export function getRoleLabel(role) {
+  return ROLE_META[normalizeRoleId(role)]?.label || 'Member (Lv.0)'
+}
 
 export const QUICK_TOOL_FEATURES = [
   { id: 'wheel', category: 'tool', label: 'Instant Wheel', desc: 'วงล้อสุ่มชื่อหรือตัวเลือก', icon: Disc, bg: 'from-rose-500 to-red-600', defaultMinLevel: 0 },
@@ -43,18 +65,16 @@ export const QUICK_TOOL_FEATURES = [
 ]
 
 export const MAIN_APP_FEATURES = [
-  { id: 'classroom', category: 'app', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ เก็บคะแนน และสมุดคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600', defaultMinLevel: 1 },
-  { id: 'quiz', category: 'app', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600', defaultMinLevel: 1 },
-  { id: 'riddle', category: 'app', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด & ห้อง Lobby สด', icon: Smile, bg: 'from-amber-400 to-orange-600', defaultMinLevel: 1 },
+  { id: 'classroom', category: 'app', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ เก็บคะแนน และสมุดคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600', defaultMinLevel: 0 },
+  { id: 'quiz', category: 'app', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600', defaultMinLevel: 0 },
+  { id: 'riddle', category: 'app', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด & ห้อง Lobby สด', icon: Smile, bg: 'from-amber-400 to-orange-600', defaultMinLevel: 0 },
 ]
 
 export const ALL_FEATURES = [...MAIN_APP_FEATURES, ...QUICK_TOOL_FEATURES]
 
 export function getUserLevel(user) {
   if (!user) return 0
-  if (user.role === 'admin') return 3
-  if (user.role === 'teacher') return 2
-  return 1
+  return ROLE_META[normalizeRoleId(user.role)]?.level ?? 0
 }
 
 export function getLevelMeta(level) {
@@ -77,7 +97,7 @@ export function canUserAccessFeature(featureId, user, systemSettings) {
   const userLevel = getUserLevel(user)
 
   // Admin เข้าถึงได้เสมอแม้ปิดใช้งาน (เพื่อทดสอบ/จัดการ)
-  if (userLevel >= 3) {
+  if (userLevel >= 5) {
     return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: !rule.enabled }
   }
 

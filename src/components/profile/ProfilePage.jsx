@@ -26,15 +26,35 @@ const ROLE_META = {
     badge: 'border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]',
     desc: 'เข้าถึงทุกเครื่องมือ ห้องเรียน และแผงควบคุมผู้ดูแลระบบ',
   },
+  super: {
+    label: 'Super (Lv.4)',
+    badge: 'border-[#FBCFE8] bg-[#FCE7F3] text-[#9D174D]',
+    desc: 'ปลดล็อกครบทุกฟังก์ชันในระบบ (Lv.0 - Lv.4)',
+  },
+  premium: {
+    label: 'Premium (Lv.3)',
+    badge: 'border-[#DDD6FE] bg-[#EDE9FE] text-[#5B21B6]',
+    desc: 'เข้าถึงฟังก์ชันระดับพรีเมียมและเกมคำถามกวนๆ AI ครบทุกโหมด',
+  },
+  pro: {
+    label: 'Pro (Lv.2)',
+    badge: 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]',
+    desc: 'สร้างห้องและกลุ่มงาน เช็กชื่อ QR Multi-Device คลังข้อสอบ และสมุดคะแนน',
+  },
   teacher: {
-    label: 'Pro (ผู้ใช้งานขั้นสูง)',
-    badge: 'border-[#D6D0C4] bg-[#EFECE4] text-[#1C1917]',
-    desc: 'สร้างห้องและกลุ่มงาน เช็กชื่อ QR Multi-Device จัดกิจกรรม และบันทึกคะแนน',
+    label: 'Pro (Lv.2)',
+    badge: 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]',
+    desc: 'สร้างห้องและกลุ่มงาน เช็กชื่อ QR Multi-Device คลังข้อสอบ และสมุดคะแนน',
+  },
+  standard: {
+    label: 'Standard (Lv.1)',
+    badge: 'border-[#BFDBFE] bg-[#DBEAFE] text-[#1E40AF]',
+    desc: 'ใช้งานกระดานเครื่องมือและฟังก์ชันระดับมาตรฐาน (Lv.1)',
   },
   member: {
-    label: 'Member (สมาชิกทั่วไป)',
+    label: 'Member (Lv.0)',
     badge: 'border-[#E2DDD2] bg-[#F7F5F0] text-[#57534E]',
-    desc: 'ใช้งานกระดานเครื่องมือและ Quick Tools (อัพเกรดเป็น Pro เพื่อปลดล็อกฟีเจอร์เพิ่มเติม)',
+    desc: 'ใช้งานกระดานเครื่องมือพื้นฐาน (อัพเกรดระดับ Lv เพื่อปลดล็อกฟังก์ชันเพิ่มเติม)',
   },
 }
 

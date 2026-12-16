@@ -5,64 +5,117 @@ import {
   Check,
   CheckCircle2,
   Crown,
+  Gem,
   KeyRound,
   Shield,
   Sparkles,
+  Star,
   User,
+  Zap,
 } from 'lucide-react'
 import { upgradeCurrentUserRoleAsync } from '../../lib/authStore'
+import { getRoleLabel, normalizeRoleId } from '../../lib/featurePermissions'
 
 const TIERS = [
   {
     id: 'member',
-    rank: 1,
+    rank: 0,
+    lvText: 'Lv.0',
     name: 'Member',
     thName: 'สมาชิกทั่วไป',
-    badge: 'ระดับเริ่มต้น',
+    badge: 'Lv.0 • เริ่มต้น',
     priceText: 'ฟรี',
     icon: User,
     features: [
-      'ใช้งานกระดานสอนและ Quick Tools ครบทุกตัว',
+      'ใช้งานกระดานและ Quick Tools พื้นฐาน',
       'สแกน QR / กรอก PIN เข้าร่วมกิจกรรมได้ทันที',
-      'จัดการโปรไฟล์และเปลี่ยนรหัสผ่านส่วนตัว',
+      'จัดการโปรไฟล์และรูปประจำตัวส่วนตัว',
     ],
   },
   {
-    id: 'teacher',
+    id: 'standard',
+    rank: 1,
+    lvText: 'Lv.1',
+    name: 'Standard',
+    thName: 'ผู้ใช้งานมาตรฐาน',
+    badge: 'Lv.1',
+    priceText: 'ปลดล็อก / ใช้โค้ด',
+    icon: Star,
+    features: [
+      'ทุกสิทธิ์ของ Member (Lv.0)',
+      'สร้างและจัดการห้อง & รายชื่อสมาชิกได้',
+      'เช็กชื่อผ่าน QR Code แบบเรียลไทม์',
+      'เข้าถึงฟังก์ชันระดับ Lv.1 ที่แอดมินเปิดให้',
+    ],
+  },
+  {
+    id: 'pro',
     rank: 2,
+    lvText: 'Lv.2',
     name: 'Pro',
     thName: 'ผู้ใช้งานขั้นสูง',
-    badge: 'แนะนำ',
-    priceText: 'ปลดล็อกฟรี / ใช้โค้ด',
+    badge: 'Lv.2 • แนะนำ',
+    priceText: 'ปลดล็อก / ใช้โค้ด',
     icon: Sparkles,
     features: [
-      'ทุกสิทธิ์ของ Member',
-      'สร้างและจัดการห้อง/กลุ่มงานได้ไม่จำกัด',
-      'ระบบ QR เช็กชื่อ + ยืนยันตัวตน Multi-Device',
-      'จัดกิจกรรม/แบบทดสอบสด และสมุดบันทึกคะแนน',
-      'คลังเก็บไฟล์และสื่อส่วนตัว',
+      'ทุกสิทธิ์ของ Standard (Lv.1)',
+      'คลังคำถาม Gyver Quiz & เก็บคะแนนสด',
+      'สมุดบันทึกคะแนน + Import คะแนนอัตโนมัติ',
+      'เข้าถึงฟังก์ชันระดับ Lv.2 ทั้งหมด',
     ],
   },
   {
-    id: 'admin',
+    id: 'premium',
     rank: 3,
-    name: 'Admin',
-    thName: 'ผู้ดูแลระบบ',
-    badge: 'สิทธิ์สูงสุด',
-    priceText: 'ใช้โค้ดผู้ดูแลระบบ',
-    icon: Shield,
+    lvText: 'Lv.3',
+    name: 'Premium',
+    thName: 'ผู้ใช้งานพรีเมียม',
+    badge: 'Lv.3',
+    priceText: 'ใช้โค้ดเลื่อนยศ',
+    icon: Gem,
     features: [
-      'ทุกสิทธิ์ของ Pro',
-      'เข้าถึงแผงควบคุมผู้ดูแลระบบ (/admin)',
-      'จัดการบัญชีผู้ใช้ เลื่อนยศ และระงับสิทธิ์',
-      'ดูข้อมูลห้อง/กลุ่มทั้งหมดในระบบ',
-      'ตั้งค่าระบบส่วนกลาง & ส่งออก/นำเข้าข้อมูลสำรอง',
+      'ทุกสิทธิ์ของ Pro (Lv.2)',
+      'โหมดเกมคำถามกวนๆ AI + บัลลังก์แชมป์สด',
+      'ขยายโควตาห้องและชุดคำถามไม่จำกัด',
+      'เข้าถึงฟังก์ชันระดับ Lv.3 ทั้งหมด',
+    ],
+  },
+  {
+    id: 'super',
+    rank: 4,
+    lvText: 'Lv.4',
+    name: 'Super',
+    thName: 'ระดับสูงสุด',
+    badge: 'Lv.4 • สูงสุด',
+    priceText: 'ใช้โค้ดเลื่อนยศ',
+    icon: Zap,
+    features: [
+      'ทุกสิทธิ์ของ Premium (Lv.3)',
+      'ปลดล็อกครบทุกฟังก์ชันในระบบ (Lv.0 - Lv.4)',
+      'รับสิทธิ์ทดลองฟีเจอร์ใหม่ก่อนใคร',
+      'สิทธิ์พิเศษจากผู้ดูแลระบบ',
     ],
   },
 ]
 
-const RANK_BY_ROLE = { member: 1, teacher: 2, admin: 3 }
-const ROLE_LABEL = { member: 'Member', teacher: 'Pro', admin: 'Admin' }
+const RANK_BY_ROLE = {
+  member: 0,
+  standard: 1,
+  pro: 2,
+  teacher: 2,
+  premium: 3,
+  super: 4,
+  admin: 5,
+}
+const ROLE_LABEL = {
+  member: 'Member (Lv.0)',
+  standard: 'Standard (Lv.1)',
+  pro: 'Pro (Lv.2)',
+  teacher: 'Pro (Lv.2)',
+  premium: 'Premium (Lv.3)',
+  super: 'Super (Lv.4)',
+  admin: 'Admin',
+}
 
 export default function UpgradePage({
   currentUser,
@@ -75,8 +128,8 @@ export default function UpgradePage({
   const [loadingRole, setLoadingRole] = useState('')
   const [statusMsg, setStatusMsg] = useState(null) // { ok, text }
 
-  const currentRole = currentUser?.role || 'member'
-  const currentRank = RANK_BY_ROLE[currentRole] || 1
+  const currentRole = normalizeRoleId(currentUser?.role || 'member')
+  const currentRank = RANK_BY_ROLE[currentRole] ?? 0
 
   const handleDirectUpgrade = async (targetRole) => {
     setStatusMsg(null)
@@ -122,7 +175,7 @@ export default function UpgradePage({
 
   return (
     <div className="fixed inset-0 top-14 z-30 overflow-y-auto bg-[#F7F5F0] text-[#1C1917] select-text">
-      <div className="mx-auto max-w-5xl space-y-6 px-5 py-7 sm:px-8">
+      <div className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8">
         {/* Top Nav Row */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD2] pb-4">
           <div>
@@ -146,7 +199,7 @@ export default function UpgradePage({
           <div className="rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-4 py-2.5 text-right">
             <div className="text-[11px] font-semibold text-[#57534E]">ยศปัจจุบันของคุณ</div>
             <div className="text-sm font-extrabold text-[#1B4332]">
-              {ROLE_LABEL[currentRole] || currentRole} ({currentUser?.name})
+              {getRoleLabel(currentRole)} ({currentUser?.name})
             </div>
           </div>
         </div>
@@ -164,13 +217,13 @@ export default function UpgradePage({
           </div>
         )}
 
-        {/* Tier Comparison Cards */}
-        <div className="grid gap-4 md:grid-cols-3">
+        {/* Tier Comparison Cards (Lv.0 - Lv.4) */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {TIERS.map((tier) => {
             const Icon = tier.icon
             const isCurrent = currentRole === tier.id
             const isUnlocked = currentRank >= tier.rank
-            const isHighlighted = tier.id === 'teacher'
+            const isHighlighted = tier.id === 'pro'
 
             return (
               <div
@@ -200,7 +253,12 @@ export default function UpgradePage({
                   </div>
 
                   <div className="mt-4">
-                    <div className="text-lg font-extrabold text-[#1C1917]">{tier.name}</div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-lg font-extrabold text-[#1C1917]">{tier.name}</span>
+                      <span className="rounded bg-[#E6F0EA] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#1B4332]">
+                        {tier.lvText}
+                      </span>
+                    </div>
                     <div className="text-xs font-semibold text-[#78716C]">{tier.thName}</div>
                     <div className="mt-2 text-xs font-bold text-[#1B4332]">{tier.priceText}</div>
                   </div>
@@ -225,15 +283,15 @@ export default function UpgradePage({
                     <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] py-2.5 text-center text-xs font-bold text-[#78716C]">
                       ปลดล็อกสิทธิ์แล้ว
                     </div>
-                  ) : tier.id === 'teacher' ? (
+                  ) : tier.id === 'standard' || tier.id === 'pro' ? (
                     <button
                       type="button"
-                      disabled={loadingRole === 'teacher'}
-                      onClick={() => handleDirectUpgrade('teacher')}
+                      disabled={loadingRole === tier.id}
+                      onClick={() => handleDirectUpgrade(tier.id)}
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-50"
                     >
                       <ArrowUpCircle className="h-4 w-4" />
-                      {loadingRole === 'teacher' ? 'กำลังเลื่อนยศ...' : 'เลื่อนยศเป็น Pro'}
+                      {loadingRole === tier.id ? 'กำลังเลื่อนยศ...' : `เลื่อนยศเป็น ${tier.name}`}
                     </button>
                   ) : (
                     <button
@@ -245,7 +303,7 @@ export default function UpgradePage({
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
                     >
                       <KeyRound className="h-4 w-4" />
-                      กรอกโค้ดด้านล่างเพื่อเลื่อนยศ
+                      กรอกโค้ดเลื่อนยศ
                     </button>
                   )}
                 </div>
@@ -273,7 +331,7 @@ export default function UpgradePage({
                 type="text"
                 value={upgradeCode}
                 onChange={(e) => setUpgradeCode(e.target.value)}
-                placeholder="เช่น GYVER-PRO หรือ GYVER-ADMIN"
+                placeholder="เช่น GYVER-PRO, GYVER-PREMIUM, GYVER-SUPER"
                 className="flex-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-semibold uppercase outline-none focus:border-[#1B4332] focus:bg-white"
               />
               <button

@@ -50,6 +50,8 @@ import {
   QUICK_TOOL_FEATURES,
   getFeatureRule,
   getLevelMeta,
+  getRoleLabel,
+  normalizeRoleId,
 } from '../../lib/featurePermissions'
 
 export default function AdminDashboard({ currentUser, onBackToBoard, onToast, onSettingsChange }) {
@@ -84,7 +86,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   const [newName, setNewName] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [newRole, setNewRole] = useState('teacher')
+  const [newRole, setNewRole] = useState('member')
 
   const stats = useMemo(() => {
     const totalStudents = classrooms.reduce((sum, c) => sum + (c.students?.length || 0), 0)
@@ -128,7 +130,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
     setNewName('')
     setNewEmail('')
     setNewPassword('')
-    setNewRole('teacher')
+    setNewRole('member')
     setShowAddUser(false)
     onToast(`เพิ่มบัญชี "${res.user.name}" เรียบร้อยแล้ว`)
   }
@@ -461,17 +463,21 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                             </td>
                             <td className="px-4 py-3">
                               <select
-                                value={u.role}
+                                value={normalizeRoleId(u.role)}
                                 disabled={isSelf}
                                 onChange={async (e) => {
-                                  setUsers(await updateUserRoleByAdminAsync(u.id, e.target.value))
-                                  onToast(`เปลี่ยนสิทธิ์ของ "${u.name}" เป็น ${e.target.value} แล้ว`)
+                                  const nextRole = e.target.value
+                                  setUsers(await updateUserRoleByAdminAsync(u.id, nextRole))
+                                  onToast(`เปลี่ยนสิทธิ์ของ "${u.name}" เป็น ${getRoleLabel(nextRole)} แล้ว`)
                                 }}
                                 className="rounded-md border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-1 text-xs font-bold text-[#1C1917] disabled:opacity-60"
                               >
+                                <option value="member">Member (Lv.0)</option>
+                                <option value="standard">Standard (Lv.1)</option>
+                                <option value="pro">Pro (Lv.2)</option>
+                                <option value="premium">Premium (Lv.3)</option>
+                                <option value="super">Super (Lv.4)</option>
                                 <option value="admin">Admin</option>
-                                <option value="teacher">Pro</option>
-                                <option value="member">Member</option>
                               </select>
                             </td>
                             <td className="px-4 py-3">
@@ -946,7 +952,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                       modalUsers.map((u) => {
                         const isAllow = rule.allowedUserIds.includes(u.id)
                         const isBlock = rule.blockedUserIds.includes(u.id)
-                        const uLv = u.role === 'admin' ? 'Lv.3 Admin' : u.role === 'teacher' ? 'Lv.2 Pro' : 'Lv.1 Member'
+                        const uLv = getRoleLabel(u.role)
                         return (
                           <div
                             key={u.id}
@@ -1071,9 +1077,12 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                 onChange={(e) => setNewRole(e.target.value)}
                 className="w-full rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
               >
-                <option value="teacher">Pro (ผู้ใช้งานขั้นสูง)</option>
+                <option value="member">Member (Lv.0)</option>
+                <option value="standard">Standard (Lv.1)</option>
+                <option value="pro">Pro (Lv.2)</option>
+                <option value="premium">Premium (Lv.3)</option>
+                <option value="super">Super (Lv.4)</option>
                 <option value="admin">Admin (ผู้ดูแลระบบ)</option>
-                <option value="member">Member (สมาชิกทั่วไป)</option>
               </select>
             </div>
             <button

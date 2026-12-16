@@ -75,6 +75,67 @@ function formatSchemaError(err) {
   return msg || 'เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล'
 }
 
+const USER_TIERS_KEY = 'user_tiers_map'
+const VALID_ROLES = ['member', 'standard', 'pro', 'teacher', 'premium', 'super', 'admin']
+
+function normalizeTierRole(role) {
+  if (role === 'teacher') return 'pro'
+  return VALID_ROLES.includes(role) ? role : 'member'
+}
+
+async function loadUserTiersMapAsync() {
+  if (!supabase) return {}
+  try {
+    const { data, error } = await supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', USER_TIERS_KEY)
+      .maybeSingle()
+    if (error || !data?.value || typeof data.value !== 'object') return {}
+    return data.value
+  } catch {
+    return {}
+  }
+}
+
+async function saveUserTierOverrideAsync(userId, role) {
+  if (!supabase || !userId) return
+  try {
+    const map = await loadUserTiersMapAsync()
+    const next = { ...map, [userId]: normalizeTierRole(role) }
+    await supabase.from('system_settings').upsert({
+      key: USER_TIERS_KEY,
+      value: next,
+      updated_at: new Date().toISOString(),
+    })
+  } catch {
+    // ignore
+  }
+}
+
+async function persistProfileRoleAsync(sb, userId, targetRole) {
+  const normalized = normalizeTierRole(targetRole)
+  const dbRole = normalized === 'pro' ? 'teacher' : normalized
+  const { error } = await sb
+    .from('profiles')
+    .update({ role: dbRole, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+
+  if (error && (error.code === '23514' || String(error.message || '').includes('profiles_role_check'))) {
+    const fallbackDbRole = normalized === 'admin' ? 'admin' : normalized === 'member' ? 'member' : 'teacher'
+    const retry = await sb
+      .from('profiles')
+      .update({ role: fallbackDbRole, updated_at: new Date().toISOString() })
+      .eq('id', userId)
+    if (retry.error) return retry.error
+  } else if (error) {
+    return error
+  }
+
+  await saveUserTierOverrideAsync(userId, normalized)
+  return null
+}
+
 export async function getCurrentUser() {
   if (!supabase) return null
   const uid = readSessionUid()
@@ -94,7 +155,10 @@ export async function getCurrentUser() {
     saveSessionUid('')
     return null
   }
-  return mapProfileRow(data)
+  const user = mapProfileRow(data)
+  const tiersMap = await loadUserTiersMapAsync()
+  const resolvedRole = tiersMap[user.id] ? normalizeTierRole(tiersMap[user.id]) : normalizeTierRole(user.role)
+  return { ...user, role: resolvedRole }
 }
 
 export async function signUpTeacher({ name, email, password }) {
@@ -305,8 +369,11 @@ export async function changeTeacherPassword({ newPassword }) {
 }
 
 const UPGRADE_CODES = {
-  'GYVER-TEACHER': 'teacher',
-  'GYVER-PRO': 'teacher',
+  'GYVER-STANDARD': 'standard',
+  'GYVER-TEACHER': 'pro',
+  'GYVER-PRO': 'pro',
+  'GYVER-PREMIUM': 'premium',
+  'GYVER-SUPER': 'super',
   'GYVER-ADMIN': 'admin',
 }
 
@@ -315,7 +382,7 @@ export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
   const current = await getCurrentUser()
   if (!current) return { ok: false, error: 'กรุณาเข้าสู่ระบบก่อน' }
 
-  let resolvedRole = targetRole || ''
+  let resolvedRole = normalizeTierRole(targetRole || '')
   const cleanCode = String(code || '').trim().toUpperCase()
 
   if (cleanCode) {
@@ -326,7 +393,7 @@ export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
     resolvedRole = matched
   }
 
-  if (!['member', 'teacher', 'admin'].includes(resolvedRole)) {
+  if (!VALID_ROLES.includes(resolvedRole)) {
     return { ok: false, error: 'ระดับสิทธิ์ไม่ถูกต้อง' }
   }
 
@@ -334,15 +401,8 @@ export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
     return { ok: false, error: 'การเลื่อนยศเป็น Admin ต้องใช้โค้ดผู้ดูแลระบบ หรือให้ Admin อนุมัติในหน้าจัดการระบบ' }
   }
 
-  const { error } = await sb
-    .from('profiles')
-    .update({
-      role: resolvedRole,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', current.id)
-
-  if (error) return { ok: false, error: error.message }
+  const err = await persistProfileRoleAsync(sb, current.id, resolvedRole)
+  if (err) return { ok: false, error: err.message }
   return { ok: true, user: { ...current, role: resolvedRole } }
 }
 
@@ -351,24 +411,27 @@ export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
 // ====================================================
 export async function listAllUsersAsync() {
   if (!supabase) return []
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, email, display_name, avatar_url, role, status, created_at')
-    .order('created_at', { ascending: false })
-    .limit(200)
+  const [{ data, error }, tiersMap] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, email, display_name, avatar_url, role, status, created_at')
+      .order('created_at', { ascending: false })
+      .limit(200),
+    loadUserTiersMapAsync(),
+  ])
   if (error || !Array.isArray(data)) return []
   return data.map((p) => ({
     id: p.id,
     email: p.email,
     name: p.display_name || p.email?.split('@')[0] || 'ผู้ใช้',
     avatar: p.avatar_url || '',
-    role: p.role || 'teacher',
+    role: tiersMap[p.id] ? normalizeTierRole(tiersMap[p.id]) : normalizeTierRole(p.role || 'member'),
     status: p.status || 'active',
     createdAt: p.created_at,
   }))
 }
 
-export async function createUserByAdminAsync({ name, email, password, role = 'teacher' }) {
+export async function createUserByAdminAsync({ name, email, password, role = 'member' }) {
   const sb = ensureSupabase()
   const cleanIdentifier = String(email || '').trim().toLowerCase()
   const cleanName = String(name || '').trim() || cleanIdentifier.split('@')[0]
@@ -387,6 +450,8 @@ export async function createUserByAdminAsync({ name, email, password, role = 'te
 
   const pwHash = await hashPassword(password)
   const newId = generateUuid()
+  const normalizedRole = normalizeTierRole(role)
+  const safeDbRole = normalizedRole === 'admin' ? 'admin' : normalizedRole === 'member' ? 'member' : 'teacher'
 
   const { data, error } = await sb
     .from('profiles')
@@ -396,22 +461,20 @@ export async function createUserByAdminAsync({ name, email, password, role = 'te
       password_hash: pwHash,
       display_name: cleanName,
       avatar_url: '',
-      role,
+      role: safeDbRole,
       status: 'active',
     })
     .select('id, email, display_name, role')
     .single()
 
   if (error) return { ok: false, error: formatSchemaError(error) }
-  return { ok: true, user: { id: data.id, name: data.display_name, email: data.email, role: data.role } }
+  await saveUserTierOverrideAsync(data.id, normalizedRole)
+  return { ok: true, user: { id: data.id, name: data.display_name, email: data.email, role: normalizedRole } }
 }
 
 export async function updateUserRoleByAdminAsync(userId, nextRole) {
   const sb = ensureSupabase()
-  await sb
-    .from('profiles')
-    .update({ role: nextRole, updated_at: new Date().toISOString() })
-    .eq('id', userId)
+  await persistProfileRoleAsync(sb, userId, nextRole)
   return listAllUsersAsync()
 }
 
