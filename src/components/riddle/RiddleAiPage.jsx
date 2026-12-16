@@ -31,6 +31,9 @@ import {
   AI_RIDDLE_PROMPT,
   GEMINI_MODELS,
   STARTER_RIDDLES,
+  cloneRiddleSetAsync,
+  createRiddleSetAsync,
+  deleteRiddleSetAsync,
   generateRiddleShareCode,
   generateRiddleWithGemini,
   getSavedGeminiKey,
@@ -40,7 +43,7 @@ import {
   parseBulkRiddleText,
   saveGeminiKey,
   saveGeminiModel,
-  saveRiddleSetsAsync,
+  updateRiddleSetAsync,
 } from '../../lib/geminiRiddle'
 
 const EMPTY_RIDDLE = () => ({
@@ -152,30 +155,20 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
 
   const importPreview = useMemo(() => parseBulkRiddleText(importText), [importText])
 
-  const persistSets = async (nextSets) => {
-    setAllSets(nextSets)
-    await saveRiddleSetsAsync(nextSets)
-  }
-
   const handleCreateSet = async (e) => {
     e.preventDefault()
     if (!newTitle.trim()) return
-    const created = {
-      id: `rset-${Date.now()}`,
-      ownerId,
-      authorName,
-      title: newTitle.trim(),
-      description: newDesc.trim(),
-      category: newCategory.trim(),
-      isPublic: newIsPublic,
-      shareCode: generateRiddleShareCode(),
-      cloneCount: 0,
-      items: withStarter ? STARTER_RIDDLES.map((r) => ({ ...r, id: `r-${Date.now()}-${r.id}` })) : [],
-      updatedAt: new Date().toISOString(),
-    }
     try {
-      const next = [created, ...allSets]
-      await persistSets(next)
+      const created = await createRiddleSetAsync({
+        ownerId: currentUser?.id || null,
+        authorName,
+        title: newTitle.trim(),
+        description: newDesc.trim(),
+        category: newCategory.trim(),
+        isPublic: newIsPublic,
+        items: withStarter ? STARTER_RIDDLES.map((r) => ({ ...r, id: `r-${Date.now()}-${r.id}` })) : [],
+      })
+      setAllSets((prev) => [created, ...prev])
       setBankTab('mine')
       selectSet(created)
       setNewTitle('')
@@ -195,22 +188,16 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
     try {
       const nextCode = shareCode || generateRiddleShareCode()
       const finalItems = overrideItems ?? items
-      const nextSets = allSets.map((s) =>
-        s.id === selectedId
-          ? {
-              ...s,
-              title: title.trim() || 'ชุดคำถามกวนๆ',
-              description: description.trim(),
-              category: category.trim(),
-              isPublic,
-              shareCode: nextCode,
-              items: finalItems,
-              updatedAt: new Date().toISOString(),
-            }
-          : s
-      )
-      setShareCode(nextCode)
-      await persistSets(nextSets)
+      const updated = await updateRiddleSetAsync(selectedId, {
+        title: title.trim() || 'ชุดคำถามกวนๆ',
+        description: description.trim(),
+        category: category.trim(),
+        isPublic,
+        shareCode: nextCode,
+        items: finalItems,
+      })
+      setShareCode(updated.shareCode)
+      setAllSets((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
       onToast?.('บันทึกชุดคำถามเรียบร้อยแล้ว')
     } catch (err) {
       onToast?.(err?.message || 'บันทึกไม่สำเร็จ')
@@ -222,8 +209,9 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
   const handleDeleteSet = async (target) => {
     if (!window.confirm(`ยืนยันการลบชุดคำถาม "${target.title}"?`)) return
     try {
+      await deleteRiddleSetAsync(target.id)
       const next = allSets.filter((s) => s.id !== target.id)
-      await persistSets(next)
+      setAllSets(next)
       if (selectedId === target.id) {
         const remaining = next.filter((s) => !currentUser?.id || s.ownerId === currentUser.id)
         if (remaining.length > 0) selectSet(remaining[0])
@@ -252,25 +240,21 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleCloneSet = async (source) => {
     if (!source) return
-    const cloned = {
-      ...source,
-      id: `rset-${Date.now()}`,
-      ownerId,
-      authorName,
-      title: `${source.title} (คัดลอก)`,
-      isPublic: false,
-      shareCode: generateRiddleShareCode(),
-      cloneCount: 0,
-      updatedAt: new Date().toISOString(),
+    try {
+      const cloned = await cloneRiddleSetAsync(source, {
+        ownerId: currentUser?.id || null,
+        authorName,
+      })
+      setAllSets((prev) => [
+        cloned,
+        ...prev.map((s) => (s.id === source.id ? { ...s, cloneCount: (s.cloneCount || 0) + 1 } : s)),
+      ])
+      setBankTab('mine')
+      selectSet(cloned)
+      onToast?.(`คัดลอก "${source.title}" มาไว้ในคลังของคุณแล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'คัดลอกไม่สำเร็จ')
     }
-    const next = [
-      cloned,
-      ...allSets.map((s) => (s.id === source.id ? { ...s, cloneCount: (s.cloneCount || 0) + 1 } : s)),
-    ]
-    await persistSets(next)
-    setBankTab('mine')
-    selectSet(cloned)
-    onToast?.(`คัดลอก "${source.title}" มาไว้ในคลังของคุณแล้ว`)
   }
 
   const handleAiGenerateOne = async () => {

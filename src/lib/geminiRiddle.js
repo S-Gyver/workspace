@@ -94,20 +94,134 @@ export function saveGeminiModel(model) {
 }
 
 // ====================================================
-// Multi-Set Riddle Bank (stored in system_settings)
+// Multi-Set Riddle Bank (ตาราง public.riddle_sets พร้อม fallback system_settings)
 // ====================================================
+function mapRiddleSetRow(row) {
+  return {
+    id: row.id,
+    ownerId: row.owner_id || null,
+    authorName: row.author_name || '',
+    title: row.title || 'ชุดคำถามกวนๆ',
+    description: row.description || '',
+    category: row.category || '',
+    isPublic: Boolean(row.is_public),
+    shareCode: row.share_code || '',
+    cloneCount: Number(row.clone_count) || 0,
+    items: Array.isArray(row.items) ? row.items : [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function isMissingRiddleTableError(err) {
+  const msg = String(err?.message || '').toLowerCase()
+  return msg.includes('riddle_sets') && (msg.includes('not found') || msg.includes('does not exist') || msg.includes('schema cache'))
+}
+
 export async function loadRiddleSetsAsync() {
   if (!supabase) return []
   const { data, error } = await supabase
-    .from('system_settings')
-    .select('value')
-    .eq('key', SETS_KEY)
-    .maybeSingle()
+    .from('riddle_sets')
+    .select('*')
+    .order('updated_at', { ascending: false })
 
-  if (!error && Array.isArray(data?.value)) {
-    return data.value
+  if (!error && Array.isArray(data)) {
+    return data.map(mapRiddleSetRow)
+  }
+
+  // Fallback กรณียังไม่ได้รัน SQL สร้างตาราง riddle_sets
+  if (isMissingRiddleTableError(error)) {
+    const fb = await supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', SETS_KEY)
+      .maybeSingle()
+    if (!fb.error && Array.isArray(fb.data?.value)) return fb.data.value
   }
   return []
+}
+
+export async function createRiddleSetAsync({
+  ownerId = null,
+  authorName = '',
+  title,
+  description = '',
+  category = '',
+  isPublic = false,
+  items = [],
+}) {
+  if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const validUuid = ownerId && /^[0-9a-f-]{36}$/i.test(String(ownerId)) ? ownerId : null
+
+  let lastErr = null
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data, error } = await supabase
+      .from('riddle_sets')
+      .insert({
+        owner_id: validUuid,
+        author_name: String(authorName || '').trim(),
+        title: String(title || '').trim() || 'ชุดคำถามกวนๆ',
+        description: String(description || '').trim(),
+        category: String(category || '').trim(),
+        is_public: Boolean(isPublic),
+        share_code: generateRiddleShareCode(),
+        clone_count: 0,
+        items: Array.isArray(items) ? items : [],
+      })
+      .select('*')
+      .single()
+
+    if (!error) return mapRiddleSetRow(data)
+    lastErr = error
+    if (error.code !== '23505') break
+  }
+
+  if (isMissingRiddleTableError(lastErr)) {
+    throw new Error('กรุณารัน SQL สร้างตาราง riddle_sets ในฐานข้อมูลก่อนครับ')
+  }
+  throw lastErr
+}
+
+export async function updateRiddleSetAsync(id, patch) {
+  if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const payload = { updated_at: new Date().toISOString() }
+  if (patch.title !== undefined) payload.title = String(patch.title || '').trim() || 'ชุดคำถามกวนๆ'
+  if (patch.description !== undefined) payload.description = String(patch.description || '').trim()
+  if (patch.category !== undefined) payload.category = String(patch.category || '').trim()
+  if (patch.isPublic !== undefined) payload.is_public = Boolean(patch.isPublic)
+  if (patch.shareCode !== undefined && patch.shareCode) payload.share_code = String(patch.shareCode).trim()
+  if (patch.items !== undefined) payload.items = Array.isArray(patch.items) ? patch.items : []
+  if (patch.cloneCount !== undefined) payload.clone_count = Number(patch.cloneCount) || 0
+
+  const { data, error } = await supabase
+    .from('riddle_sets')
+    .update(payload)
+    .eq('id', id)
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return mapRiddleSetRow(data)
+}
+
+export async function deleteRiddleSetAsync(id) {
+  if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const { error } = await supabase.from('riddle_sets').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function cloneRiddleSetAsync(source, { ownerId, authorName }) {
+  const cloned = await createRiddleSetAsync({
+    ownerId,
+    authorName,
+    title: `${source.title} (คัดลอก)`,
+    description: source.description,
+    category: source.category,
+    isPublic: false,
+    items: source.items || [],
+  })
+  await updateRiddleSetAsync(source.id, { cloneCount: (Number(source.cloneCount) || 0) + 1 }).catch(() => {})
+  return cloned
 }
 
 export async function saveRiddleSetsAsync(sets) {

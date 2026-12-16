@@ -195,6 +195,26 @@ CREATE TABLE IF NOT EXISTS public.gradebook_scores (
   UNIQUE (item_id, student_id)
 );
 
+-- 9. คลังคำถามกวนๆ AI (Riddle Sets — ปลายเปิด ตรวจคำตอบด้วย AI + แบ่งปันด้วยรหัส 4 หลัก)
+CREATE TABLE IF NOT EXISTS public.riddle_sets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  is_public BOOLEAN NOT NULL DEFAULT false,
+  share_code TEXT UNIQUE,
+  clone_count INTEGER NOT NULL DEFAULT 0,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_riddle_sets_public
+  ON public.riddle_sets(is_public)
+  WHERE is_public = true;
+
 -- ============================================================================
 -- สิทธิ์การใช้งาน API (Grant + RLS)
 -- ============================================================================
@@ -212,6 +232,7 @@ ALTER TABLE public.exam_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.exam_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gradebook_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gradebook_scores ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.riddle_sets ENABLE ROW LEVEL SECURITY;
 
 DO $$
 DECLARE
@@ -221,7 +242,7 @@ BEGIN
     'profiles', 'system_settings',
     'classrooms', 'classroom_students', 'attendance_records',
     'quizzes', 'exam_sessions', 'exam_attempts',
-    'gradebook_items', 'gradebook_scores'
+    'gradebook_items', 'gradebook_scores', 'riddle_sets'
   ]
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS "allow_all_%s" ON public.%I', tbl, tbl);
