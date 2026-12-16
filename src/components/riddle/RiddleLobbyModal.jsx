@@ -302,12 +302,6 @@ export default function RiddleLobbyModal({
                       </div>
                     )}
                   </div>
-
-                  {joinUrl && (
-                    <div className="truncate rounded-lg bg-[#F7F5F0] px-3 py-1.5 font-mono text-[10px] text-[#78716C]">
-                      {joinUrl}
-                    </div>
-                  )}
                 </div>
 
                 <div className="flex w-full flex-wrap gap-2">
