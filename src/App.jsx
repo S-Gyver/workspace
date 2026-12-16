@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CheckCircle2, Lock, Sparkles, UserPlus } from 'lucide-react'
 import TopBar from './components/TopBar'
-import BottomDock from './components/BottomDock'
+import BottomDock, { DEFAULT_DOCK_IDS } from './components/BottomDock'
 import WidgetWindow from './components/WidgetWindow'
-import WallpaperModal, { WALLPAPERS } from './components/WallpaperModal'
+import WallpaperModal, { WALLPAPERS, getWallpaperStyle } from './components/WallpaperModal'
 import LaunchpadDrawer from './components/LaunchpadDrawer'
 import ClassroomView from './components/classroom/ClassroomView'
 import StudentJoinPage from './components/student/StudentJoinPage'
@@ -17,6 +17,7 @@ import GyverQuizPage from './components/quiz/GyverQuizPage'
 import RiddleAiPage from './components/riddle/RiddleAiPage'
 import RiddlePlayerPage from './components/riddle/RiddlePlayerPage'
 import CommunityHubPage from './components/hub/CommunityHubPage'
+import SCloudPage from './components/cloud/SCloudPage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -24,6 +25,11 @@ import {
   signOutTeacher,
 } from './lib/authStore'
 import { canUserAccessFeature } from './lib/featurePermissions'
+import {
+  DEFAULT_WALLPAPER_CONFIG,
+  loadUserWallpaperConfigAsync,
+  saveUserWallpaperConfigAsync,
+} from './lib/wallpaperStore'
 import ClockWidget from './components/widgets/ClockWidget'
 import TrafficLightWidget from './components/widgets/TrafficLightWidget'
 import WorkSymbolsWidget from './components/widgets/WorkSymbolsWidget'
@@ -113,6 +119,8 @@ export default function App() {
     ? 'upgrade'
     : location.pathname.startsWith('/hub')
     ? 'hub'
+    : location.pathname.startsWith('/s-cloud')
+    ? 's-cloud'
     : location.pathname.startsWith('/quiz')
     ? 'quiz'
     : location.pathname.startsWith('/riddle')
@@ -129,7 +137,10 @@ export default function App() {
   const [welcomeShown, setWelcomeShown] = useState(false)
   const [pendingPath, setPendingPath] = useState('')
   const [boardTitle, setBoardTitle] = useState('หน้ากระดานส่วนตัว (My Workspace)')
-  const [wallpaperId, setWallpaperId] = useState('misty-mountains')
+  const [wallpaperId, setWallpaperId] = useState(DEFAULT_WALLPAPER_CONFIG.wallpaperId)
+  const [wallpaperFit, setWallpaperFit] = useState(DEFAULT_WALLPAPER_CONFIG.wallpaperFit)
+  const [customWallpapers, setCustomWallpapers] = useState([])
+  const [dockIds, setDockIds] = useState(DEFAULT_DOCK_IDS)
   const [widgets, setWidgets] = useState(INITIAL_WIDGETS)
   const [topZ, setTopZ] = useState(20)
   const [showWallpaperModal, setShowWallpaperModal] = useState(false)
@@ -137,6 +148,15 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState('')
 
   useEffect(() => {
+    // ล้างค่า wallpaper เก่าใน localStorage (ย้ายไปเก็บใน Supabase แทน)
+    try {
+      localStorage.removeItem('gyver_custom_wallpapers')
+      localStorage.removeItem('gyver_wallpaper_id')
+      localStorage.removeItem('gyver_wallpaper_fit')
+    } catch {
+      // ignore
+    }
+
     Promise.all([getCurrentUser(), loadSystemSettingsAsync()]).then(([u, st]) => {
       setUser(u)
       setSystemSettings(st)
@@ -146,6 +166,30 @@ export default function App() {
       }
     })
   }, [])
+
+  // โหลดภาพพื้นหลังและโหมดแสดงผลของผู้ใช้จาก Supabase
+  useEffect(() => {
+    let active = true
+    if (!user?.id) {
+      setWallpaperId(DEFAULT_WALLPAPER_CONFIG.wallpaperId)
+      setWallpaperFit(DEFAULT_WALLPAPER_CONFIG.wallpaperFit)
+      setCustomWallpapers([])
+      setDockIds(DEFAULT_DOCK_IDS)
+      return () => {
+        active = false
+      }
+    }
+    loadUserWallpaperConfigAsync(user.id).then((cfg) => {
+      if (!active) return
+      setWallpaperId(cfg.wallpaperId)
+      setWallpaperFit(cfg.wallpaperFit)
+      setCustomWallpapers(cfg.customWallpapers)
+      setDockIds(Array.isArray(cfg.dockIds) ? cfg.dockIds : DEFAULT_DOCK_IDS)
+    })
+    return () => {
+      active = false
+    }
+  }, [user?.id])
 
   // พอเข้าเว็บมาตอนยังไม่ล็อกอิน ให้เด้งแจ้งเตือนทันที 1 ครั้ง (หรือเมื่อเข้า /classroom หรือ /admin)
   useEffect(() => {
@@ -205,9 +249,124 @@ export default function App() {
   }
 
   const currentWallpaper = useMemo(
-    () => WALLPAPERS.find((w) => w.id === wallpaperId) || WALLPAPERS[0],
-    [wallpaperId]
+    () =>
+      customWallpapers.find((w) => w.id === wallpaperId) ||
+      WALLPAPERS.find((w) => w.id === wallpaperId) ||
+      WALLPAPERS[0],
+    [wallpaperId, customWallpapers]
   )
+
+  const persistWorkspaceConfig = async (overrides = {}) => {
+    if (!user?.id) return
+    await saveUserWallpaperConfigAsync(user.id, {
+      wallpaperId,
+      wallpaperFit,
+      customWallpapers,
+      dockIds,
+      ...overrides,
+    })
+  }
+
+  const handleSelectWallpaper = async (id) => {
+    setWallpaperId(id)
+    try {
+      await persistWorkspaceConfig({ wallpaperId: id })
+    } catch (err) {
+      showToast(err?.message || 'บันทึกภาพพื้นหลังไม่สำเร็จ')
+    }
+  }
+
+  const handleChangeWallpaperFit = async (fit) => {
+    setWallpaperFit(fit)
+    try {
+      await persistWorkspaceConfig({ wallpaperFit: fit })
+    } catch (err) {
+      showToast(err?.message || 'บันทึกโหมดแสดงภาพพื้นหลังไม่สำเร็จ')
+    }
+  }
+
+  const handleUploadCustomWallpaper = async (newWallpaper) => {
+    const nextList = [newWallpaper, ...customWallpapers]
+    await persistWorkspaceConfig({
+      wallpaperId: newWallpaper.id,
+      customWallpapers: nextList,
+    })
+    setCustomWallpapers(nextList)
+    setWallpaperId(newWallpaper.id)
+    showToast(
+      user?.id
+        ? `บันทึกลง Supabase แล้ว (WebP • ${newWallpaper.sizeKb} KB)`
+        : `ตั้งภาพพื้นหลังแล้ว (WebP • ${newWallpaper.sizeKb} KB)`
+    )
+    return true
+  }
+
+  const handleDeleteCustomWallpaper = async (id) => {
+    const nextList = customWallpapers.filter((w) => w.id !== id)
+    const nextWallpaperId = wallpaperId === id ? DEFAULT_WALLPAPER_CONFIG.wallpaperId : wallpaperId
+    try {
+      await persistWorkspaceConfig({
+        wallpaperId: nextWallpaperId,
+        customWallpapers: nextList,
+      })
+    } catch (err) {
+      showToast(err?.message || 'ลบภาพพื้นหลังไม่สำเร็จ')
+      return
+    }
+    setCustomWallpapers(nextList)
+    setWallpaperId(nextWallpaperId)
+    showToast('ลบภาพพื้นหลังที่อัปโหลดแล้ว')
+  }
+
+  const handleAddToDock = async (featureId, label) => {
+    if (dockIds.includes(featureId)) {
+      showToast(`"${label}" อยู่ใน Dock แล้ว`)
+      return
+    }
+    const nextDock = [...dockIds, featureId]
+    setDockIds(nextDock)
+    showToast(`เพิ่ม "${label}" เข้า Dock แล้ว`)
+    try {
+      await persistWorkspaceConfig({ dockIds: nextDock })
+    } catch (err) {
+      showToast(err?.message || 'บันทึก Dock ไม่สำเร็จ')
+    }
+  }
+
+  const handleRemoveFromDock = async (featureId, label) => {
+    const nextDock = dockIds.filter((id) => id !== featureId)
+    setDockIds(nextDock)
+    showToast(`ลบ "${label}" ออกจาก Dock แล้ว`)
+    try {
+      await persistWorkspaceConfig({ dockIds: nextDock })
+    } catch (err) {
+      showToast(err?.message || 'บันทึก Dock ไม่สำเร็จ')
+    }
+  }
+
+  const handleSelectApp = (appName, appId) => {
+    if (appId === 's-cloud' || appName === 'S-Cloud คลังไฟล์') {
+      openMemberFeature('S-Cloud คลังไฟล์', '/s-cloud', 's-cloud')
+      return
+    }
+    if (appId === 'hub-quiz' || appName === 'คลัง Quiz กลาง') {
+      openMemberFeature('คลัง Quiz กลาง', '/hub/quiz', 'hub-quiz')
+      return
+    }
+    if (appId === 'hub-riddle' || appName === 'คลังคำถามกวนๆ กลาง') {
+      openMemberFeature('คลังคำถามกวนๆ กลาง', '/hub/riddle', 'hub-riddle')
+      return
+    }
+    if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {
+      openMemberFeature('คำถามกวนๆ AI', '/riddle', 'riddle')
+      return
+    }
+    if (appId === 'quiz' || appName === 'Gyver Quiz') {
+      openMemberFeature('Gyver Quiz', '/quiz', 'quiz')
+      return
+    }
+    openMemberFeature(appName, '/classroom?tab=students', 'classroom')
+  }
 
   const countsByType = useMemo(() => {
     const map = {}
@@ -289,12 +448,8 @@ export default function App() {
 
   return (
     <div
-      className="relative h-screen w-screen overflow-hidden bg-slate-950 bg-cover bg-center select-none"
-      style={
-        currentWallpaper.url
-          ? { backgroundImage: `url(${currentWallpaper.url})` }
-          : { background: currentWallpaper.gradient }
-      }
+      className="relative h-screen w-screen overflow-hidden bg-slate-950 select-none"
+      style={getWallpaperStyle(currentWallpaper, wallpaperFit)}
     >
       {/* Subtle atmospheric vignette */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/50" />
@@ -381,6 +536,15 @@ export default function App() {
         />
       )}
 
+      {/* S-Cloud Software & File Registry Overlay */}
+      {activeView === 's-cloud' && (
+        <SCloudPage
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
       {/* Standalone Gyver Quiz Page */}
       {activeView === 'quiz' && user && (
         <GyverQuizPage
@@ -420,10 +584,13 @@ export default function App() {
           currentUser={user}
           systemSettings={systemSettings}
           countsByType={countsByType}
+          dockIds={dockIds}
           onSpawnWidget={spawnWidget}
           onOpenWallpaper={() => {
             if (checkFeatureAccess('wallpaper', 'พื้นหลัง')) setShowWallpaperModal(true)
           }}
+          onSelectApp={handleSelectApp}
+          onRemoveFromDock={handleRemoveFromDock}
           onOpenLaunchpad={() => setShowLaunchpad(true)}
         />
       )}
@@ -432,7 +599,13 @@ export default function App() {
       {showWallpaperModal && (
         <WallpaperModal
           currentId={wallpaperId}
-          onSelect={setWallpaperId}
+          wallpaperFit={wallpaperFit}
+          customWallpapers={customWallpapers}
+          isLoggedIn={Boolean(user?.id)}
+          onSelect={handleSelectWallpaper}
+          onChangeFit={handleChangeWallpaperFit}
+          onUploadCustom={handleUploadCustomWallpaper}
+          onDeleteCustom={handleDeleteCustomWallpaper}
           onClose={() => setShowWallpaperModal(false)}
         />
       )}
@@ -443,30 +616,15 @@ export default function App() {
         currentUser={user}
         systemSettings={systemSettings}
         countsByType={countsByType}
+        dockIds={dockIds}
         onClose={() => setShowLaunchpad(false)}
         onSpawnWidget={spawnWidget}
         onOpenWallpaper={() => {
           if (checkFeatureAccess('wallpaper', 'พื้นหลัง')) setShowWallpaperModal(true)
         }}
-        onSelectApp={(appName, appId) => {
-          if (appId === 'hub-quiz' || appName === 'คลัง Quiz กลาง') {
-            openMemberFeature('คลัง Quiz กลาง', '/hub/quiz', 'hub-quiz')
-            return
-          }
-          if (appId === 'hub-riddle' || appName === 'คลังคำถามกวนๆ กลาง') {
-            openMemberFeature('คลังคำถามกวนๆ กลาง', '/hub/riddle', 'hub-riddle')
-            return
-          }
-          if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {
-            openMemberFeature('คำถามกวนๆ AI', '/riddle', 'riddle')
-            return
-          }
-          if (appId === 'quiz' || appName === 'Gyver Quiz') {
-            openMemberFeature('Gyver Quiz', '/quiz', 'quiz')
-            return
-          }
-          openMemberFeature(appName, '/classroom?tab=students', 'classroom')
-        }}
+        onSelectApp={handleSelectApp}
+        onAddToDock={handleAddToDock}
+        onRemoveFromDock={handleRemoveFromDock}
       />
 
       {/* Members-Only Gate Modal (โทน Warm Paper & Deep Forest Green เข้ากับเว็บใหม่) */}

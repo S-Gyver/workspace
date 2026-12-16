@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Clock,
+  Cloud,
   Dices,
   Disc,
   FileText,
@@ -77,7 +78,11 @@ export const HUB_FEATURES = [
   { id: 'hub-riddle', category: 'hub', label: 'คลังคำถามกวนๆ กลาง', desc: 'รวมชุดคำถามกวนๆ AI ที่ทุกคนแบ่งปัน กดบันทึกเข้าคลังได้ทันที', icon: Sparkles, bg: 'from-violet-400 to-fuchsia-600', defaultMinLevel: 0 },
 ]
 
-export const ALL_FEATURES = [...MAIN_APP_FEATURES, ...HUB_FEATURES, ...QUICK_TOOL_FEATURES]
+export const CLOUD_FEATURES = [
+  { id: 's-cloud', category: 'cloud', label: 'S-Cloud คลังไฟล์', desc: 'ศูนย์รวมไฟล์ติดตั้ง ซอฟต์แวร์ สคริปต์ และคู่มือดาวน์โหลด', icon: Cloud, bg: 'from-emerald-600 to-teal-800', defaultMinLevel: 0 },
+]
+
+export const ALL_FEATURES = [...MAIN_APP_FEATURES, ...HUB_FEATURES, ...CLOUD_FEATURES, ...QUICK_TOOL_FEATURES]
 
 export function getUserLevel(user) {
   if (!user) return 0

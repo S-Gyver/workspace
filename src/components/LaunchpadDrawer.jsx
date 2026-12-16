@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   LayoutGrid,
   List,
   Lock,
+  PlusCircle,
   Search,
+  Trash2,
   X,
 } from 'lucide-react'
 import {
+  CLOUD_FEATURES,
   HUB_FEATURES,
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
@@ -18,21 +21,56 @@ import {
 const QUICK_TOOLS = QUICK_TOOL_FEATURES.map((f) => ({ ...f, type: f.id }))
 const CLASSROOM_APPS = MAIN_APP_FEATURES
 const HUB_APPS = HUB_FEATURES
+const CLOUD_APPS = CLOUD_FEATURES
 
 export default function LaunchpadDrawer({
   open,
   currentUser,
   systemSettings,
   countsByType,
+  dockIds = [],
   onClose,
   onSpawnWidget,
   onOpenWallpaper,
   onSelectApp,
+  onAddToDock,
+  onRemoveFromDock,
 }) {
   const [query, setQuery] = useState('')
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
+  const [contextMenu, setContextMenu] = useState(null) // { x, y, id, label }
+
+  useEffect(() => {
+    if (!contextMenu) return
+    const close = () => setContextMenu(null)
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [contextMenu])
+
+  useEffect(() => {
+    if (!open) setContextMenu(null)
+  }, [open])
 
   if (!open) return null
+
+  const openContextMenu = (e, id, label) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const menuWidth = 190
+    const menuHeight = 86
+    const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuWidth - 8)
+    const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuHeight - 8)
+    setContextMenu({ x, y, id, label })
+  }
 
   const q = query.trim().toLowerCase()
   const filteredTools = QUICK_TOOLS.filter(
@@ -49,6 +87,11 @@ export default function LaunchpadDrawer({
     (h) =>
       canUserSeeFeature(h.id, currentUser, systemSettings) &&
       (h.label.toLowerCase().includes(q) || h.desc.toLowerCase().includes(q))
+  )
+  const filteredCloud = CLOUD_APPS.filter(
+    (c) =>
+      canUserSeeFeature(c.id, currentUser, systemSettings) &&
+      (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
   )
 
   const handleToolClick = (type) => {
@@ -161,7 +204,8 @@ export default function LaunchpadDrawer({
                         key={tool.type}
                         type="button"
                         onClick={() => handleToolClick(tool.type)}
-                        title={access.allowed ? tool.label : access.reason}
+                        onContextMenu={(e) => openContextMenu(e, tool.type, tool.label)}
+                        title={access.allowed ? `${tool.label} (คลิกขวาเพื่อเพิ่ม/ลบจาก Dock)` : access.reason}
                         className="group relative flex flex-col items-center gap-2 text-center"
                       >
                         {!access.allowed ? (
@@ -202,6 +246,7 @@ export default function LaunchpadDrawer({
                         key={tool.type}
                         type="button"
                         onClick={() => handleToolClick(tool.type)}
+                        onContextMenu={(e) => openContextMenu(e, tool.type, tool.label)}
                         className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
                       >
                         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tool.bg}`}>
@@ -242,11 +287,12 @@ export default function LaunchpadDrawer({
                       <button
                         key={app.id}
                         type="button"
-                        title={access.allowed ? app.desc : access.reason}
+                        title={access.allowed ? `${app.desc} (คลิกขวาเพื่อเพิ่ม/ลบจาก Dock)` : access.reason}
                         onClick={() => {
                           onClose()
                           onSelectApp(app.label, app.id)
                         }}
+                        onContextMenu={(e) => openContextMenu(e, app.id, app.label)}
                         className="group relative flex flex-col items-center gap-2 text-center"
                       >
                         {!access.allowed && (
@@ -279,8 +325,9 @@ export default function LaunchpadDrawer({
                         type="button"
                         onClick={() => {
                           onClose()
-                          onSelectApp(app.label)
+                          onSelectApp(app.label, app.id)
                         }}
+                        onContextMenu={(e) => openContextMenu(e, app.id, app.label)}
                         className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
                       >
                         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${app.bg}`}>
@@ -315,11 +362,12 @@ export default function LaunchpadDrawer({
                       <button
                         key={hub.id}
                         type="button"
-                        title={access.allowed ? hub.desc : access.reason}
+                        title={access.allowed ? `${hub.desc} (คลิกขวาเพื่อเพิ่ม/ลบจาก Dock)` : access.reason}
                         onClick={() => {
                           onClose()
                           onSelectApp(hub.label, hub.id)
                         }}
+                        onContextMenu={(e) => openContextMenu(e, hub.id, hub.label)}
                         className="group relative flex flex-col items-center gap-2 text-center"
                       >
                         {!access.allowed && (
@@ -354,6 +402,7 @@ export default function LaunchpadDrawer({
                           onClose()
                           onSelectApp(hub.label, hub.id)
                         }}
+                        onContextMenu={(e) => openContextMenu(e, hub.id, hub.label)}
                         className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
                       >
                         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${hub.bg}`}>
@@ -370,8 +419,124 @@ export default function LaunchpadDrawer({
               )}
             </section>
           )}
+          {/* Section 4: Gyver Cloud / S-Cloud */}
+          {filteredCloud.length > 0 && (
+            <section>
+              <div className="mb-3 border-b border-white/10 pb-2 text-[11px] font-extrabold tracking-wide text-teal-300">
+                ☁️ 4. คลังไฟล์ &amp; ซอฟต์แวร์ (GYVER CLOUD / S-CLOUD)
+              </div>
+
+              {viewMode === 'grid' ? (
+                <div className="grid grid-cols-3 gap-x-3 gap-y-4">
+                  {filteredCloud.map((item) => {
+                    const Icon = item.icon
+                    const access = canUserAccessFeature(item.id, currentUser, systemSettings)
+                    const lvMeta = getLevelMeta(access.requiredLevel)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={access.allowed ? `${item.desc} (คลิกขวาเพื่อเพิ่ม/ลบจาก Dock)` : access.reason}
+                        onClick={() => {
+                          onClose()
+                          onSelectApp(item.label, item.id)
+                        }}
+                        onContextMenu={(e) => openContextMenu(e, item.id, item.label)}
+                        className="group relative flex flex-col items-center gap-2 text-center"
+                      >
+                        {!access.allowed && (
+                          <span className="absolute right-1 -top-1 z-10 inline-flex items-center gap-0.5 rounded-full bg-slate-900/95 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 shadow ring-1 ring-amber-400/50">
+                            <Lock className="h-2.5 w-2.5" />
+                            {access.disabled ? 'ปิด' : lvMeta.code}
+                          </span>
+                        )}
+                        <div
+                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${item.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                            !access.allowed ? 'opacity-45 grayscale' : ''
+                          }`}
+                        >
+                          <Icon className="h-7 w-7 text-white drop-shadow" />
+                        </div>
+                        <span className="text-[11px] font-semibold leading-tight text-slate-200 group-hover:text-white">
+                          {item.label}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {filteredCloud.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onClose()
+                          onSelectApp(item.label, item.id)
+                        }}
+                        onContextMenu={(e) => openContextMenu(e, item.id, item.label)}
+                        className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
+                      >
+                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.bg}`}>
+                          <Icon className="h-4 w-4 text-white" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-100">{item.label}</div>
+                          <div className="truncate text-[10px] text-slate-400">{item.desc}</div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </aside>
+
+      {/* Right-click Context Menu for Launchpad Items */}
+      {contextMenu && (() => {
+        const inDock = dockIds.includes(contextMenu.id)
+        return (
+          <div
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed z-[130] w-[190px] overflow-hidden rounded-xl border border-white/20 bg-slate-900/95 p-1.5 text-white shadow-2xl backdrop-blur-xl"
+          >
+            <div className="truncate border-b border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-slate-300">
+              {contextMenu.label}
+            </div>
+            {inDock ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onRemoveFromDock?.(contextMenu.id, contextMenu.label)
+                  setContextMenu(null)
+                }}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 hover:text-rose-200"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                ลบออกจาก Dock
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onAddToDock?.(contextMenu.id, contextMenu.label)
+                  setContextMenu(null)
+                }}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20 hover:text-sky-200"
+              >
+                <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                เพิ่มเข้า Dock
+              </button>
+            )}
+          </div>
+        )
+      })()}
     </div>
   )
 }
