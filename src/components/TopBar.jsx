@@ -56,7 +56,12 @@ export default function TopBar({
         >
           <Menu className="h-4 w-4" />
         </button>
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onOpenModalInfo('หน้าหลัก')}
+          className="flex cursor-pointer items-center gap-2 rounded-xl px-1 py-0.5 transition hover:opacity-90 active:scale-[0.98]"
+          title="กลับหน้าหลัก"
+        >
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 via-purple-500 to-indigo-500 shadow-[0_0_16px_rgba(192,132,252,0.5)]">
             <span className="grid grid-cols-2 gap-0.5">
               <span className="h-1.5 w-1.5 rounded-xs bg-white" />
@@ -71,7 +76,7 @@ export default function TopBar({
           <span className="hidden rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-bold text-sky-200 sm:inline-block">
             v2.0
           </span>
-        </div>
+        </button>
       </div>
 
       {/* Center: Editable Board Name & Live Clock */}

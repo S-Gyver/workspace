@@ -314,7 +314,8 @@ export default function App() {
         }}
         onToggleFullscreen={toggleFullscreen}
         onOpenModalInfo={(name) => {
-          if (name === 'เมนูหลัก') setShowLaunchpad(true)
+          if (name === 'หน้าหลัก') navigate('/?board=1')
+          else if (name === 'เมนูหลัก') setShowLaunchpad(true)
           else if (name === 'แผงควบคุม Admin') {
             if (activeView === 'admin') navigate('/?board=1')
             else navigate('/admin')
