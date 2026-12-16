@@ -86,25 +86,75 @@ export function getFeatureRule(featureId, systemSettings) {
   const raw = systemSettings?.featurePermissions?.[featureId]
   return {
     enabled: raw?.enabled !== false,
+    hiddenMode: Boolean(raw?.hiddenMode),
     minLevel: raw?.minLevel !== undefined ? Number(raw.minLevel) : (def?.defaultMinLevel ?? 0),
     allowedUserIds: Array.isArray(raw?.allowedUserIds) ? raw.allowedUserIds : [],
+    allowedUsernames: Array.isArray(raw?.allowedUsernames) ? raw.allowedUsernames : [],
     blockedUserIds: Array.isArray(raw?.blockedUserIds) ? raw.blockedUserIds : [],
   }
+}
+
+export function isUserInAllowedList(user, rule) {
+  if (!user) return false
+  if (user.id && rule.allowedUserIds.includes(user.id)) return true
+  if (!rule.allowedUsernames.length) return false
+  const emailLower = String(user.email || '').trim().toLowerCase()
+  const emailPrefix = emailLower.includes('@') ? emailLower.split('@')[0] : emailLower
+  const nameLower = String(user.name || '').trim().toLowerCase()
+  return rule.allowedUsernames.some((u) => {
+    const clean = String(u || '').trim().toLowerCase().replace(/^@/, '')
+    if (!clean) return false
+    return clean === emailLower || clean === emailPrefix || clean === nameLower
+  })
+}
+
+export function canUserSeeFeature(featureId, user, systemSettings) {
+  const rule = getFeatureRule(featureId, systemSettings)
+  const userLevel = getUserLevel(user)
+  if (userLevel >= 5) return true // Admin มองเห็นทุกฟังก์ชันเสมอ
+  if (!rule.hiddenMode) return true
+  return isUserInAllowedList(user, rule)
 }
 
 export function canUserAccessFeature(featureId, user, systemSettings) {
   const rule = getFeatureRule(featureId, systemSettings)
   const userLevel = getUserLevel(user)
 
-  // Admin เข้าถึงได้เสมอแม้ปิดใช้งาน (เพื่อทดสอบ/จัดการ)
+  // Admin เข้าถึงได้เสมอแม้ปิดใช้งานหรือซ่อนไว้ (เพื่อทดสอบ/จัดการ)
   if (userLevel >= 5) {
-    return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: !rule.enabled }
+    return {
+      allowed: true,
+      visible: true,
+      rule,
+      userLevel,
+      requiredLevel: rule.minLevel,
+      disabled: !rule.enabled,
+      hidden: rule.hiddenMode,
+    }
+  }
+
+  const inAllowed = isUserInAllowedList(user, rule)
+
+  // โหมดซ่อน: ไม่ให้ใครมองเห็นหรือใช้งานนอกจาก username/รายชื่อที่กำหนด
+  if (rule.hiddenMode && !inAllowed) {
+    return {
+      allowed: false,
+      visible: false,
+      disabled: false,
+      hidden: true,
+      rule,
+      userLevel,
+      requiredLevel: rule.minLevel,
+      reason: 'ฟังก์ชันนี้ถูกซ่อนไว้เฉพาะผู้ได้รับอนุญาตเท่านั้น',
+    }
   }
 
   if (!rule.enabled) {
     return {
       allowed: false,
+      visible: true,
       disabled: true,
+      hidden: false,
       rule,
       userLevel,
       requiredLevel: rule.minLevel,
@@ -115,7 +165,9 @@ export function canUserAccessFeature(featureId, user, systemSettings) {
   if (user?.id && rule.blockedUserIds.includes(user.id)) {
     return {
       allowed: false,
+      visible: true,
       disabled: false,
+      hidden: false,
       rule,
       userLevel,
       requiredLevel: rule.minLevel,
@@ -123,18 +175,20 @@ export function canUserAccessFeature(featureId, user, systemSettings) {
     }
   }
 
-  if (user?.id && rule.allowedUserIds.includes(user.id)) {
-    return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: false }
+  if (inAllowed) {
+    return { allowed: true, visible: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: false, hidden: rule.hiddenMode }
   }
 
   if (userLevel >= rule.minLevel) {
-    return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: false }
+    return { allowed: true, visible: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: false, hidden: false }
   }
 
   const meta = getLevelMeta(rule.minLevel)
   return {
     allowed: false,
+    visible: true,
     disabled: false,
+    hidden: false,
     rule,
     userLevel,
     requiredLevel: rule.minLevel,

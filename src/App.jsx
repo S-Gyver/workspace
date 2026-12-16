@@ -166,7 +166,7 @@ export default function App() {
   const checkFeatureAccess = (featureId, featureName, targetPath = '') => {
     const res = canUserAccessFeature(featureId, user, systemSettings)
     if (res.allowed) return true
-    if (!user && !res.disabled) {
+    if (!user && !res.disabled && !res.hidden) {
       setMemberGateFeature({ name: featureName, targetPath })
       return false
     }
@@ -299,6 +299,7 @@ export default function App() {
       {/* Top Navigation Bar */}
       <TopBar
         user={user}
+        systemSettings={systemSettings}
         onOpenLogin={() => setShowLoginModal(true)}
         onSignOut={handleSignOut}
         onProfileAction={handleProfileAction}
@@ -401,6 +402,8 @@ export default function App() {
       {/* Bottom Widget Dock */}
       {(activeView === 'board' || !user) && (
         <BottomDock
+          currentUser={user}
+          systemSettings={systemSettings}
           countsByType={countsByType}
           onSpawnWidget={spawnWidget}
           onOpenWallpaper={() => {

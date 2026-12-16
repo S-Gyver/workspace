@@ -15,12 +15,14 @@ import {
   Trash2,
   UserCog,
 } from 'lucide-react'
+import { canUserSeeFeature } from '../lib/featurePermissions'
 
 const SHORT_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์']
 const SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
 
 export default function TopBar({
   user,
+  systemSettings,
   onOpenLogin,
   onSignOut,
   onProfileAction,
@@ -104,14 +106,16 @@ export default function TopBar({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => onOpenModalInfo('ห้องเรียนของฉัน')}
-          className="hidden items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25 md:inline-flex"
-        >
-          <School className="h-3.5 w-3.5" />
-          <span>ห้องเรียนของฉัน</span>
-        </button>
+        {canUserSeeFeature('classroom', user, systemSettings) && (
+          <button
+            type="button"
+            onClick={() => onOpenModalInfo('ห้องเรียนของฉัน')}
+            className="hidden items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25 md:inline-flex"
+          >
+            <School className="h-3.5 w-3.5" />
+            <span>ห้องเรียนของฉัน</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -122,15 +126,17 @@ export default function TopBar({
           <span>PIN เข้าห้อง</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenWallpaper}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/15"
-          title="เปลี่ยนภาพพื้นหลัง"
-        >
-          <ImageIcon className="h-3.5 w-3.5 text-sky-300" />
-          <span className="hidden sm:inline">พื้นหลัง</span>
-        </button>
+        {canUserSeeFeature('wallpaper', user, systemSettings) && (
+          <button
+            type="button"
+            onClick={onOpenWallpaper}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/15"
+            title="เปลี่ยนภาพพื้นหลัง"
+          >
+            <ImageIcon className="h-3.5 w-3.5 text-sky-300" />
+            <span className="hidden sm:inline">พื้นหลัง</span>
+          </button>
+        )}
 
         <button
           type="button"

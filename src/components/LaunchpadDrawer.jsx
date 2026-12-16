@@ -10,6 +10,7 @@ import {
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
   canUserAccessFeature,
+  canUserSeeFeature,
   getLevelMeta,
 } from '../lib/featurePermissions'
 
@@ -32,9 +33,15 @@ export default function LaunchpadDrawer({
   if (!open) return null
 
   const q = query.trim().toLowerCase()
-  const filteredTools = QUICK_TOOLS.filter((t) => t.label.toLowerCase().includes(q))
+  const filteredTools = QUICK_TOOLS.filter(
+    (t) =>
+      canUserSeeFeature(t.type, currentUser, systemSettings) &&
+      t.label.toLowerCase().includes(q)
+  )
   const filteredApps = CLASSROOM_APPS.filter(
-    (a) => a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q)
+    (a) =>
+      canUserSeeFeature(a.id, currentUser, systemSettings) &&
+      (a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q))
   )
 
   const handleToolClick = (type) => {

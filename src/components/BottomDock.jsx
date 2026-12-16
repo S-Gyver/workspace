@@ -14,6 +14,7 @@ import {
   Video,
   VolumeX,
 } from 'lucide-react'
+import { canUserSeeFeature } from '../lib/featurePermissions'
 
 const DOCK_ITEMS = [
   { type: 'wallpaper', label: 'พื้นหลัง', icon: ImageIcon, color: 'text-sky-400' },
@@ -31,11 +32,21 @@ const DOCK_ITEMS = [
   { type: 'video', label: 'ลิงก์/วิดีโอ', icon: Video, color: 'text-red-400' },
 ]
 
-export default function BottomDock({ countsByType, onSpawnWidget, onOpenWallpaper, onOpenLaunchpad }) {
+export default function BottomDock({
+  currentUser,
+  systemSettings,
+  countsByType,
+  onSpawnWidget,
+  onOpenWallpaper,
+  onOpenLaunchpad,
+}) {
+  const visibleItems = DOCK_ITEMS.filter((item) =>
+    canUserSeeFeature(item.type, currentUser, systemSettings)
+  )
   return (
     <nav className="fixed inset-x-0 bottom-3.5 z-50 flex justify-center px-3 pointer-events-none">
       <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/15 bg-[#0f172a]/80 px-2.5 py-2 shadow-[0_18px_45px_rgba(0,0,0,0.55)] backdrop-blur-xl">
-        {DOCK_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon
           const count = countsByType[item.type] || 0
           return (

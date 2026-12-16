@@ -7,6 +7,8 @@ import {
   Database,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   LayoutGrid,
   Lock,
@@ -80,6 +82,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   // Feature Permission Modal
   const [editingFeatureId, setEditingFeatureId] = useState('')
   const [permUserQuery, setPermUserQuery] = useState('')
+  const [usernameInput, setUsernameInput] = useState('')
 
   // Add User Modal
   const [showAddUser, setShowAddUser] = useState(false)
@@ -190,6 +193,26 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
     if (mode === 'allow') allowedUserIds.push(userId)
     if (mode === 'block') blockedUserIds.push(userId)
     await handleUpdateFeatureRule(featureId, { allowedUserIds, blockedUserIds })
+  }
+
+  const handleAddAllowedUsername = async (featureId) => {
+    const raw = usernameInput.trim()
+    if (!raw) return
+    const tokens = raw
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toLowerCase().replace(/^@/, ''))
+      .filter(Boolean)
+    if (!tokens.length) return
+    const rule = getFeatureRule(featureId, settings)
+    const merged = Array.from(new Set([...rule.allowedUsernames, ...tokens]))
+    await handleUpdateFeatureRule(featureId, { allowedUsernames: merged, hiddenMode: true })
+    setUsernameInput('')
+  }
+
+  const handleRemoveAllowedUsername = async (featureId, uname) => {
+    const rule = getFeatureRule(featureId, settings)
+    const next = rule.allowedUsernames.filter((u) => u !== uname)
+    await handleUpdateFeatureRule(featureId, { allowedUsernames: next })
   }
 
   const handleResetAllFeaturePermissions = async () => {
@@ -655,14 +678,17 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                       const Icon = feat.icon
                       const rule = getFeatureRule(feat.id, settings)
                       const lvMeta = getLevelMeta(rule.minLevel)
-                      const customCount = rule.allowedUserIds.length + rule.blockedUserIds.length
+                      const allowedTotal = rule.allowedUserIds.length + rule.allowedUsernames.length
+                      const customCount = allowedTotal + rule.blockedUserIds.length
                       return (
                         <div
                           key={feat.id}
                           className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition ${
-                            rule.enabled
-                              ? 'border-[#E2DDD2] bg-[#FFFDF9] shadow-xs hover:border-[#1B4332]/40'
-                              : 'border-[#EAB8B8] bg-[#FEF2F2]/60 opacity-85'
+                            !rule.enabled
+                              ? 'border-[#EAB8B8] bg-[#FEF2F2]/60 opacity-85'
+                              : rule.hiddenMode
+                              ? 'border-[#C4B5FD] bg-[#F5F3FF]/70 shadow-xs'
+                              : 'border-[#E2DDD2] bg-[#FFFDF9] shadow-xs hover:border-[#1B4332]/40'
                           }`}
                         >
                           <div className="flex items-start gap-3">
@@ -671,45 +697,72 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                               onClick={() => {
                                 setEditingFeatureId(feat.id)
                                 setPermUserQuery('')
+                                setUsernameInput('')
                               }}
                               className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${feat.bg} shadow-md transition hover:scale-105 ${
-                                !rule.enabled ? 'grayscale opacity-60' : ''
+                                !rule.enabled || rule.hiddenMode ? 'grayscale opacity-70' : ''
                               }`}
-                              title="คลิกเพื่อตั้งค่ารายละเอียดและสิทธิ์รายบุคคล"
+                              title="คลิกเพื่อตั้งค่ารายละเอียด โหมดซ่อน และสิทธิ์รายบุคคล"
                             >
                               {feat.textIcon ? (
                                 <span className="font-mono text-lg font-black text-white">{feat.textIcon}</span>
                               ) : (
                                 <Icon className="h-6 w-6 text-white drop-shadow" />
                               )}
-                              {!rule.enabled && (
+                              {!rule.enabled ? (
                                 <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#991B1B] text-white shadow">
                                   <Lock className="h-3 w-3" />
                                 </span>
-                              )}
+                              ) : rule.hiddenMode ? (
+                                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#5B21B6] text-white shadow">
+                                  <EyeOff className="h-3 w-3" />
+                                </span>
+                              ) : null}
                             </button>
 
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-1">
                                 <span className="truncate text-sm font-extrabold text-[#1C1917]">{feat.label}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateFeatureRule(feat.id, { enabled: !rule.enabled })}
-                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold transition ${
-                                    rule.enabled
-                                      ? 'bg-[#E6F0EA] text-[#1B4332] hover:bg-[#D1E5D8]'
-                                      : 'bg-[#FEE2E2] text-[#991B1B] hover:bg-[#FECACA]'
-                                  }`}
-                                >
-                                  {rule.enabled ? 'เปิดใช้' : 'ปิดไว้'}
-                                </button>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateFeatureRule(feat.id, { hiddenMode: !rule.hiddenMode })}
+                                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold transition ${
+                                      rule.hiddenMode
+                                        ? 'bg-[#5B21B6] text-white hover:bg-[#4C1D95]'
+                                        : 'bg-[#EFECE4] text-[#57534E] hover:bg-[#E2DDD2]'
+                                    }`}
+                                    title="ปิดไม่ให้ใครมองเห็นนอกจาก username ที่กำหนด"
+                                  >
+                                    {rule.hiddenMode ? <EyeOff className="h-2.5 w-2.5" /> : <Eye className="h-2.5 w-2.5" />}
+                                    {rule.hiddenMode ? 'ซ่อนอยู่' : 'แสดง'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateFeatureRule(feat.id, { enabled: !rule.enabled })}
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold transition ${
+                                      rule.enabled
+                                        ? 'bg-[#E6F0EA] text-[#1B4332] hover:bg-[#D1E5D8]'
+                                        : 'bg-[#FEE2E2] text-[#991B1B] hover:bg-[#FECACA]'
+                                    }`}
+                                  >
+                                    {rule.enabled ? 'เปิดใช้' : 'ปิดไว้'}
+                                  </button>
+                                </div>
                               </div>
                               <p className="mt-0.5 line-clamp-1 text-[11px] text-[#78716C]">{feat.desc}</p>
                               <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${lvMeta.badgeClass}`}>
-                                  {lvMeta.shortLabel}
-                                </span>
-                                {customCount > 0 && (
+                                {rule.hiddenMode ? (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full border border-[#C4B5FD] bg-[#EDE9FE] px-2 py-0.5 text-[10px] font-extrabold text-[#5B21B6]">
+                                    <EyeOff className="h-2.5 w-2.5" />
+                                    ซ่อน (เห็นได้เฉพาะ {allowedTotal} คน + Admin)
+                                  </span>
+                                ) : (
+                                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${lvMeta.badgeClass}`}>
+                                    {lvMeta.shortLabel}
+                                  </span>
+                                )}
+                                {!rule.hiddenMode && customCount > 0 && (
                                   <span className="inline-flex items-center gap-0.5 rounded-full border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold text-[#57534E]">
                                     <UserCheck className="h-2.5 w-2.5 text-[#1B4332]" />
                                     กำหนดรายคน {customCount}
@@ -924,6 +977,76 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                       ))}
                     </select>
                   </div>
+                </div>
+
+                {/* Hide Mode: Hide from everyone except specified usernames */}
+                <div className="space-y-2.5 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF]/70 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#5B21B6]">
+                        <EyeOff className="h-3.5 w-3.5" />
+                        ซ่อนไม่ให้ใครมองเห็น (ยกเว้น Username ที่กำหนด)
+                      </div>
+                      <div className="text-[11px] text-[#6D28D9]/80">
+                        เมื่อเปิดโหมดนี้ เมนูจะหายไปจากหน้าจอทุกคน ยกเว้น Admin และรายชื่อด้านล่าง
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateFeatureRule(editingFeature.id, { hiddenMode: !rule.hiddenMode })}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                        rule.hiddenMode
+                          ? 'bg-[#5B21B6] text-white hover:bg-[#4C1D95]'
+                          : 'border border-[#C4B5FD] bg-white text-[#5B21B6] hover:bg-[#EDE9FE]'
+                      }`}
+                    >
+                      {rule.hiddenMode ? 'กำลังซ่อนอยู่' : 'เปิดโหมดซ่อน'}
+                    </button>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={usernameInput}
+                      onChange={(e) => setUsernameInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleAddAllowedUsername(editingFeature.id)
+                        }
+                      }}
+                      placeholder="พิมพ์ username เช่น user01, somchai แล้วกดเพิ่ม"
+                      className="flex-1 rounded-lg border border-[#C4B5FD] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#5B21B6]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddAllowedUsername(editingFeature.id)}
+                      className="shrink-0 rounded-lg bg-[#5B21B6] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#4C1D95]"
+                    >
+                      + เพิ่ม
+                    </button>
+                  </div>
+
+                  {rule.allowedUsernames.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {rule.allowedUsernames.map((uname) => (
+                        <span
+                          key={uname}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#C4B5FD] bg-white px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#5B21B6]"
+                        >
+                          @{uname}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAllowedUsername(editingFeature.id, uname)}
+                            className="rounded-full p-0.5 text-[#7C3AED] hover:bg-[#EDE9FE]"
+                            title="ลบออก"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2.5">
