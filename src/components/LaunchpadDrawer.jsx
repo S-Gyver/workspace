@@ -1,53 +1,25 @@
 import { useState } from 'react'
 import {
-  BookOpen,
-  Clock,
-  Dices,
-  Disc,
-  FileText,
-  Image as ImageIcon,
   LayoutGrid,
   List,
-  Mic,
-  Pencil,
-  QrCode,
+  Lock,
   Search,
-  Shuffle,
-  Smile,
-  Timer,
-  TrafficCone,
-  Users,
-  Video,
-  VolumeX,
   X,
 } from 'lucide-react'
+import {
+  MAIN_APP_FEATURES,
+  QUICK_TOOL_FEATURES,
+  canUserAccessFeature,
+  getLevelMeta,
+} from '../lib/featurePermissions'
 
-const QUICK_TOOLS = [
-  { type: 'wheel', label: 'Instant Wheel', icon: Disc, bg: 'from-rose-500 to-red-600' },
-  { type: 'random', label: 'สุ่มชื่อนักเรียน', icon: Shuffle, bg: 'from-amber-400 to-orange-500' },
-  { type: 'dice', label: 'ลูกเต๋าสุ่ม', icon: Dices, bg: 'from-rose-400 to-red-600' },
-  { type: 'groups', label: 'สุ่มจัดกลุ่ม', icon: Users, bg: 'from-emerald-400 to-teal-600' },
-  { type: 'numguess', label: 'Number Guess', textIcon: '123', bg: 'from-indigo-400 to-violet-600' },
-  { type: 'timer', label: 'จับเวลา', icon: Timer, bg: 'from-purple-400 to-violet-600' },
-  { type: 'clock', label: 'นาฬิกา', icon: Clock, bg: 'from-sky-400 to-blue-600' },
-  { type: 'traffic', label: 'ไฟจราจร', icon: TrafficCone, bg: 'from-orange-400 to-orange-600' },
-  { type: 'sound', label: 'ระดับเสียง', icon: Mic, bg: 'from-emerald-400 to-green-600' },
-  { type: 'symbols', label: 'กติกาห้องเรียน', icon: VolumeX, bg: 'from-pink-400 to-rose-600' },
-  { type: 'draw', label: 'กระดานวาดรูป', icon: Pencil, bg: 'from-cyan-400 to-teal-600' },
-  { type: 'note', label: 'โน้ตสั่งงาน', icon: FileText, bg: 'from-amber-400 to-orange-600' },
-  { type: 'video', label: 'สื่อ/วิดีโอ', icon: Video, bg: 'from-red-500 to-red-700' },
-  { type: 'qr', label: 'QR Code', icon: QrCode, bg: 'from-fuchsia-400 to-purple-600' },
-  { type: 'wallpaper', label: 'พื้นหลัง', icon: ImageIcon, bg: 'from-sky-400 to-blue-600' },
-]
-
-const CLASSROOM_APPS = [
-  { id: 'classroom', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ เก็บคะแนน และสมุดคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600' },
-  { id: 'quiz', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600' },
-  { id: 'riddle', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด ตรวจคำตอบด้วย Google AI Studio', icon: Smile, bg: 'from-amber-400 to-orange-600' },
-]
+const QUICK_TOOLS = QUICK_TOOL_FEATURES.map((f) => ({ ...f, type: f.id }))
+const CLASSROOM_APPS = MAIN_APP_FEATURES
 
 export default function LaunchpadDrawer({
   open,
+  currentUser,
+  systemSettings,
   countsByType,
   onClose,
   onSpawnWidget,
@@ -168,20 +140,30 @@ export default function LaunchpadDrawer({
                   {filteredTools.map((tool) => {
                     const Icon = tool.icon
                     const count = countsByType[tool.type] || 0
+                    const access = canUserAccessFeature(tool.type, currentUser, systemSettings)
+                    const lvMeta = getLevelMeta(access.requiredLevel)
                     return (
                       <button
                         key={tool.type}
                         type="button"
                         onClick={() => handleToolClick(tool.type)}
+                        title={access.allowed ? tool.label : access.reason}
                         className="group relative flex flex-col items-center gap-2 text-center"
                       >
-                        {count > 0 && (
+                        {!access.allowed ? (
+                          <span className="absolute right-1 -top-1 z-10 inline-flex items-center gap-0.5 rounded-full bg-slate-900/95 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 shadow ring-1 ring-amber-400/50">
+                            <Lock className="h-2.5 w-2.5" />
+                            {access.disabled ? 'ปิด' : lvMeta.code}
+                          </span>
+                        ) : count > 0 ? (
                           <span className="absolute right-2 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-indigo-500 px-1 text-[10px] font-extrabold text-white shadow ring-2 ring-[#0b1020]">
                             {count}
                           </span>
-                        )}
+                        ) : null}
                         <div
-                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${tool.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${tool.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                            !access.allowed ? 'opacity-45 grayscale' : ''
+                          }`}
                         >
                           {tool.textIcon ? (
                             <span className="font-mono text-xl font-black text-white">{tool.textIcon}</span>
@@ -240,19 +222,29 @@ export default function LaunchpadDrawer({
                 <div className="grid grid-cols-3 gap-x-3 gap-y-4">
                   {filteredApps.map((app) => {
                     const Icon = app.icon
+                    const access = canUserAccessFeature(app.id, currentUser, systemSettings)
+                    const lvMeta = getLevelMeta(access.requiredLevel)
                     return (
                       <button
                         key={app.id}
                         type="button"
-                        title={app.desc}
+                        title={access.allowed ? app.desc : access.reason}
                         onClick={() => {
                           onClose()
-                          onSelectApp(app.label)
+                          onSelectApp(app.label, app.id)
                         }}
                         className="group relative flex flex-col items-center gap-2 text-center"
                       >
+                        {!access.allowed && (
+                          <span className="absolute right-1 -top-1 z-10 inline-flex items-center gap-0.5 rounded-full bg-slate-900/95 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 shadow ring-1 ring-amber-400/50">
+                            <Lock className="h-2.5 w-2.5" />
+                            {access.disabled ? 'ปิด' : lvMeta.code}
+                          </span>
+                        )}
                         <div
-                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${app.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${app.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                            !access.allowed ? 'opacity-45 grayscale' : ''
+                          }`}
                         >
                           <Icon className="h-7 w-7 text-white drop-shadow" />
                         </div>

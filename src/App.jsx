@@ -22,6 +22,7 @@ import {
   loadSystemSettingsAsync,
   signOutTeacher,
 } from './lib/authStore'
+import { canUserAccessFeature } from './lib/featurePermissions'
 import ClockWidget from './components/widgets/ClockWidget'
 import TrafficLightWidget from './components/widgets/TrafficLightWidget'
 import WorkSymbolsWidget from './components/widgets/WorkSymbolsWidget'
@@ -162,7 +163,23 @@ export default function App() {
     }
   }, [authReady, user, activeView, welcomeShown, systemSettings.showWelcomeGate, location.pathname, location.search])
 
-  const openMemberFeature = (featureName, targetPath) => {
+  const checkFeatureAccess = (featureId, featureName, targetPath = '') => {
+    const res = canUserAccessFeature(featureId, user, systemSettings)
+    if (res.allowed) return true
+    if (!user && !res.disabled) {
+      setMemberGateFeature({ name: featureName, targetPath })
+      return false
+    }
+    showToast(res.reason || `ไม่มีสิทธิ์เข้าใช้งาน ${featureName}`)
+    return false
+  }
+
+  const openMemberFeature = (featureName, targetPath, featureId = '') => {
+    if (featureId) {
+      if (!checkFeatureAccess(featureId, featureName, targetPath)) return
+      navigate(targetPath)
+      return
+    }
     if (!user) {
       setMemberGateFeature({ name: featureName, targetPath })
       return
@@ -229,6 +246,7 @@ export default function App() {
   const spawnWidget = (type) => {
     const spec = WIDGET_SPECS[type]
     if (!spec) return
+    if (!checkFeatureAccess(type, spec.title)) return
     const nextZ = topZ + 1
     setTopZ(nextZ)
     const offset = (widgets.length % 6) * 28
@@ -286,7 +304,9 @@ export default function App() {
         onProfileAction={handleProfileAction}
         boardTitle={boardTitle}
         onChangeBoardTitle={setBoardTitle}
-        onOpenWallpaper={() => setShowWallpaperModal(true)}
+        onOpenWallpaper={() => {
+          if (checkFeatureAccess('wallpaper', 'พื้นหลัง')) setShowWallpaperModal(true)
+        }}
         onClearWidgets={() => {
           setWidgets([])
           showToast('ล้างหน้ากระดานเรียบร้อยแล้ว')
@@ -299,7 +319,7 @@ export default function App() {
             else navigate('/admin')
           } else if (name === 'ห้องเรียนของฉัน') {
             if (activeView === 'classroom' && user) navigate('/?board=1')
-            else openMemberFeature('ห้องเรียนของฉัน', '/classroom')
+            else openMemberFeature('ห้องเรียนของฉัน', '/classroom', 'classroom')
           } else showToast(`${name} — พร้อมเชื่อมต่อในขั้นตอนถัดไป`)
         }}
       />
@@ -383,7 +403,9 @@ export default function App() {
         <BottomDock
           countsByType={countsByType}
           onSpawnWidget={spawnWidget}
-          onOpenWallpaper={() => setShowWallpaperModal(true)}
+          onOpenWallpaper={() => {
+            if (checkFeatureAccess('wallpaper', 'พื้นหลัง')) setShowWallpaperModal(true)
+          }}
           onOpenLaunchpad={() => setShowLaunchpad(true)}
         />
       )}
@@ -400,20 +422,24 @@ export default function App() {
       {/* Left Slide-out Gyver Launchpad Drawer */}
       <LaunchpadDrawer
         open={showLaunchpad}
+        currentUser={user}
+        systemSettings={systemSettings}
         countsByType={countsByType}
         onClose={() => setShowLaunchpad(false)}
         onSpawnWidget={spawnWidget}
-        onOpenWallpaper={() => setShowWallpaperModal(true)}
-        onSelectApp={(appName) => {
-          if (appName === 'คำถามกวนๆ AI') {
-            navigate('/riddle')
+        onOpenWallpaper={() => {
+          if (checkFeatureAccess('wallpaper', 'พื้นหลัง')) setShowWallpaperModal(true)
+        }}
+        onSelectApp={(appName, appId) => {
+          if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {
+            openMemberFeature('คำถามกวนๆ AI', '/riddle', 'riddle')
             return
           }
-          if (appName === 'Gyver Quiz') {
-            openMemberFeature('Gyver Quiz', '/quiz')
+          if (appId === 'quiz' || appName === 'Gyver Quiz') {
+            openMemberFeature('Gyver Quiz', '/quiz', 'quiz')
             return
           }
-          openMemberFeature(appName, '/classroom?tab=students')
+          openMemberFeature(appName, '/classroom?tab=students', 'classroom')
         }}
       />
 

@@ -8,15 +8,20 @@ import {
   Download,
   ExternalLink,
   LayoutDashboard,
+  LayoutGrid,
+  Lock,
   Plus,
+  RotateCcw,
   School,
   Search,
   Settings,
   Shield,
+  Sliders,
   Smartphone,
   Trash2,
   Unlock,
   Upload,
+  UserCheck,
   UserPlus,
   Users,
   X,
@@ -38,13 +43,21 @@ import {
   getStudentDevices,
 } from '../../lib/classroomStore'
 import { isSupabaseConfigured } from '../../lib/supabase'
+import {
+  ALL_FEATURES,
+  LEVEL_OPTIONS,
+  MAIN_APP_FEATURES,
+  QUICK_TOOL_FEATURES,
+  getFeatureRule,
+  getLevelMeta,
+} from '../../lib/featurePermissions'
 
 export default function AdminDashboard({ currentUser, onBackToBoard, onToast, onSettingsChange }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const importInputRef = useRef(null)
 
-  const validTabs = ['overview', 'users', 'classrooms', 'settings']
+  const validTabs = ['overview', 'users', 'features', 'classrooms', 'settings']
   const tabParam = searchParams.get('tab')
   const activeTab = validTabs.includes(tabParam) ? tabParam : 'overview'
   const setActiveTab = (tab) => {
@@ -61,6 +74,10 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
     fetchClassroomsAsync().then(setClassrooms).catch(() => {})
     loadSystemSettingsAsync().then(setSettings)
   }, [])
+
+  // Feature Permission Modal
+  const [editingFeatureId, setEditingFeatureId] = useState('')
+  const [permUserQuery, setPermUserQuery] = useState('')
 
   // Add User Modal
   const [showAddUser, setShowAddUser] = useState(false)
@@ -151,6 +168,35 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
     onToast('บันทึกการตั้งค่าระบบแล้ว')
   }
 
+  const handleUpdateFeatureRule = async (featureId, patch) => {
+    const currentRule = getFeatureRule(featureId, settings)
+    const nextRule = { ...currentRule, ...patch }
+    const nextMap = {
+      ...(settings.featurePermissions || {}),
+      [featureId]: nextRule,
+    }
+    const next = await saveSystemSettingsAsync({ ...settings, featurePermissions: nextMap })
+    setSettings(next)
+    onSettingsChange?.(next)
+    onToast('บันทึกสิทธิ์ฟังก์ชันแล้ว')
+  }
+
+  const handleSetUserFeatureOverride = async (featureId, userId, mode) => {
+    const rule = getFeatureRule(featureId, settings)
+    const allowedUserIds = rule.allowedUserIds.filter((id) => id !== userId)
+    const blockedUserIds = rule.blockedUserIds.filter((id) => id !== userId)
+    if (mode === 'allow') allowedUserIds.push(userId)
+    if (mode === 'block') blockedUserIds.push(userId)
+    await handleUpdateFeatureRule(featureId, { allowedUserIds, blockedUserIds })
+  }
+
+  const handleResetAllFeaturePermissions = async () => {
+    if (!window.confirm('รีเซ็ตสิทธิ์ทุกฟังก์ชันกลับเป็นค่าเริ่มต้นทั้งหมด?')) return
+    await handleUpdateSetting({ featurePermissions: {} })
+  }
+
+  const editingFeature = ALL_FEATURES.find((f) => f.id === editingFeatureId) || null
+
   const handleExportBackup = () => {
     const bundle = {
       exportedAt: new Date().toISOString(),
@@ -225,6 +271,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
           {[
             { id: 'overview', label: 'ภาพรวมระบบ', icon: LayoutDashboard },
             { id: 'users', label: `ผู้ใช้งาน (${stats.users})`, icon: Users },
+            { id: 'features', label: `ฟังก์ชัน & สิทธิ์ (${ALL_FEATURES.length})`, icon: LayoutGrid },
             { id: 'classrooms', label: `ห้องเรียนทั้งหมด (${stats.classrooms})`, icon: School },
             { id: 'settings', label: 'ตั้งค่า & สำรองข้อมูล', icon: Settings },
           ].map((item) => {
@@ -273,6 +320,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
               {[
                 { id: 'overview', label: 'ภาพรวม' },
                 { id: 'users', label: 'ผู้ใช้' },
+                { id: 'features', label: 'ฟังก์ชัน' },
                 { id: 'classrooms', label: 'ห้องเรียน' },
                 { id: 'settings', label: 'ตั้งค่า' },
               ].map((t) => (
@@ -554,6 +602,153 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
             </div>
           )}
 
+          {/* ==================== TAB: FEATURES & PERMISSIONS MATRIX ==================== */}
+          {activeTab === 'features' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-extrabold text-[#1B4332]">จัดการฟังก์ชัน &amp; สิทธิ์การใช้งาน</h1>
+                  <p className="mt-0.5 text-xs text-[#78716C]">
+                    ดูฟังก์ชันทั้งหมดในเว็บแบบไอคอน กำหนดระดับ Lv ขั้นต่ำ หรือเจาะจงสิทธิ์ให้เฉพาะรายบุคคลได้ทันที
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetAllFeaturePermissions}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] px-3.5 py-2 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  รีเซ็ตค่าเริ่มต้นทั้งหมด
+                </button>
+              </div>
+
+              {/* Level Legend */}
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3 text-[11px]">
+                <span className="font-extrabold text-[#57534E]">ระดับสิทธิ์ (Lv):</span>
+                {LEVEL_OPTIONS.map((lv) => (
+                  <span key={lv.level} className={`rounded-full border px-2.5 py-0.5 font-bold ${lv.badgeClass}`}>
+                    {lv.label}
+                  </span>
+                ))}
+              </div>
+
+              {[
+                { title: 'ระบบหลัก & ห้องเรียน', list: MAIN_APP_FEATURES },
+                { title: 'เครื่องมือด่วน & กระดาน (Quick Tools)', list: QUICK_TOOL_FEATURES },
+              ].map((section) => (
+                <section key={section.title} className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-2">
+                    <h2 className="text-sm font-extrabold text-[#1C1917]">
+                      {section.title}{' '}
+                      <span className="font-mono text-xs font-bold text-[#78716C]">({section.list.length})</span>
+                    </h2>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {section.list.map((feat) => {
+                      const Icon = feat.icon
+                      const rule = getFeatureRule(feat.id, settings)
+                      const lvMeta = getLevelMeta(rule.minLevel)
+                      const customCount = rule.allowedUserIds.length + rule.blockedUserIds.length
+                      return (
+                        <div
+                          key={feat.id}
+                          className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition ${
+                            rule.enabled
+                              ? 'border-[#E2DDD2] bg-[#FFFDF9] shadow-xs hover:border-[#1B4332]/40'
+                              : 'border-[#EAB8B8] bg-[#FEF2F2]/60 opacity-85'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingFeatureId(feat.id)
+                                setPermUserQuery('')
+                              }}
+                              className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${feat.bg} shadow-md transition hover:scale-105 ${
+                                !rule.enabled ? 'grayscale opacity-60' : ''
+                              }`}
+                              title="คลิกเพื่อตั้งค่ารายละเอียดและสิทธิ์รายบุคคล"
+                            >
+                              {feat.textIcon ? (
+                                <span className="font-mono text-lg font-black text-white">{feat.textIcon}</span>
+                              ) : (
+                                <Icon className="h-6 w-6 text-white drop-shadow" />
+                              )}
+                              {!rule.enabled && (
+                                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#991B1B] text-white shadow">
+                                  <Lock className="h-3 w-3" />
+                                </span>
+                              )}
+                            </button>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="truncate text-sm font-extrabold text-[#1C1917]">{feat.label}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateFeatureRule(feat.id, { enabled: !rule.enabled })}
+                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold transition ${
+                                    rule.enabled
+                                      ? 'bg-[#E6F0EA] text-[#1B4332] hover:bg-[#D1E5D8]'
+                                      : 'bg-[#FEE2E2] text-[#991B1B] hover:bg-[#FECACA]'
+                                  }`}
+                                >
+                                  {rule.enabled ? 'เปิดใช้' : 'ปิดไว้'}
+                                </button>
+                              </div>
+                              <p className="mt-0.5 line-clamp-1 text-[11px] text-[#78716C]">{feat.desc}</p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${lvMeta.badgeClass}`}>
+                                  {lvMeta.shortLabel}
+                                </span>
+                                {customCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold text-[#57534E]">
+                                    <UserCheck className="h-2.5 w-2.5 text-[#1B4332]" />
+                                    กำหนดรายคน {customCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 border-t border-[#EFECE4] pt-2.5">
+                            <select
+                              value={rule.minLevel}
+                              onChange={(e) =>
+                                handleUpdateFeatureRule(feat.id, { minLevel: Number(e.target.value) })
+                              }
+                              className="flex-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 text-[11px] font-bold text-[#1C1917] outline-none focus:border-[#1B4332] focus:bg-white"
+                            >
+                              {LEVEL_OPTIONS.map((lv) => (
+                                <option key={lv.level} value={lv.level}>
+                                  {lv.label}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingFeatureId(feat.id)
+                                setPermUserQuery('')
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px] font-bold text-[#1B4332] hover:border-[#1B4332] hover:bg-[#E6F0EA]"
+                              title="กำหนดให้เฉพาะรายบุคคล"
+                            >
+                              <Sliders className="h-3.5 w-3.5" />
+                              รายคน
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+
           {/* ==================== TAB 4: SETTINGS & BACKUP ==================== */}
           {activeTab === 'settings' && (
             <div className="space-y-5">
@@ -650,6 +845,175 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
           )}
         </div>
       </main>
+
+      {/* Feature Per-User Permission Modal */}
+      {editingFeature && (() => {
+        const Icon = editingFeature.icon
+        const rule = getFeatureRule(editingFeature.id, settings)
+        const q = permUserQuery.trim().toLowerCase()
+        const modalUsers = users.filter(
+          (u) =>
+            !q ||
+            (u.name || '').toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q)
+        )
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+            <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl">
+              <div className="flex items-center justify-between gap-3 border-b border-[#EFECE4] px-5 py-4">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${editingFeature.bg} shadow`}
+                  >
+                    {editingFeature.textIcon ? (
+                      <span className="font-mono text-base font-black text-white">{editingFeature.textIcon}</span>
+                    ) : (
+                      <Icon className="h-5 w-5 text-white" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#1C1917]">{editingFeature.label}</h3>
+                    <p className="text-[11px] text-[#78716C]">{editingFeature.desc}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingFeatureId('')}
+                  className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
+                    <div className="mb-1.5 text-[11px] font-bold text-[#57534E]">สถานะฟังก์ชัน</div>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateFeatureRule(editingFeature.id, { enabled: !rule.enabled })}
+                      className={`w-full rounded-lg py-2 text-xs font-extrabold transition ${
+                        rule.enabled
+                          ? 'bg-[#1B4332] text-[#FFFDF9] hover:bg-[#143326]'
+                          : 'bg-[#991B1B] text-white hover:bg-[#7F1D1D]'
+                      }`}
+                    >
+                      {rule.enabled ? 'เปิดใช้งานอยู่ (คลิกเพื่อปิด)' : 'ปิดใช้งานชั่วคราว (คลิกเพื่อเปิด)'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
+                    <div className="mb-1.5 text-[11px] font-bold text-[#57534E]">ระดับสิทธิ์ขั้นต่ำ (Lv)</div>
+                    <select
+                      value={rule.minLevel}
+                      onChange={(e) =>
+                        handleUpdateFeatureRule(editingFeature.id, { minLevel: Number(e.target.value) })
+                      }
+                      className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332]"
+                    >
+                      {LEVEL_OPTIONS.map((lv) => (
+                        <option key={lv.level} value={lv.level}>
+                          {lv.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <div className="text-xs font-extrabold text-[#1B4332]">กำหนดสิทธิ์เฉพาะรายบุคคล</div>
+                    <div className="text-[11px] text-[#78716C]">
+                      สามารถอนุญาตให้คนที่มี Lv ต่ำกว่าใช้ได้ หรือบล็อกเฉพาะคนได้
+                    </div>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78716C]" />
+                    <input
+                      type="text"
+                      value={permUserQuery}
+                      onChange={(e) => setPermUserQuery(e.target.value)}
+                      placeholder="ค้นหาชื่อหรืออีเมลผู้ใช้..."
+                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 pl-8 pr-3 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                    />
+                  </div>
+
+                  <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                    {modalUsers.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-[#78716C]">ไม่พบรายชื่อผู้ใช้</div>
+                    ) : (
+                      modalUsers.map((u) => {
+                        const isAllow = rule.allowedUserIds.includes(u.id)
+                        const isBlock = rule.blockedUserIds.includes(u.id)
+                        const uLv = u.role === 'admin' ? 'Lv.3 Admin' : u.role === 'teacher' ? 'Lv.2 Pro' : 'Lv.1 Member'
+                        return (
+                          <div
+                            key={u.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-extrabold text-[#1C1917]">{u.name}</div>
+                              <div className="truncate text-[10px] text-[#78716C]">
+                                {u.email} • <span className="font-bold text-[#1B4332]">{uLv}</span>
+                              </div>
+                            </div>
+                            {u.role === 'admin' ? (
+                              <span className="rounded-full bg-[#E6F0EA] px-2.5 py-1 text-[10px] font-bold text-[#1B4332]">
+                                Admin ใช้ได้เสมอ
+                              </span>
+                            ) : (
+                              <div className="flex rounded-lg border border-[#D6D0C4] bg-white p-0.5 text-[10px] font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetUserFeatureOverride(editingFeature.id, u.id, 'default')}
+                                  className={`rounded-md px-2 py-1 transition ${
+                                    !isAllow && !isBlock ? 'bg-[#1C1917] text-white' : 'text-[#57534E] hover:bg-[#F7F5F0]'
+                                  }`}
+                                >
+                                  ตาม Lv
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetUserFeatureOverride(editingFeature.id, u.id, 'allow')}
+                                  className={`rounded-md px-2 py-1 transition ${
+                                    isAllow ? 'bg-[#1B4332] text-white' : 'text-[#1B4332] hover:bg-[#E6F0EA]'
+                                  }`}
+                                >
+                                  ให้ใช้ได้
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetUserFeatureOverride(editingFeature.id, u.id, 'block')}
+                                  className={`rounded-md px-2 py-1 transition ${
+                                    isBlock ? 'bg-[#991B1B] text-white' : 'text-[#991B1B] hover:bg-[#FEE2E2]'
+                                  }`}
+                                >
+                                  ห้ามใช้
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end border-t border-[#EFECE4] bg-[#F7F5F0] px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingFeatureId('')}
+                  className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+                >
+                  เสร็จสิ้น
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Add User Modal */}
       {showAddUser && (

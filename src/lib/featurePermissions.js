@@ -1,0 +1,123 @@
+import {
+  BookOpen,
+  Clock,
+  Dices,
+  Disc,
+  FileText,
+  Image as ImageIcon,
+  Mic,
+  Pencil,
+  QrCode,
+  Shuffle,
+  Smile,
+  Timer,
+  TrafficCone,
+  Users,
+  Video,
+  VolumeX,
+} from 'lucide-react'
+
+export const LEVEL_OPTIONS = [
+  { level: 0, code: 'Lv.0', label: 'Lv.0 ทุกคน (รวมผู้เยี่ยมชม)', shortLabel: 'Lv.0 ทุกคน', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
+  { level: 1, code: 'Lv.1', label: 'Lv.1 Member ขึ้นไป', shortLabel: 'Lv.1 Member', badgeClass: 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]' },
+  { level: 2, code: 'Lv.2', label: 'Lv.2 Pro ขึ้นไป', shortLabel: 'Lv.2 Pro', badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]' },
+  { level: 3, code: 'Lv.3', label: 'Lv.3 Admin เท่านั้น', shortLabel: 'Lv.3 Admin', badgeClass: 'bg-[#FCE7F3] text-[#9D174D] border-[#FBCFE8]' },
+]
+
+export const QUICK_TOOL_FEATURES = [
+  { id: 'wheel', category: 'tool', label: 'Instant Wheel', desc: 'วงล้อสุ่มชื่อหรือตัวเลือก', icon: Disc, bg: 'from-rose-500 to-red-600', defaultMinLevel: 0 },
+  { id: 'random', category: 'tool', label: 'สุ่มชื่อนักเรียน', desc: 'สุ่มรายชื่อผู้โชคดีบนกระดาน', icon: Shuffle, bg: 'from-amber-400 to-orange-500', defaultMinLevel: 0 },
+  { id: 'dice', category: 'tool', label: 'ลูกเต๋าสุ่ม', desc: 'ทอยลูกเต๋าสุ่มตัวเลข', icon: Dices, bg: 'from-rose-400 to-red-600', defaultMinLevel: 0 },
+  { id: 'groups', category: 'tool', label: 'สุ่มจัดกลุ่ม', desc: 'แบ่งกลุ่มอัตโนมัติจากรายชื่อ', icon: Users, bg: 'from-emerald-400 to-teal-600', defaultMinLevel: 0 },
+  { id: 'numguess', category: 'tool', label: 'Number Guess', desc: 'เกมทายตัวเลขลับ', textIcon: '123', bg: 'from-indigo-400 to-violet-600', defaultMinLevel: 0 },
+  { id: 'timer', category: 'tool', label: 'จับเวลา', desc: 'นาฬิกานับถอยหลังสำหรับกิจกรรม', icon: Timer, bg: 'from-purple-400 to-violet-600', defaultMinLevel: 0 },
+  { id: 'clock', category: 'tool', label: 'นาฬิกา', desc: 'แสดงเวลาและวันที่ปัจจุบัน', icon: Clock, bg: 'from-sky-400 to-blue-600', defaultMinLevel: 0 },
+  { id: 'traffic', category: 'tool', label: 'ไฟจราจร', desc: 'สัญญาณไฟควบคุมจังหวะกิจกรรม', icon: TrafficCone, bg: 'from-orange-400 to-orange-600', defaultMinLevel: 0 },
+  { id: 'sound', category: 'tool', label: 'ระดับเสียง', desc: 'วัดระดับเสียงผ่านไมโครโฟน', icon: Mic, bg: 'from-emerald-400 to-green-600', defaultMinLevel: 0 },
+  { id: 'symbols', category: 'tool', label: 'กติกาห้องเรียน', desc: 'ป้ายสัญลักษณ์เงียบ / คุยได้ / ทำงานกลุ่ม', icon: VolumeX, bg: 'from-pink-400 to-rose-600', defaultMinLevel: 0 },
+  { id: 'draw', category: 'tool', label: 'กระดานวาดรูป', desc: 'กระดานไวท์บอร์ดวาดเขียนอิสระ', icon: Pencil, bg: 'from-cyan-400 to-teal-600', defaultMinLevel: 0 },
+  { id: 'note', category: 'tool', label: 'โน้ตสั่งงาน', desc: 'แปะข้อความคำสั่งหรือโน้ตบนกระดาน', icon: FileText, bg: 'from-amber-400 to-orange-600', defaultMinLevel: 0 },
+  { id: 'video', category: 'tool', label: 'สื่อ/วิดีโอ', desc: 'ฝังวิดีโอ YouTube บนกระดาน', icon: Video, bg: 'from-red-500 to-red-700', defaultMinLevel: 0 },
+  { id: 'qr', category: 'tool', label: 'QR Code', desc: 'สร้าง QR Code จากลิงก์หรือข้อความ', icon: QrCode, bg: 'from-fuchsia-400 to-purple-600', defaultMinLevel: 0 },
+  { id: 'wallpaper', category: 'tool', label: 'พื้นหลัง', desc: 'เปลี่ยนภาพพื้นหลังกระดาน', icon: ImageIcon, bg: 'from-sky-400 to-blue-600', defaultMinLevel: 0 },
+]
+
+export const MAIN_APP_FEATURES = [
+  { id: 'classroom', category: 'app', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ เก็บคะแนน และสมุดคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600', defaultMinLevel: 1 },
+  { id: 'quiz', category: 'app', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600', defaultMinLevel: 1 },
+  { id: 'riddle', category: 'app', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด & ห้อง Lobby สด', icon: Smile, bg: 'from-amber-400 to-orange-600', defaultMinLevel: 1 },
+]
+
+export const ALL_FEATURES = [...MAIN_APP_FEATURES, ...QUICK_TOOL_FEATURES]
+
+export function getUserLevel(user) {
+  if (!user) return 0
+  if (user.role === 'admin') return 3
+  if (user.role === 'teacher') return 2
+  return 1
+}
+
+export function getLevelMeta(level) {
+  return LEVEL_OPTIONS.find((o) => o.level === Number(level)) || LEVEL_OPTIONS[0]
+}
+
+export function getFeatureRule(featureId, systemSettings) {
+  const def = ALL_FEATURES.find((f) => f.id === featureId)
+  const raw = systemSettings?.featurePermissions?.[featureId]
+  return {
+    enabled: raw?.enabled !== false,
+    minLevel: raw?.minLevel !== undefined ? Number(raw.minLevel) : (def?.defaultMinLevel ?? 0),
+    allowedUserIds: Array.isArray(raw?.allowedUserIds) ? raw.allowedUserIds : [],
+    blockedUserIds: Array.isArray(raw?.blockedUserIds) ? raw.blockedUserIds : [],
+  }
+}
+
+export function canUserAccessFeature(featureId, user, systemSettings) {
+  const rule = getFeatureRule(featureId, systemSettings)
+  const userLevel = getUserLevel(user)
+
+  // Admin เข้าถึงได้เสมอแม้ปิดใช้งาน (เพื่อทดสอบ/จัดการ)
+  if (userLevel >= 3) {
+    return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: !rule.enabled }
+  }
+
+  if (!rule.enabled) {
+    return {
+      allowed: false,
+      disabled: true,
+      rule,
+      userLevel,
+      requiredLevel: rule.minLevel,
+      reason: 'ผู้ดูแลระบบปิดใช้งานฟังก์ชันนี้ชั่วคราว',
+    }
+  }
+
+  if (user?.id && rule.blockedUserIds.includes(user.id)) {
+    return {
+      allowed: false,
+      disabled: false,
+      rule,
+      userLevel,
+      requiredLevel: rule.minLevel,
+      reason: 'บัญชีของคุณถูกจำกัดสิทธิ์การเข้าถึงฟังก์ชันนี้',
+    }
+  }
+
+  if (user?.id && rule.allowedUserIds.includes(user.id)) {
+    return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: false }
+  }
+
+  if (userLevel >= rule.minLevel) {
+    return { allowed: true, rule, userLevel, requiredLevel: rule.minLevel, disabled: false }
+  }
+
+  const meta = getLevelMeta(rule.minLevel)
+  return {
+    allowed: false,
+    disabled: false,
+    rule,
+    userLevel,
+    requiredLevel: rule.minLevel,
+    reason: `ฟังก์ชันนี้สำหรับสิทธิ์ ${meta.shortLabel} ขึ้นไป`,
+  }
+}
