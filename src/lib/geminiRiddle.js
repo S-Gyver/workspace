@@ -248,7 +248,7 @@ export async function createRiddleRoomAsync({
   title,
   items = [],
   questionCount = 10,
-  timeMinutes = 10,
+  secondsPerQuestion = 30,
   apiKey = '',
   model = 'gemini-3.5-flash-lite',
 }) {
@@ -257,10 +257,10 @@ export async function createRiddleRoomAsync({
   const pin = generateRiddleShareCode()
   const room = {
     pin,
-    title: String(title || '').trim() || 'คำถามกวนๆ AI',
+    title: String(title || '').trim() || 'คำถามกวนๆ',
     status: 'WAITING', // 'WAITING' | 'RUNNING' | 'FINISHED'
     questionCount: Math.min(Math.max(1, Number(questionCount) || 10), Math.max(1, validItems.length)),
-    timeMinutes: Math.max(1, Number(timeMinutes) || 10),
+    secondsPerQuestion: Math.max(5, Number(secondsPerQuestion) || 30),
     items: validItems,
     apiKey: String(apiKey || '').trim(),
     model: DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite'),

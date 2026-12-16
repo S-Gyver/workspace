@@ -35,8 +35,7 @@ export default function RiddleLobbyModal({
   const [room, setRoom] = useState(null)
   const [players, setPlayers] = useState([])
   const [qCount, setQCount] = useState(Math.min(10, Math.max(1, totalBank)))
-  const [timeMins, setTimeMins] = useState(10)
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [secPerQ, setSecPerQ] = useState(30)
   const [busy, setBusy] = useState(false)
 
   // สร้างห้องทันทีตอนเปิด Lobby
@@ -46,7 +45,7 @@ export default function RiddleLobbyModal({
       title,
       items: validItems,
       questionCount: Math.min(10, Math.max(1, totalBank)),
-      timeMinutes: 10,
+      secondsPerQuestion: 30,
       apiKey,
       model,
     })
@@ -69,10 +68,8 @@ export default function RiddleLobbyModal({
     }
     loadPlayers()
     const poll = setInterval(loadPlayers, 2000)
-    const tick = setInterval(() => setNowMs(Date.now()), 1000)
     return () => {
       clearInterval(poll)
-      clearInterval(tick)
     }
   }, [room?.pin])
 
@@ -100,7 +97,7 @@ export default function RiddleLobbyModal({
       const updated = await updateRiddleRoomAsync(room.pin, {
         status: 'RUNNING',
         questionCount: qCount,
-        timeMinutes: timeMins,
+        secondsPerQuestion: secPerQ,
         startedAt: new Date().toISOString(),
         finishedAt: null,
       })
@@ -134,7 +131,7 @@ export default function RiddleLobbyModal({
         title,
         items: validItems,
         questionCount: qCount,
-        timeMinutes: timeMins,
+        secondsPerQuestion: secPerQ,
         apiKey,
         model,
       })
@@ -145,14 +142,6 @@ export default function RiddleLobbyModal({
       setBusy(false)
     }
   }
-
-  const endMs =
-    room?.status === 'RUNNING' && room?.startedAt
-      ? new Date(room.startedAt).getTime() + (Number(room.timeMinutes) || 10) * 60 * 1000
-      : 0
-  const remainSec = endMs ? Math.max(0, Math.floor((endMs - nowMs) / 1000)) : 0
-  const mm = String(Math.floor(remainSec / 60)).padStart(2, '0')
-  const ss = String(remainSec % 60).padStart(2, '0')
 
   const doneCount = players.filter((p) => p.status === 'DONE').length
 
@@ -179,16 +168,13 @@ export default function RiddleLobbyModal({
                 : 'ห้องรอเล่นคำถามกวนๆ (LOBBY)'}
             </span>
             <h2 className="text-base font-extrabold text-[#1C1917]">{title}</h2>
-            <span className="text-xs font-semibold text-[#78716C]">
-              • {apiKey ? `AI ตรวจคำตอบ (${model})` : 'ตรวจคำตอบอัตโนมัติ'}
-            </span>
           </div>
 
           <div className="flex items-center gap-2">
             {room?.status === 'RUNNING' && (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7D39F] bg-[#FEF3C7] px-3 py-1 font-mono text-xs font-extrabold text-[#92400E]">
                 <Clock className="h-3.5 w-3.5" />
-                เหลือเวลา {mm}:{ss}
+                ข้อละ {room?.secondsPerQuestion || secPerQ} วิ
               </span>
             )}
             <button
@@ -218,11 +204,11 @@ export default function RiddleLobbyModal({
                 <span>ตั้งค่าเงื่อนไขเกมคำถามกวนๆ • ปรับเปลี่ยนและมีผลทันทีก่อนเริ่ม</span>
               </div>
               <span className="rounded-full bg-[#E6F0EA] px-2.5 py-0.5 text-[10px] font-bold text-[#1B4332]">
-                พิมพ์ตอบปลายเปิด • ตรวจความหมายด้วย AI
+                พิมพ์ตอบปลายเปิด • บังคับเวลาต่อข้อ
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
                 <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#57534E]">
                   <span>จำนวนข้อ (ข้อ/คน)</span>
@@ -246,30 +232,23 @@ export default function RiddleLobbyModal({
               </div>
 
               <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
-                <div className="mb-1 text-[11px] font-bold text-[#57534E]">เวลาเล่นทั้งหมด (นาที)</div>
+                <div className="mb-1 text-[11px] font-bold text-[#57534E]">เวลาต่อข้อ (วินาที)</div>
                 <select
                   disabled={room?.status === 'RUNNING'}
-                  value={timeMins}
+                  value={secPerQ}
                   onChange={(e) => {
-                    const v = Number(e.target.value) || 10
-                    setTimeMins(v)
-                    patchRoom({ timeMinutes: v })
+                    const v = Number(e.target.value) || 30
+                    setSecPerQ(v)
+                    patchRoom({ secondsPerQuestion: v })
                   }}
                   className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 text-xs font-extrabold outline-none focus:border-[#1B4332] disabled:opacity-60"
                 >
-                  {[3, 5, 10, 15, 20, 30].map((m) => (
-                    <option key={m} value={m}>
-                      {m} นาที
+                  {[10, 15, 20, 30, 40, 60].map((s) => (
+                    <option key={s} value={s}>
+                      ข้อละ {s} วินาที
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
-                <div className="mb-1 text-[11px] font-bold text-[#57534E]">ระบบตรวจคำตอบ</div>
-                <div className="rounded-lg border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1.5 text-center text-xs font-extrabold text-[#1B4332]">
-                  {apiKey ? `Google AI Studio (${model})` : 'ตรวจคำสำคัญอัตโนมัติ'}
-                </div>
               </div>
             </div>
           </div>

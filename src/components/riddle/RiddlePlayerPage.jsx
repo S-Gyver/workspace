@@ -43,7 +43,7 @@ export default function RiddlePlayerPage() {
   const [score, setScore] = useState(0)
   const [answeredCount, setAnsweredCount] = useState(0)
   const [done, setDone] = useState(false)
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [qTimeLeft, setQTimeLeft] = useState(30)
 
   useEffect(() => {
     const pin = (searchParams.get('pin') || '').trim()
@@ -76,12 +76,45 @@ export default function RiddlePlayerPage() {
       const fresh = await getRiddleRoomAsync(room.pin)
       if (fresh) setRoom(fresh)
     }, 2000)
-    const tick = setInterval(() => setNowMs(Date.now()), 1000)
     return () => {
       clearInterval(poll)
-      clearInterval(tick)
     }
   }, [room?.pin, joinedPlayer, done])
+
+  const secPerQuestion = Math.max(5, Number(room?.secondsPerQuestion) || 30)
+
+  // Reset countdown whenever a new question starts
+  useEffect(() => {
+    if (room?.status === 'RUNNING' && deck.length > 0 && !done) {
+      setQTimeLeft(secPerQuestion)
+    }
+  }, [qIndex, deck.length, room?.status, secPerQuestion, done])
+
+  // Strict per-question countdown timer
+  useEffect(() => {
+    if (room?.status !== 'RUNNING' || !deck[qIndex] || verdict || checking || done) return
+    if (qTimeLeft <= 0) {
+      setVerdict({
+        correct: false,
+        reaction: 'หมดเวลาแล้ว! ตอบไม่ทันข้อนี้',
+      })
+      const nextAnswered = answeredCount + 1
+      setAnsweredCount(nextAnswered)
+      if (room?.pin && joinedPlayer) {
+        upsertRiddlePlayerAsync(room.pin, {
+          ...joinedPlayer,
+          score,
+          answeredCount: nextAnswered,
+          totalCount: deck.length,
+          status: nextAnswered >= deck.length ? 'DONE' : 'PLAYING',
+          lastAnswerText: '(หมดเวลา)',
+        }).catch(() => {})
+      }
+      return
+    }
+    const timer = setTimeout(() => setQTimeLeft((t) => Math.max(0, t - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [room?.status, room?.pin, deck, qIndex, verdict, checking, done, qTimeLeft, answeredCount, score, joinedPlayer])
 
   // Build shuffled deck when room turns RUNNING
   useEffect(() => {
@@ -175,13 +208,7 @@ export default function RiddlePlayerPage() {
     }
   }
 
-  const endMs =
-    room?.status === 'RUNNING' && room?.startedAt
-      ? new Date(room.startedAt).getTime() + (Number(room.timeMinutes) || 10) * 60 * 1000
-      : 0
-  const remainSec = endMs ? Math.max(0, Math.floor((endMs - nowMs) / 1000)) : 0
-  const mm = String(Math.floor(remainSec / 60)).padStart(2, '0')
-  const ss = String(remainSec % 60).padStart(2, '0')
+  const qTimePct = Math.max(0, Math.min(100, Math.round((qTimeLeft / secPerQuestion) * 100)))
 
   return (
     <div className="min-h-screen bg-[#F7F5F0] px-4 py-6 text-[#1C1917]">
@@ -195,7 +222,7 @@ export default function RiddlePlayerPage() {
                 <Smile className="h-6 w-6" />
               </div>
               <div>
-                <h1 className="text-xl font-extrabold text-[#1B4332]">เข้าร่วมเกมคำถามกวนๆ AI</h1>
+                <h1 className="text-xl font-extrabold text-[#1B4332]">เข้าร่วมเกมคำถามกวนๆ</h1>
                 <p className="mt-1 text-xs text-[#78716C]">กรอกรหัส PIN 4 หลักบนหน้าจอ</p>
               </div>
               <input
@@ -224,7 +251,7 @@ export default function RiddlePlayerPage() {
                 </span>
                 <h1 className="mt-2 text-xl font-extrabold text-[#1C1917]">{room.title}</h1>
                 <p className="mt-0.5 text-xs text-[#78716C]">
-                  {room.questionCount} ข้อ • พิมพ์ตอบเอง ไม่มีช้อยส์ • ตรวจด้วย AI
+                  {room.questionCount} ข้อ • พิมพ์ตอบเอง ไม่มีช้อยส์ • ข้อละ {secPerQuestion} วินาที
                 </p>
               </div>
 
@@ -304,14 +331,30 @@ export default function RiddlePlayerPage() {
           ) : currentRiddle ? (
             /* STEP 3: ANSWERING QUESTION */
             <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
-                <div className="text-xs font-extrabold text-[#1B4332]">
-                  ข้อที่ {qIndex + 1} / {deck.length} • ถูก {score} ข้อ
+              <div className="space-y-2 border-b border-[#EFECE4] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-[#1B4332]">
+                    ข้อที่ {qIndex + 1} / {deck.length} • ถูก {score} ข้อ
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-xs font-extrabold transition ${
+                      qTimeLeft <= 5 && !verdict
+                        ? 'animate-pulse border-[#EAB8B8] bg-[#FEE2E2] text-[#991B1B]'
+                        : 'border-[#E7D39F] bg-[#FEF3C7] text-[#92400E]'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    {qTimeLeft} วิ
+                  </span>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-lg border border-[#E7D39F] bg-[#FEF3C7] px-2.5 py-1 font-mono text-xs font-extrabold text-[#92400E]">
-                  <Clock className="h-3.5 w-3.5" />
-                  {mm}:{ss}
-                </span>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
+                  <div
+                    className={`h-full rounded-full transition-all duration-1000 ease-linear ${
+                      qTimeLeft <= 5 && !verdict ? 'bg-[#DC2626]' : 'bg-[#1B4332]'
+                    }`}
+                    style={{ width: `${qTimePct}%` }}
+                  />
+                </div>
               </div>
 
               <div className="py-4 text-center text-2xl font-extrabold leading-relaxed text-[#1C1917]">
@@ -347,7 +390,7 @@ export default function RiddlePlayerPage() {
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-3 text-sm font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-45"
                     >
                       <Send className="h-4 w-4" />
-                      {checking ? 'AI ตรวจ...' : 'ส่ง'}
+                      {checking ? 'กำลังตรวจ...' : 'ส่ง'}
                     </button>
                   )}
                 </div>
