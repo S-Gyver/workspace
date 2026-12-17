@@ -36,11 +36,11 @@ import {
 } from '../../lib/scloudStore'
 
 const CATEGORIES = [
-  { id: 'all', label: 'ทั้งหมด', icon: FolderOpen },
-  { id: 'installer', label: 'ตัวติดตั้ง', icon: Package },
-  { id: 'archive', label: 'ไฟล์บีบอัด', icon: FileArchive },
-  { id: 'script', label: 'สคริปต์', icon: FileCode2 },
-  { id: 'document', label: 'คู่มือ', icon: FileText },
+  { id: 'all', label: 'ทั้งหมด', icon: FolderOpen, bg: 'from-slate-500 to-slate-700' },
+  { id: 'installer', label: 'ตัวติดตั้ง', icon: Package, bg: 'from-blue-500 to-indigo-600' },
+  { id: 'archive', label: 'ไฟล์บีบอัด', icon: FileArchive, bg: 'from-amber-400 to-orange-600' },
+  { id: 'script', label: 'สคริปต์', icon: FileCode2, bg: 'from-emerald-400 to-teal-600' },
+  { id: 'document', label: 'คู่มือ', icon: FileText, bg: 'from-rose-400 to-pink-600' },
 ]
 
 function getCategoryMeta(catId) {
@@ -470,54 +470,46 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 </div>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {filteredFiles.map((item) => {
-                  const cat = getCategoryMeta(item.category)
-                  const CatIcon = cat.icon
-                  const isSelected = selectedFile?.id === item.id
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={`flex w-full items-center gap-3.5 rounded-2xl border p-4 text-left transition ${
-                        isSelected
-                          ? 'border-[#1B4332] bg-[#FFFDF9] ring-1 ring-[#1B4332]/25 shadow-xs'
-                          : 'border-[#E2DDD2] bg-[#FFFDF9] hover:border-[#1B4332]/45'
-                      }`}
-                    >
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                          isSelected ? 'bg-[#1B4332] text-[#FFFDF9]' : 'bg-[#E6F0EA] text-[#1B4332]'
+              <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                  {filteredFiles.map((item) => {
+                    const cat = getCategoryMeta(item.category)
+                    const CatIcon = cat.icon
+                    const isSelected = selectedFile?.id === item.id
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        title={item.filename}
+                        className={`group relative flex flex-col items-center gap-2.5 rounded-2xl border p-3.5 text-center transition ${
+                          isSelected
+                            ? 'border-[#1B4332] bg-[#E6F0EA]/60 ring-2 ring-[#1B4332]/25'
+                            : 'border-transparent bg-transparent hover:border-[#E2DDD2] hover:bg-[#F7F5F0]'
                         }`}
                       >
-                        <CatIcon className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-extrabold text-[#1C1917]">{item.title}</span>
-                          {item.version && (
-                            <span className="rounded bg-[#EFECE4] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#57534E]">
-                              v{item.version}
-                            </span>
-                          )}
+                        {item.version && (
+                          <span className="absolute right-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
+                            v{item.version}
+                          </span>
+                        )}
+                        <div
+                          className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${cat.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                        >
+                          <CatIcon className="h-8 w-8 text-white drop-shadow" />
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-[#78716C]">
-                          {item.filename}
-                          {item.bytes > 0 ? ` • ${formatBytes(item.bytes)}` : ''}
+                        <div className="w-full min-w-0">
+                          <div className="line-clamp-2 text-xs font-extrabold leading-snug text-[#1C1917]">
+                            {item.title}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[10px] font-semibold text-[#78716C]">
+                            {item.bytes > 0 ? formatBytes(item.bytes) : item.sizeLabel || cat.label}
+                          </div>
                         </div>
-                      </div>
-                      <div className="hidden shrink-0 text-right sm:block">
-                        <span className="inline-block rounded-full border border-[#E2DDD2] bg-[#F7F5F0] px-2.5 py-0.5 text-[10px] font-bold text-[#57534E]">
-                          {cat.label}
-                        </span>
-                        <div className="mt-1 font-mono text-[10px] text-[#78716C]">
-                          โหลด {item.downloads || 0} ครั้ง
-                        </div>
-                      </div>
-                    </button>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
           </div>
