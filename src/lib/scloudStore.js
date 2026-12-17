@@ -394,3 +394,193 @@ export async function downloadAndReassembleFileAsync(fileItem, { onProgress } = 
   document.body.removeChild(a)
   setTimeout(() => URL.revokeObjectURL(blobUrl), 15000)
 }
+
+// ====================================================
+// S-Cloud Dropbox (ระบบรับงานจากเครื่องลูก — Atomic rows ใน system_settings)
+// ====================================================
+
+/**
+ * บีบอัดรูปภาพ (ไฟล์หรือภาพแคปหน้าจอ) เป็น WebP คุณภาพชัดแต่ขนาดเล็กมาก (ประหยัดพื้นที่ 80-90%)
+ */
+export function compressImageToWebPBlobAsync(fileOrBlob, { maxWidth = 1440, quality = 0.78 } = {}) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    const objUrl = URL.createObjectURL(fileOrBlob)
+    img.onload = () => {
+      try {
+        let w = img.naturalWidth || img.width
+        let h = img.naturalHeight || img.height
+        if (w > maxWidth) {
+          h = Math.round((h * maxWidth) / w)
+          w = maxWidth
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, w)
+        canvas.height = Math.max(1, h)
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objUrl)
+            if (blob) resolve(blob)
+            else reject(new Error('แปลงรูปเป็น WebP ไม่สำเร็จ'))
+          },
+          'image/webp',
+          quality
+        )
+      } catch (err) {
+        URL.revokeObjectURL(objUrl)
+        reject(err)
+      }
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl)
+      reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพนี้ได้'))
+    }
+    img.src = objUrl
+  })
+}
+
+/**
+ * จับภาพหน้าจอเครื่องลูก 1 เฟรมแล้วแปลงเป็น WebP ประหยัดพื้นที่ทันที
+ */
+export async function captureScreenToWebPBlobAsync({ maxWidth = 1440, quality = 0.78 } = {}) {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    throw new Error('เบราว์เซอร์นี้ไม่รองรับการแคปหน้าจอตรง (ลองกด Win+Shift+S แล้วกด Ctrl+V วางรูปแทนได้เลย)')
+  }
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { cursor: 'always' },
+    audio: false,
+  })
+  try {
+    const video = document.createElement('video')
+    video.srcObject = stream
+    video.muted = true
+    await video.play()
+    await new Promise((r) => setTimeout(r, 180))
+
+    let w = video.videoWidth || 1280
+    let h = video.videoHeight || 720
+    if (w > maxWidth) {
+      h = Math.round((h * maxWidth) / w)
+      w = maxWidth
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, w)
+    canvas.height = Math.max(1, h)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('สร้างภาพแคปหน้าจอไม่สำเร็จ'))),
+        'image/webp',
+        quality
+      )
+    })
+    return blob
+  } finally {
+    stream.getTracks().forEach((t) => t.stop())
+  }
+}
+
+/**
+ * แปลงลิงก์ Cloudinary ให้ส่งไฟล์แบบประหยัดพื้นที่ (q_auto:eco, f_auto) สำหรับวิดีโอ/รูป
+ */
+export function buildOptimizedMediaUrl(url, kind = 'image') {
+  if (!url || !url.includes('/upload/')) return url
+  if (kind === 'video') {
+    return url.replace('/upload/', '/upload/q_auto:eco,vc_auto,w_1280,c_limit/')
+  }
+  return url
+}
+
+export async function uploadDropboxSubmissionMediaAsync(
+  fileOrBlob,
+  { folder = 's-cloud/dropbox', filename = 'work.webp', isVideo = false, onProgress } = {}
+) {
+  let blobToSend = fileOrBlob
+  let finalName = filename
+  let mediaType = isVideo ? 'video' : 'image'
+
+  if (!isVideo && (fileOrBlob.type?.startsWith('image/') || /\.(png|jpe?g|bmp|webp|gif)$/i.test(filename))) {
+    blobToSend = await compressImageToWebPBlobAsync(fileOrBlob, { maxWidth: 1440, quality: 0.78 })
+    finalName = `${filename.replace(/\.[^/.]+$/, '') || 'screenshot'}.webp`
+    mediaType = 'image'
+  }
+
+  const endpoint = mediaType === 'video' ? 'video' : 'image'
+  const res = await uploadSingleBlobToCloudinary(blobToSend, {
+    filename: finalName,
+    folder,
+    resourceEndpoint: endpoint,
+    onProgress: (loaded, total) => {
+      const pct = total ? Math.min(99, Math.round((loaded / total) * 100)) : 50
+      onProgress?.(pct)
+    },
+  })
+  onProgress?.(100)
+
+  return {
+    url: buildOptimizedMediaUrl(res.url, mediaType),
+    rawUrl: res.url,
+    bytes: res.bytes || blobToSend.size || 0,
+    filename: finalName,
+    mediaType,
+  }
+}
+
+export async function submitDropboxWorkAsync(folderId, submission) {
+  if (!supabase || !folderId) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const subId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+  const payload = {
+    id: subId,
+    folderId,
+    studentName: String(submission.studentName || '').trim(),
+    classLevel: String(submission.classLevel || '').trim(),
+    studentNo: String(submission.studentNo || '').trim(),
+    note: String(submission.note || '').trim(),
+    url: submission.url || '',
+    filename: submission.filename || 'work.webp',
+    mediaType: submission.mediaType || 'image', // 'image' | 'video'
+    bytes: Number(submission.bytes) || 0,
+    createdAt: new Date().toISOString(),
+  }
+  const { error } = await supabase.from('system_settings').upsert({
+    key: `scloud_sub_${folderId}_${subId}`,
+    value: payload,
+    updated_at: payload.createdAt,
+  })
+  if (error) throw error
+  return payload
+}
+
+export async function fetchDropboxSubmissionsAsync(folderId) {
+  if (!supabase || !folderId) return []
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('value')
+    .like('key', `scloud_sub_${folderId}_%`)
+  if (error || !Array.isArray(data)) return []
+  return data
+    .map((r) => r.value)
+    .filter(Boolean)
+    .sort((a, b) => {
+      const clsCmp = String(a.classLevel || '').localeCompare(String(b.classLevel || ''), 'th', { numeric: true })
+      if (clsCmp !== 0) return clsCmp
+      const noA = parseInt(a.studentNo, 10) || 9999
+      const noB = parseInt(b.studentNo, 10) || 9999
+      if (noA !== noB) return noA - noB
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    })
+}
+
+export async function deleteDropboxSubmissionAsync(folderId, subId) {
+  if (!supabase || !folderId || !subId) return
+  const { error } = await supabase
+    .from('system_settings')
+    .delete()
+    .eq('key', `scloud_sub_${folderId}_${subId}`)
+  if (error) throw error
+}
+

@@ -15,6 +15,7 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  Inbox,
   Link2,
   Package,
   Pencil,
@@ -24,14 +25,17 @@ import {
   Share2,
   Trash2,
   User,
+  Video,
   X,
 } from 'lucide-react'
 import {
   CHUNK_SIZE_BYTES,
   CLOUDINARY_CONFIG,
+  deleteDropboxSubmissionAsync,
   detectFileCategory,
   detectFileVersion,
   downloadAndReassembleFileAsync,
+  fetchDropboxSubmissionsAsync,
   formatBytes,
   getOrCreateDrivePinAsync,
   getUserFolderSlug,
@@ -45,6 +49,7 @@ import sCloudLogo from '../../assets/s-cloud-logo.png'
 
 const CATEGORIES = [
   { id: 'all', label: 'ทั้งหมด', icon: FolderOpen, bg: 'from-slate-500 to-slate-700' },
+  { id: 'dropbox', label: 'รับงาน', icon: Inbox, bg: 'from-teal-500 to-emerald-600' },
   { id: 'installer', label: 'ตัวติดตั้ง', icon: Package, bg: 'from-blue-500 to-indigo-600' },
   { id: 'archive', label: 'ไฟล์บีบอัด', icon: FileArchive, bg: 'from-amber-400 to-orange-600' },
   { id: 'script', label: 'สคริปต์', icon: FileCode2, bg: 'from-emerald-400 to-teal-600' },
@@ -95,6 +100,16 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [showShareDriveModal, setShowShareDriveModal] = useState(false)
   const [drivePin, setDrivePin] = useState('')
   const [rotatingPin, setRotatingPin] = useState(false)
+
+  // Dropbox (รับงาน) state
+  const [showCreateDropboxModal, setShowCreateDropboxModal] = useState(false)
+  const [dropboxTitle, setDropboxTitle] = useState('')
+  const [dropboxDesc, setDropboxDesc] = useState('')
+  const [creatingDropbox, setCreatingDropbox] = useState(false)
+  const [viewingDropbox, setViewingDropbox] = useState(null) // folder item
+  const [submissions, setSubmissions] = useState([])
+  const [loadingSubs, setLoadingSubs] = useState(false)
+  const [lightboxSub, setLightboxSub] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState({ pct: 0, currentPart: 0, totalParts: 0 })
   const [downloadingId, setDownloadingId] = useState('')
@@ -151,7 +166,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }, [contextMenu])
 
   const countsByCategory = useMemo(() => {
-    const map = { all: files.length, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
+    const map = { all: files.length, dropbox: 0, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
     files.forEach((f) => {
       if (map[f.category] !== undefined) map[f.category] += 1
       else map.document += 1
@@ -182,6 +197,82 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     () => files.find((f) => f.id === selectedId) || filteredFiles[0] || null,
     [files, selectedId, filteredFiles]
   )
+
+  const openCreateDropbox = () => {
+    if (!userId) {
+      onToast?.('กรุณาเข้าสู่ระบบก่อนสร้างโฟลเดอร์รับงาน')
+      return
+    }
+    const todayShort = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
+    setDropboxTitle(`ส่งงาน ${todayShort}`)
+    setDropboxDesc('')
+    setShowCreateDropboxModal(true)
+  }
+
+  const handleCreateDropboxSubmit = async (e) => {
+    e.preventDefault()
+    const cleanTitle = dropboxTitle.trim()
+    if (!userId || !cleanTitle) return
+    setCreatingDropbox(true)
+    try {
+      const newFolder = {
+        id: `dbx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        ownerId: userId,
+        ownerUsername: userSlug,
+        title: cleanTitle,
+        filename: 'โฟลเดอร์รับงานจากเครื่องลูก',
+        description: dropboxDesc.trim(),
+        version: '',
+        category: 'dropbox',
+        isDropbox: true,
+        isPublic: true,
+        url: '',
+        publicId: '',
+        isMultiPart: false,
+        parts: [],
+        folder: `${personalFolder}/dropbox`,
+        bytes: 0,
+        downloads: 0,
+        createdAt: new Date().toISOString(),
+      }
+      const nextList = [newFolder, ...files]
+      await saveUserCloudFilesAsync(userId, nextList)
+      setFiles(nextList)
+      setSelectedId(newFolder.id)
+      setShowCreateDropboxModal(false)
+      onToast?.(`สร้างโฟลเดอร์รับงาน "${cleanTitle}" พร้อมรับงานจากเครื่องลูกแล้ว!`)
+    } catch (err) {
+      onToast?.(err?.message || 'สร้างโฟลเดอร์รับงานไม่สำเร็จ')
+    } finally {
+      setCreatingDropbox(false)
+    }
+  }
+
+  const openDropboxViewer = async (folderItem) => {
+    if (!folderItem?.isDropbox) return
+    setViewingDropbox(folderItem)
+    setLoadingSubs(true)
+    try {
+      const list = await fetchDropboxSubmissionsAsync(folderItem.id)
+      setSubmissions(list)
+    } catch (err) {
+      onToast?.(err?.message || 'โหลดรายการงานที่ส่งไม่สำเร็จ')
+    } finally {
+      setLoadingSubs(false)
+    }
+  }
+
+  const handleDeleteSubmission = async (sub) => {
+    if (!viewingDropbox || !sub) return
+    if (!window.confirm(`ลบงานของ "${sub.studentName}"?`)) return
+    try {
+      await deleteDropboxSubmissionAsync(viewingDropbox.id, sub.id)
+      setSubmissions((prev) => prev.filter((s) => s.id !== sub.id))
+      onToast?.('ลบงานที่ส่งออกแล้ว')
+    } catch (err) {
+      onToast?.(err?.message || 'ลบงานไม่สำเร็จ')
+    }
+  }
 
   const openUpload = () => {
     if (!userId) {
@@ -523,6 +614,16 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             {userId && (
               <button
                 type="button"
+                onClick={openCreateDropbox}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#0F766E] bg-[#CCFBF1]/70 px-3.5 py-2 text-xs font-extrabold text-[#0F766E] transition hover:bg-[#0F766E] hover:text-white"
+              >
+                <Inbox className="h-3.5 w-3.5" />
+                + รับงาน
+              </button>
+            )}
+            {userId && (
+              <button
+                type="button"
                 onClick={() => setShowShareDriveModal(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-2 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
               >
@@ -636,7 +737,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         type="button"
                         onClick={() => setSelectedId(item.id)}
                         onDoubleClick={() => {
-                          if (item.isLink && item.url) handleDownloadFile(item)
+                          if (item.isDropbox) openDropboxViewer(item)
+                          else if (item.isLink && item.url) handleDownloadFile(item)
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault()
@@ -691,7 +793,13 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                             {item.title}
                           </div>
                           <div className="mt-0.5 truncate font-mono text-[10px] font-semibold text-[#78716C]">
-                            {item.bytes > 0 ? formatBytes(item.bytes) : item.isLink ? item.filename : cat.label}
+                            {item.isDropbox
+                              ? 'โฟลเดอร์รับงาน'
+                              : item.bytes > 0
+                              ? formatBytes(item.bytes)
+                              : item.isLink
+                              ? item.filename
+                              : cat.label}
                           </div>
                         </div>
                       </button>
@@ -755,6 +863,58 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   </button>
                 </div>
 
+                {selectedFile.isDropbox ? (
+                  <div className="space-y-3">
+                    <div className="rounded-2xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-4 text-center">
+                      <div className="mb-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#1B4332]">
+                        <QrCode className="h-3.5 w-3.5" />
+                        เครื่องลูกสแกนหรือใส่ PIN {drivePin || '----'} เพื่อส่งงาน
+                      </div>
+                      <div className="mx-auto inline-block rounded-xl border border-[#E2DDD2] bg-white p-2">
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
+                            publicDriveUrl
+                          )}`}
+                          alt="Dropbox QR"
+                          className="h-36 w-36 rounded"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openDropboxViewer(selectedFile)}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+                    >
+                      <Inbox className="h-4 w-4" />
+                      เปิดดูงานที่ส่งเข้ามาทั้งหมด
+                    </button>
+
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(publicDriveUrl, selectedFile.id)}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                      >
+                        {copiedId === selectedFile.id ? (
+                          <Check className="h-3.5 w-3.5 text-[#1B4332]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copiedId === selectedFile.id ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์ส่งงาน'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteFile(selectedFile)}
+                        className="inline-flex items-center justify-center rounded-xl border border-[#EAB8B8] bg-[#FEE2E2]/60 px-3 py-2 text-xs font-bold text-[#991B1B] hover:bg-[#FEE2E2]"
+                        title="ลบโฟลเดอร์รับงาน"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                <>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div className="rounded-xl border border-[#EFECE4] bg-[#F7F5F0] p-2.5">
                     <div className="text-[#78716C]">ขนาดไฟล์</div>
@@ -851,6 +1011,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                     </button>
                   </div>
                 </div>
+                </>
+                )}
               </div>
             )}
           </aside>
@@ -1088,6 +1250,250 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               <Download className="h-3.5 w-3.5" />
               ดาวน์โหลดตัวสร้างไอคอนหน้าจอ Desktop (.bat)
             </a>
+          </div>
+        </div>
+      )}
+
+      {/* Create Dropbox Folder Modal */}
+      {showCreateDropboxModal && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleCreateDropboxSubmit}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
+                <Inbox className="h-4 w-4" />
+                สร้างโฟลเดอร์รับงานจากเครื่องลูก
+              </h3>
+              <button
+                type="button"
+                disabled={creatingDropbox}
+                onClick={() => setShowCreateDropboxModal(false)}
+                className="text-[#78716C] hover:text-[#1C1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-[#57534E]">
+              โฟลเดอร์นี้จะไปโผล่ในหน้าไดร์สาธารณะของคุณ (PIN <span className="font-mono font-bold text-[#1B4332]">{drivePin || '----'}</span>) เพื่อให้เครื่องลูกกดส่งภาพแคปหน้าจอหรือวิดีโอพร้อมกรอกชื่อ ชั้น เลขที่เข้ามาได้เลย
+            </p>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อโฟลเดอร์รับงาน *</label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={dropboxTitle}
+                onChange={(e) => setDropboxTitle(e.target.value)}
+                placeholder="เช่น ส่งงานคาบที่ 1"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">คำชี้แจง / โจทย์งาน (ไม่บังคับ)</label>
+              <textarea
+                rows={2}
+                value={dropboxDesc}
+                onChange={(e) => setDropboxDesc(e.target.value)}
+                placeholder="เช่น แคปภาพหน้าจอผลงานที่ทำเสร็จแล้วส่งได้เลย"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={creatingDropbox}
+                onClick={() => setShowCreateDropboxModal(false)}
+                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={creatingDropbox || !dropboxTitle.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+              >
+                <Inbox className="h-3.5 w-3.5" />
+                {creatingDropbox ? 'กำลังสร้าง...' : 'เปิดรับงานทันที'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Dropbox Submissions Gallery Modal */}
+      {viewingDropbox && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-3 sm:p-5 backdrop-blur-xs">
+          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#F7F5F0] text-[#1C1917] shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD2] bg-[#FFFDF9] px-5 py-3.5">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#1B4332] px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFFDF9]">
+                    <Inbox className="h-3 w-3" />
+                    รับงานแล้ว {submissions.length} ชิ้น
+                  </span>
+                  <h3 className="text-base font-extrabold text-[#1C1917]">{viewingDropbox.title}</h3>
+                </div>
+                {viewingDropbox.description && (
+                  <p className="mt-0.5 text-xs text-[#78716C]">{viewingDropbox.description}</p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loadingSubs}
+                  onClick={() => openDropboxViewer(viewingDropbox)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#1B4332] hover:border-[#1B4332]"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingSubs ? 'animate-spin' : ''}`} />
+                  รีเฟรชงานใหม่
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingDropbox(null)}
+                  className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              {loadingSubs ? (
+                <div className="py-16 text-center text-xs font-bold text-[#78716C]">กำลังโหลดงานที่ส่งเข้ามา...</div>
+              ) : submissions.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#D6D0C4] bg-[#FFFDF9] py-16 text-center">
+                  <Inbox className="mx-auto mb-2 h-8 w-8 text-[#A8A29E]" />
+                  <div className="text-sm font-extrabold text-[#1C1917]">ยังไม่มีงานส่งเข้ามาในโฟลเดอร์นี้</div>
+                  <p className="mt-1 text-xs text-[#78716C]">
+                    ให้เครื่องลูกเข้าหน้าไดร์ PIN <span className="font-mono font-bold text-[#1B4332]">{drivePin || '----'}</span> แล้วกดที่โฟลเดอร์ "{viewingDropbox.title}" เพื่อส่งงานได้เลย
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {submissions.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs"
+                    >
+                      {/* Media preview */}
+                      <div className="relative aspect-video bg-[#1C1917]">
+                        {sub.mediaType === 'video' ? (
+                          <video
+                            src={sub.url}
+                            controls
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxSub(sub)}
+                            className="h-full w-full cursor-zoom-in"
+                            title="คลิกดูภาพขนาดใหญ่"
+                          >
+                            <img
+                              src={sub.url}
+                              alt={sub.studentName}
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        )}
+                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                          {sub.mediaType === 'video' && <Video className="h-3 w-3" />}
+                          {formatBytes(sub.bytes)}
+                        </span>
+                      </div>
+
+                      {/* Student metadata */}
+                      <div className="flex flex-1 flex-col justify-between p-3.5">
+                        <div>
+                          <div className="text-sm font-extrabold text-[#1C1917]">{sub.studentName}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#1B4332]">
+                            {sub.classLevel && (
+                              <span className="rounded bg-[#E6F0EA] px-1.5 py-0.5">ชั้น {sub.classLevel}</span>
+                            )}
+                            {sub.studentNo && (
+                              <span className="rounded bg-[#EFECE4] px-1.5 py-0.5 text-[#57534E]">
+                                เลขที่ {sub.studentNo}
+                              </span>
+                            )}
+                          </div>
+                          {sub.note && (
+                            <p className="mt-1.5 line-clamp-2 text-[11px] text-[#57534E]">{sub.note}</p>
+                          )}
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#EFECE4] pt-2.5 text-[10px] text-[#78716C]">
+                          <span className="font-mono">
+                            {new Date(sub.createdAt).toLocaleTimeString('th-TH', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}{' '}
+                            น.
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <a
+                              href={sub.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              download={sub.filename}
+                              className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-1 font-bold text-[#1C1917] hover:border-[#1B4332]"
+                            >
+                              เปิด/โหลด
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSubmission(sub)}
+                              className="rounded-lg border border-[#EAB8B8] bg-[#FEE2E2]/60 p-1 text-[#991B1B] hover:bg-[#FEE2E2]"
+                              title="ลบงานนี้"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox for Enlarged Submitted Screenshot */}
+      {lightboxSub && (
+        <div
+          onClick={() => setLightboxSub(null)}
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[92vh] max-w-5xl overflow-hidden rounded-2xl bg-[#FFFDF9] p-3 shadow-2xl"
+          >
+            <div className="mb-2 flex items-center justify-between gap-3 px-2">
+              <div className="text-xs font-extrabold text-[#1C1917]">
+                {lightboxSub.studentName} • ชั้น {lightboxSub.classLevel} เลขที่ {lightboxSub.studentNo}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxSub(null)}
+                className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE4]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={lightboxSub.url}
+              alt={lightboxSub.studentName}
+              className="max-h-[82vh] max-w-full rounded-xl object-contain"
+            />
           </div>
         </div>
       )}
