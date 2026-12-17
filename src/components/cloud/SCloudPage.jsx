@@ -12,6 +12,7 @@ import {
   FileText,
   FolderOpen,
   HardDrive,
+  Link2,
   Package,
   QrCode,
   RefreshCw,
@@ -22,11 +23,13 @@ import {
 } from 'lucide-react'
 import {
   CLOUDINARY_CONFIG,
+  MAX_DIRECT_UPLOAD_BYTES,
   detectFileCategory,
   detectFileVersion,
   formatBytes,
   getUserFolderSlug,
   loadUserCloudFilesAsync,
+  normalizeExternalDownloadUrl,
   saveUserCloudFilesAsync,
   uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
@@ -57,7 +60,10 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
   // Upload Modal
   const [showUploadModal, setShowUploadModal] = useState(false)
+  const [uploadMode, setUploadMode] = useState('file') // 'file' | 'link'
   const [pickedFile, setPickedFile] = useState(null)
+  const [externalUrl, setExternalUrl] = useState('')
+  const [externalSizeText, setExternalSizeText] = useState('')
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadDesc, setUploadDesc] = useState('')
   const [uploadVersion, setUploadVersion] = useState('')
@@ -129,7 +135,10 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       onToast?.('กรุณาเข้าสู่ระบบก่อนอัปโหลดไฟล์ลงพื้นที่ส่วนตัว')
       return
     }
+    setUploadMode('file')
     setPickedFile(null)
+    setExternalUrl('')
+    setExternalSizeText('')
     setUploadTitle('')
     setUploadDesc('')
     setUploadVersion('')
@@ -170,7 +179,45 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault()
-    if (!pickedFile || !userId) return
+    if (!userId) return
+
+    if (uploadMode === 'link') {
+      const cleanUrl = normalizeExternalDownloadUrl(externalUrl)
+      if (!cleanUrl || !uploadTitle.trim()) return
+      setUploading(true)
+      try {
+        const newEntry = {
+          id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          ownerId: userId,
+          ownerUsername: userSlug,
+          title: uploadTitle.trim(),
+          filename: externalSizeText.trim() ? `ลิงก์ภายนอก (${externalSizeText.trim()})` : 'ลิงก์ดาวน์โหลดภายนอก',
+          description: uploadDesc.trim(),
+          version: uploadVersion.trim(),
+          category: uploadCategory,
+          url: cleanUrl,
+          publicId: '',
+          folder: personalFolder,
+          bytes: 0,
+          sizeLabel: externalSizeText.trim(),
+          downloads: 0,
+          createdAt: new Date().toISOString(),
+        }
+        const nextList = [newEntry, ...files]
+        await saveUserCloudFilesAsync(userId, nextList)
+        setFiles(nextList)
+        setSelectedId(newEntry.id)
+        setShowUploadModal(false)
+        onToast?.(`เพิ่มลิงก์ "${newEntry.title}" เรียบร้อยแล้ว!`)
+      } catch (err) {
+        onToast?.(err?.message || 'บันทึกลิงก์ไม่สำเร็จ')
+      } finally {
+        setUploading(false)
+      }
+      return
+    }
+
+    if (!pickedFile) return
     setUploading(true)
     setUploadPct(5)
     try {
@@ -421,7 +468,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                           )}
                         </div>
                         <div className="mt-0.5 truncate font-mono text-[11px] text-[#78716C]">
-                          {item.filename} • {formatBytes(item.bytes)}
+                          {item.filename}
+                          {item.bytes > 0 ? ` • ${formatBytes(item.bytes)}` : ''}
                         </div>
                       </div>
                       <div className="hidden shrink-0 text-right sm:block">
@@ -474,7 +522,9 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   <div className="rounded-xl border border-[#EFECE4] bg-[#F7F5F0] p-2.5">
                     <div className="text-[#78716C]">ขนาดไฟล์</div>
                     <div className="mt-0.5 font-mono font-extrabold text-[#1C1917]">
-                      {formatBytes(selectedFile.bytes)}
+                      {selectedFile.bytes > 0
+                        ? formatBytes(selectedFile.bytes)
+                        : selectedFile.sizeLabel || 'ลิงก์ภายนอก'}
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EFECE4] bg-[#F7F5F0] p-2.5">
@@ -572,58 +622,136 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               </button>
             </div>
 
-            <div
-              onClick={() => !uploading && fileInputRef.current?.click()}
-              onDragEnter={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                if (!uploading) setIsDragging(true)
-              }}
-              onDragOver={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                if (!uploading) setIsDragging(true)
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                if (e.currentTarget === e.target) setIsDragging(false)
-              }}
-              onDrop={handleDropFile}
-              className={`cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition ${
-                isDragging
-                  ? 'scale-[1.01] border-[#1B4332] bg-[#E6F0EA]'
-                  : 'border-[#C6DDD0] bg-[#F7F5F0] hover:border-[#1B4332] hover:bg-[#E6F0EA]/40'
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                onChange={(e) => handleFileChange(e.target.files?.[0])}
-                className="hidden"
-              />
-              <CloudUpload className="mx-auto mb-2 h-7 w-7 text-[#1B4332]" />
-              {isDragging ? (
-                <div>
-                  <div className="text-xs font-extrabold text-[#1B4332]">วางไฟล์ตรงนี้ได้เลย!</div>
-                  <div className="mt-0.5 text-[11px] text-[#1B4332]/80">ระบบจะเลือกหมวดหมู่ให้อัตโนมัติ</div>
-                </div>
-              ) : pickedFile ? (
-                <div>
-                  <div className="text-xs font-extrabold text-[#1C1917]">{pickedFile.name}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-[#1B4332]">
-                    {formatBytes(pickedFile.size)} • หมวด: {getCategoryMeta(uploadCategory).label} (ลากไฟล์ใหม่หรือคลิกเพื่อเปลี่ยน)
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div className="text-xs font-extrabold text-[#1C1917]">ลากไฟล์มาวาง หรือคลิกเพื่อเลือกไฟล์</div>
-                  <div className="mt-0.5 text-[11px] text-[#78716C]">
-                    รองรับ .exe, .zip, .pdf, สคริปต์, รูปภาพ • เลือกหมวดหมู่ให้อัตโนมัติ
-                  </div>
-                </div>
-              )}
+            {/* Mode Switcher: Direct Upload (<=10MB) vs External Link (Unlimited) */}
+            <div className="grid grid-cols-2 rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1 text-xs font-extrabold">
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setUploadMode('file')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${
+                  uploadMode === 'file' ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs' : 'text-[#57534E]'
+                }`}
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                อัปโหลดไฟล์ (≤ 10 MB)
+              </button>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setUploadMode('link')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${
+                  uploadMode === 'link' ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs' : 'text-[#57534E]'
+                }`}
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                วางลิงก์ไฟล์ใหญ่
+              </button>
             </div>
+
+            {uploadMode === 'file' ? (
+              <>
+                <div
+                  onClick={() => !uploading && fileInputRef.current?.click()}
+                  onDragEnter={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (!uploading) setIsDragging(true)
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (!uploading) setIsDragging(true)
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (e.currentTarget === e.target) setIsDragging(false)
+                  }}
+                  onDrop={handleDropFile}
+                  className={`cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition ${
+                    isDragging
+                      ? 'scale-[1.01] border-[#1B4332] bg-[#E6F0EA]'
+                      : 'border-[#C6DDD0] bg-[#F7F5F0] hover:border-[#1B4332] hover:bg-[#E6F0EA]/40'
+                  }`}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    onChange={(e) => handleFileChange(e.target.files?.[0])}
+                    className="hidden"
+                  />
+                  <CloudUpload className="mx-auto mb-2 h-7 w-7 text-[#1B4332]" />
+                  {isDragging ? (
+                    <div>
+                      <div className="text-xs font-extrabold text-[#1B4332]">วางไฟล์ตรงนี้ได้เลย!</div>
+                      <div className="mt-0.5 text-[11px] text-[#1B4332]/80">ระบบจะเลือกหมวดหมู่ให้อัตโนมัติ</div>
+                    </div>
+                  ) : pickedFile ? (
+                    <div>
+                      <div className="text-xs font-extrabold text-[#1C1917]">{pickedFile.name}</div>
+                      <div className="mt-0.5 font-mono text-[11px] text-[#1B4332]">
+                        {formatBytes(pickedFile.size)} • หมวด: {getCategoryMeta(uploadCategory).label}
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="text-xs font-extrabold text-[#1C1917]">ลากไฟล์มาวาง หรือคลิกเพื่อเลือกไฟล์</div>
+                      <div className="mt-0.5 text-[11px] text-[#78716C]">
+                        อัปโหลดตรงได้สูงสุด 10 MB/ไฟล์ • เลือกหมวดหมู่ให้อัตโนมัติ
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {pickedFile && pickedFile.size > MAX_DIRECT_UPLOAD_BYTES && (
+                  <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] p-3 text-xs text-[#991B1B]">
+                    <div className="font-extrabold">
+                      ไฟล์ขนาด {formatBytes(pickedFile.size)} ใหญ่เกินโควตาอัปโหลดตรง (สูงสุด 10 MB)
+                    </div>
+                    <div className="mt-1">
+                      แนะนำให้อัปไฟล์นี้ขึ้น Google Drive / OneDrive / MediaFire แล้วกดสลับไปแท็บ{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExternalSizeText(formatBytes(pickedFile.size))
+                          setUploadMode('link')
+                        }}
+                        className="font-extrabold underline"
+                      >
+                        วางลิงก์ไฟล์ใหญ่
+                      </button>{' '}
+                      เพื่อสร้าง QR Code ดาวน์โหลดได้ไม่จำกัดขนาดครับ
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#57534E]">
+                    ลิงก์ดาวน์โหลด (Google Drive / OneDrive / MediaFire / ลิงก์ตรง) *
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={externalUrl}
+                    onChange={(e) => setExternalUrl(e.target.value)}
+                    placeholder="https://drive.google.com/file/d/..."
+                    className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#57534E]">ขนาดไฟล์โดยประมาณ (ไม่บังคับ)</label>
+                  <input
+                    type="text"
+                    value={externalSizeText}
+                    onChange={(e) => setExternalSizeText(e.target.value)}
+                    placeholder="เช่น 348 MB"
+                    className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อไฟล์แสดงผล *</label>
@@ -700,11 +828,22 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               </button>
               <button
                 type="submit"
-                disabled={uploading || !pickedFile}
+                disabled={
+                  uploading ||
+                  (uploadMode === 'file'
+                    ? !pickedFile || pickedFile.size > MAX_DIRECT_UPLOAD_BYTES
+                    : !externalUrl.trim() || !uploadTitle.trim())
+                }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
               >
-                <CloudUpload className="h-3.5 w-3.5" />
-                {uploading ? `กำลังอัปโหลด ${uploadPct}%` : 'เริ่มอัปโหลด'}
+                {uploadMode === 'link' ? <Link2 className="h-3.5 w-3.5" /> : <CloudUpload className="h-3.5 w-3.5" />}
+                {uploading
+                  ? uploadMode === 'link'
+                    ? 'กำลังบันทึก...'
+                    : `กำลังอัปโหลด ${uploadPct}%`
+                  : uploadMode === 'link'
+                  ? 'บันทึกลิงก์ไฟล์'
+                  : 'เริ่มอัปโหลด'}
               </button>
             </div>
           </form>

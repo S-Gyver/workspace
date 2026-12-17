@@ -67,9 +67,40 @@ export async function saveUserCloudFilesAsync(userId, files) {
   return list
 }
 
+export const MAX_DIRECT_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB (ข้อจำกัดไฟล์ต่อชิ้นของ Cloudinary แผนฟรี)
+
+export function normalizeExternalDownloadUrl(rawUrl = '') {
+  const url = String(rawUrl || '').trim()
+  if (!url) return ''
+  // แปลงลิงก์แชร์ Google Drive ให้เป็นลิงก์ดาวน์โหลดตรงอัตโนมัติ
+  const gdMatch = url.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)
+  if (gdMatch) {
+    return `https://drive.google.com/uc?export=download&id=${gdMatch[1]}`
+  }
+  const gdOpenMatch = url.match(/drive\.google\.com\/open\?id=([^&#]+)/i)
+  if (gdOpenMatch) {
+    return `https://drive.google.com/uc?export=download&id=${gdOpenMatch[1]}`
+  }
+  return url
+}
+
 export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } = {}) {
   return new Promise((resolve, reject) => {
-    const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CONFIG.cloudName)}/auto/upload`
+    if (file.size > MAX_DIRECT_UPLOAD_BYTES) {
+      reject(
+        new Error(
+          `ไฟล์มีขนาด ${formatBytes(file.size)} เกินขีดจำกัดอัปโหลดตรง (สูงสุด 10 MB) — กรุณาใช้แท็บ "วางลิงก์ไฟล์ใหญ่" แทนครับ`
+        )
+      )
+      return
+    }
+
+    const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
+    const resourceEndpoint = isImageOrVideo ? 'auto' : 'raw'
+    const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(
+      CLOUDINARY_CONFIG.cloudName
+    )}/${resourceEndpoint}/upload`
+
     const formData = new FormData()
     formData.append('file', file)
     formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset)
@@ -93,7 +124,7 @@ export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } 
           resolve({
             url: res.secure_url,
             publicId: res.public_id || '',
-            resourceType: res.resource_type || 'raw',
+            resourceType: res.resource_type || resourceEndpoint,
             bytes: Number(res.bytes) || file.size || 0,
             format: res.format || '',
             originalFilename: res.original_filename || file.name,
@@ -108,7 +139,7 @@ export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } 
     }
 
     xhr.onerror = () => {
-      reject(new Error('อัปโหลดไฟล์ไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต'))
+      reject(new Error('อัปโหลดไฟล์ไม่สำเร็จ (ไฟล์อาจใหญ่เกิน 10 MB หรือการเชื่อมต่อถูกตัด)'))
     }
 
     xhr.send(formData)
