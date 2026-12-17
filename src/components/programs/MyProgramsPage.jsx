@@ -517,148 +517,53 @@ export default function MyProgramsPage({ currentUser, onBackToBoard, onToast }) 
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredPrograms.map((p) => (
-              <div
-                key={p.id}
-                onContextMenu={(e) => handleOpenContextMenu(e, p)}
-                className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs transition hover:border-[#1B4332]/50 hover:shadow-sm"
-              >
-                {/* Card Visual Banner */}
+          <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {filteredPrograms.map((p) => (
                 <button
+                  key={p.id}
                   type="button"
                   onClick={() => setRunningProg(p)}
-                  title="คลิกเพื่อเปิดรันโปรแกรม (หรือคลิกขวาเพื่อจัดการ)"
-                  className={`relative flex aspect-[16/8] w-full flex-col items-center justify-center p-4 text-center transition ${
-                    p.kind === 'link'
-                      ? 'bg-[#E6F0EA] text-[#1B4332] hover:bg-[#D6E8DD]'
-                      : 'bg-[#0F172A] text-white hover:bg-[#1E293B]'
-                  }`}
+                  onContextMenu={(e) => handleOpenContextMenu(e, p)}
+                  title={`${p.title} (คลิกเพื่อเปิดรัน • คลิกขวาเพื่อแชร์/เปลี่ยนชื่อ/โหลด/ลบ)`}
+                  className="group relative flex flex-col items-center gap-2.5 rounded-2xl border border-transparent p-3.5 text-center transition hover:border-[#E2DDD2] hover:bg-[#F7F5F0]"
                 >
-                  {p.kind === 'link' ? (
-                    <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-md">
-                      <Link2 className="h-6 w-6" />
-                    </div>
-                  ) : (
-                    <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#DC2626] shadow-md ring-2 ring-white/20">
-                      <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none" aria-hidden="true">
-                        <path d="M5 3h22l-2 22-9 3-9-3L5 3z" fill="#E34F26" />
-                        <path d="M16 5h9l-1.6 18.2L16 25.5V5z" fill="#EF652A" />
-                        <path
-                          d="M16 11.5h-4.7l.3 3.2H16v3.1h-4.1l.3 2.5 3.8 1.1v3.2l-6.6-1.9-.5-6.2h-.1l-.4-5.1L8 8.4h8v3.1zm0 0h5.4l.3-3.1H16v3.1zm0 6.3v3.2l3.8-1.1.4-4.2H16v2.1h2.1l-.2 2.1-1.9.5v-2.6z"
-                          fill="#FFFFFF"
-                        />
-                      </svg>
-                    </div>
-                  )}
-                  <div className="line-clamp-1 text-sm font-extrabold">{p.title}</div>
-                  {p.filename && (
-                    <div className="mt-0.5 font-mono text-[10px] opacity-75">{p.filename}</div>
-                  )}
                   <span
-                    className={`absolute left-2.5 top-2.5 rounded-full px-2 py-0.5 font-mono text-[9px] font-extrabold ${
-                      p.kind === 'link'
+                    className={`absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold shadow ${
+                      p.isPublic
                         ? 'bg-[#1B4332] text-[#FFFDF9]'
-                        : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                        : 'bg-[#E2DDD2] text-[#57534E]'
                     }`}
                   >
-                    {p.kind === 'link' ? 'WEB APP' : 'HTML / JS'}
+                    {p.isPublic ? <Globe className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}
+                    {p.isPublic ? 'แชร์' : 'ส่วนตัว'}
                   </span>
-                  {p.bytes > 0 && (
-                    <span className="absolute right-2.5 top-2.5 rounded-full bg-black/50 px-2 py-0.5 font-mono text-[9px] text-white/90">
-                      {formatBytes(p.bytes)}
-                    </span>
-                  )}
-                </button>
 
-                {/* Body */}
-                <div className="flex flex-1 flex-col justify-between p-4">
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-extrabold text-[#1C1917]">{p.title}</h3>
-                      {p.category && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E2DDD2] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold text-[#57534E]">
-                          <Tag className="h-2.5 w-2.5" />
-                          {p.category}
-                        </span>
-                      )}
-                    </div>
-                    {p.description && (
-                      <p className="mt-1 line-clamp-2 text-xs text-[#78716C]">{p.description}</p>
+                  <div
+                    className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${
+                      p.kind === 'link'
+                        ? 'from-emerald-400 to-teal-600'
+                        : 'from-orange-400 to-rose-600'
+                    } shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                  >
+                    {p.kind === 'link' ? (
+                      <Link2 className="h-8 w-8 text-white drop-shadow" />
+                    ) : (
+                      <Code2 className="h-8 w-8 text-white drop-shadow" />
                     )}
+                  </div>
 
-                    {/* Share Row */}
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleTogglePublic(p)}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition ${
-                          p.isPublic
-                            ? 'border-[#1B4332] bg-[#E6F0EA] text-[#1B4332]'
-                            : 'border-[#D6D0C4] bg-[#F7F5F0] text-[#57534E] hover:border-[#1B4332]'
-                        }`}
-                      >
-                        {p.isPublic ? (
-                          <>
-                            <Globe className="h-3 w-3" />
-                            แบ่งปันสาธารณะ
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="h-3 w-3" />
-                            ส่วนตัว (แชร์)
-                          </>
-                        )}
-                      </button>
-
-                      {p.shareCode && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(p.shareCode)
-                            onToast?.(`คัดลอกรหัสแชร์ #${p.shareCode} แล้ว`)
-                          }}
-                          className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-1 font-mono text-[10px] font-extrabold text-[#57534E] hover:border-[#1B4332]"
-                          title="คลิกเพื่อคัดลอกรหัสแชร์"
-                        >
-                          <Hash className="h-2.5 w-2.5" />
-                          {p.shareCode}
-                        </button>
-                      )}
+                  <div className="w-full min-w-0">
+                    <div className="line-clamp-2 text-xs font-extrabold leading-snug text-[#1C1917]">
+                      {p.title}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[10px] text-[#78716C]">
+                      {p.category || (p.kind === 'link' ? 'WEB APP' : 'HTML / JS')}
                     </div>
                   </div>
-
-                  {/* Footer Actions */}
-                  <div className="mt-4 flex items-center gap-2 border-t border-[#EFECE4] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setRunningProg(p)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      เปิดรันโปรแกรม
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadProgram(p)}
-                      className="rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] p-2 text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
-                      title="ดาวน์โหลด"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProgram(p)}
-                      className="rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] p-2 text-[#991B1B] hover:bg-[#FEE2E2]"
-                      title="ลบโปรแกรม"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -865,6 +770,41 @@ export default function MyProgramsPage({ currentUser, onBackToBoard, onToast }) 
               <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
               เปิดรันโปรแกรม
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = contextMenu.prog
+                setContextMenu(null)
+                handleTogglePublic(target)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
+            >
+              {contextMenu.prog.isPublic ? (
+                <>
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#57534E]" />
+                  เปลี่ยนเป็นส่วนตัว
+                </>
+              ) : (
+                <>
+                  <Globe className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
+                  แบ่งปันสาธารณะ
+                </>
+              )}
+            </button>
+            {contextMenu.prog.shareCode && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(contextMenu.prog.shareCode)
+                  onToast?.(`คัดลอกรหัสแชร์ #${contextMenu.prog.shareCode} แล้ว`)
+                  setContextMenu(null)
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#57534E] hover:bg-[#F7F5F0]"
+              >
+                <Hash className="h-3.5 w-3.5 shrink-0" />
+                คัดลอกรหัส #{contextMenu.prog.shareCode}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

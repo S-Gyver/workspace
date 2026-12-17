@@ -829,107 +829,73 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {activeDeck.slides.map((sl, idx) => {
-                  const themeMeta = SLIDE_THEMES.find((t) => t.id === sl.theme) || SLIDE_THEMES[0]
-                  return (
-                    <div
-                      key={sl.id}
-                      onContextMenu={(e) => handleOpenContextMenu(e, sl, idx)}
-                      className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs transition hover:border-[#1B4332]/50"
-                    >
+              <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                  {activeDeck.slides.map((sl, idx) => {
+                    const iconBg =
+                      sl.kind === 'html'
+                        ? 'from-orange-400 to-red-600'
+                        : sl.kind === 'file'
+                        ? 'from-amber-400 to-orange-600'
+                        : sl.kind === 'embed'
+                        ? 'from-emerald-400 to-teal-600'
+                        : 'from-indigo-400 to-violet-600'
+
+                    return (
                       <button
+                        key={sl.id}
                         type="button"
                         onClick={() => startPresent(idx)}
-                        className="relative aspect-video w-full overflow-hidden bg-[#1C1917] text-left"
-                        title="คลิกเพื่อเริ่มนำเสนอจากหน้านี้"
+                        onContextMenu={(e) => handleOpenContextMenu(e, sl, idx)}
+                        title={`${sl.title || sl.filename || `หน้า ${idx + 1}`} (คลิกเพื่อนำเสนอ • คลิกขวาเพื่อจัดการ)`}
+                        className="group relative flex flex-col items-center gap-2.5 rounded-2xl border border-transparent p-3.5 text-center transition hover:border-[#E2DDD2] hover:bg-[#F7F5F0]"
                       >
+                        <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
+                          #{idx + 1}
+                        </span>
+
                         {sl.kind === 'image' ? (
-                          <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
-                        ) : sl.kind === 'html' ? (
-                          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#FEE2E2]/80 p-4 text-center">
-                            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#DC2626] shadow-md ring-4 ring-white/80">
-                              <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none" aria-hidden="true">
-                                <path d="M5 3h22l-2 22-9 3-9-3L5 3z" fill="#E34F26" />
-                                <path d="M16 5h9l-1.6 18.2L16 25.5V5z" fill="#EF652A" />
-                                <path
-                                  d="M16 11.5h-4.7l.3 3.2H16v3.1h-4.1l.3 2.5 3.8 1.1v3.2l-6.6-1.9-.5-6.2h-.1l-.4-5.1L8 8.4h8v3.1zm0 0h5.4l.3-3.1H16v3.1zm0 6.3v3.2l3.8-1.1.4-4.2H16v2.1h2.1l-.2 2.1-1.9.5v-2.6z"
-                                  fill="#FFFFFF"
-                                />
-                              </svg>
-                            </div>
-                            <div className="line-clamp-1 max-w-full px-2 text-xs font-extrabold text-[#1C1917]">
-                              {sl.filename || sl.title}
-                            </div>
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#EA580C]/12 px-2.5 py-0.5 font-mono text-[9px] font-extrabold text-[#C2410C] ring-1 ring-[#EA580C]/25">
-                              &lt;/&gt; HTML5 INTERACTIVE
-                            </span>
-                          </div>
-                        ) : sl.kind === 'file' ? (
-                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#FEF3C7]/60 p-4 text-center text-[#92400E]">
-                            <FileText className="mb-1.5 h-8 w-8" />
-                            <div className="line-clamp-2 text-xs font-extrabold text-[#1C1917]">{sl.filename || sl.title}</div>
-                            {sl.bytes > 0 && (
-                              <div className="mt-0.5 font-mono text-[10px] opacity-80">{formatBytes(sl.bytes)}</div>
-                            )}
-                          </div>
-                        ) : sl.kind === 'embed' ? (
-                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#E6F0EA] p-4 text-center text-[#1B4332]">
-                            <Link2 className="mb-1.5 h-8 w-8" />
-                            <div className="text-xs font-extrabold">{sl.title}</div>
-                            <div className="mt-0.5 max-w-full truncate font-mono text-[10px] opacity-75">
-                              {sl.rawUrl || sl.url}
-                            </div>
+                          <div className="h-18 w-18 overflow-hidden rounded-2xl border border-white/60 bg-[#1C1917] shadow-[0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105">
+                            <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                           </div>
                         ) : (
-                          <div className={`flex h-full w-full flex-col justify-center p-4 ${themeMeta.bg}`}>
-                            <div className="line-clamp-2 text-sm font-extrabold">{sl.title}</div>
-                            {sl.body && (
-                              <div className="mt-1 line-clamp-3 whitespace-pre-line text-[11px] opacity-85">
-                                {sl.body}
-                              </div>
+                          <div
+                            className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${iconBg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                          >
+                            {sl.kind === 'html' ? (
+                              <Code2 className="h-8 w-8 text-white drop-shadow" />
+                            ) : sl.kind === 'file' ? (
+                              <FileText className="h-8 w-8 text-white drop-shadow" />
+                            ) : sl.kind === 'embed' ? (
+                              <Link2 className="h-8 w-8 text-white drop-shadow" />
+                            ) : (
+                              <Type className="h-8 w-8 text-white drop-shadow" />
                             )}
                           </div>
                         )}
-                        <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                          #{idx + 1}
-                        </span>
-                      </button>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-[#EFECE4] px-3 py-2 text-[11px]">
-                        <span className="truncate font-bold text-[#57534E]">{sl.title || `หน้า ${idx + 1}`}</span>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={idx === 0 || saving}
-                            onClick={() => handleMoveSlide(idx, -1)}
-                            className="rounded p-1 text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-30"
-                            title="เลื่อนขึ้น"
-                          >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === activeDeck.slides.length - 1 || saving}
-                            onClick={() => handleMoveSlide(idx, 1)}
-                            className="rounded p-1 text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-30"
-                            title="เลื่อนลง"
-                          >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSlide(sl.id)}
-                            className="rounded p-1 text-[#991B1B] hover:bg-[#FEE2E2]"
-                            title="ลบหน้านี้"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        <div className="w-full min-w-0">
+                          <div className="line-clamp-2 text-xs font-extrabold leading-snug text-[#1C1917]">
+                            {sl.title || sl.filename || `หน้า ${idx + 1}`}
+                          </div>
+                          <div className="mt-0.5 truncate font-mono text-[10px] text-[#78716C]">
+                            {sl.kind === 'html'
+                              ? 'HTML'
+                              : sl.kind === 'file'
+                              ? sl.bytes > 0
+                                ? formatBytes(sl.bytes)
+                                : 'ไฟล์'
+                              : sl.kind === 'embed'
+                              ? 'ลิงก์ฝัง'
+                              : sl.kind === 'image'
+                              ? 'รูปภาพ'
+                              : 'ข้อความ'}
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -1171,6 +1137,34 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
               นำเสนอหน้านี้
             </button>
+            {activeDeck?.slides?.length > 1 && (
+              <div className="flex items-center gap-1 px-1 py-0.5">
+                <button
+                  type="button"
+                  disabled={contextMenu.idx <= 0 || saving}
+                  onClick={() => {
+                    const i = contextMenu.idx
+                    setContextMenu(null)
+                    handleMoveSlide(i, -1)
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#F7F5F0] py-1 text-[11px] font-bold text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-3 w-3" /> ซ้าย
+                </button>
+                <button
+                  type="button"
+                  disabled={contextMenu.idx >= activeDeck.slides.length - 1 || saving}
+                  onClick={() => {
+                    const i = contextMenu.idx
+                    setContextMenu(null)
+                    handleMoveSlide(i, 1)
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#F7F5F0] py-1 text-[11px] font-bold text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-35"
+                >
+                  ขวา <ChevronRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => {
