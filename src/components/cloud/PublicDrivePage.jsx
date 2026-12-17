@@ -61,6 +61,14 @@ export default function PublicDrivePage() {
 
   const [resolvedUid, setResolvedUid] = useState('')
   const [owner, setOwner] = useState(null)
+
+  useEffect(() => {
+    const prev = document.title
+    document.title = 'S-Cloud'
+    return () => {
+      document.title = prev
+    }
+  }, [])
   const [files, setFiles] = useState([])
   const [loading, setLoading] = useState(Boolean(pinParam || uidParam))
   const [activeCategory, setActiveCategory] = useState('all')
