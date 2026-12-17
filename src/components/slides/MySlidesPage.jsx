@@ -1,24 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
-  CloudUpload,
   Download,
   ExternalLink,
   FileText,
+  Globe,
+  Hash,
   ImagePlus,
   Link2,
+  Lock,
   Maximize,
   Play,
   Plus,
   Presentation,
   Save,
+  Tag,
   Trash2,
   Type,
   X,
 } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
 import {
   CLOUDINARY_CONFIG,
   compressImageToWebPBlobAsync,
@@ -27,6 +30,11 @@ import {
   getUserFolderSlug,
   uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
+import {
+  generateSlideShareCode,
+  loadMySlideSubjectsAsync,
+  saveMySlideSubjectsAsync,
+} from '../../lib/slidesStore'
 
 const SLIDE_THEMES = [
   { id: 'paper', label: 'กระดาษอุ่น', bg: 'bg-[#FFFDF9] text-[#1C1917]' },
@@ -34,31 +42,6 @@ const SLIDE_THEMES = [
   { id: 'slate', label: 'ดาร์กสเลต', bg: 'bg-[#0F172A] text-white' },
   { id: 'amber', label: 'ครีมทอง', bg: 'bg-[#FEF3C7] text-[#78350F]' },
 ]
-
-function slidesKey(userId) {
-  return `gyver_slides_${userId}`
-}
-
-async function loadUserSlidesAsync(userId) {
-  if (!supabase || !userId) return []
-  const { data, error } = await supabase
-    .from('system_settings')
-    .select('value')
-    .eq('key', slidesKey(userId))
-    .maybeSingle()
-  if (error || !Array.isArray(data?.value)) return []
-  return data.value
-}
-
-async function saveUserSlidesAsync(userId, decks) {
-  if (!supabase || !userId) throw new Error('กรุณาเข้าสู่ระบบก่อนบันทึกสไลด์')
-  const { error } = await supabase.from('system_settings').upsert({
-    key: slidesKey(userId),
-    value: Array.isArray(decks) ? decks : [],
-    updated_at: new Date().toISOString(),
-  })
-  if (error) throw error
-}
 
 function toEmbedSlideUrl(rawUrl = '') {
   const url = String(rawUrl || '').trim()
@@ -138,7 +121,6 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   const userId = currentUser?.id || ''
   const userSlug = useMemo(() => getUserFolderSlug(currentUser), [currentUser])
   const fileInputRef = useRef(null)
-  const createFileInputRef = useRef(null)
 
   const [decks, setDecks] = useState([])
   const [loading, setLoading] = useState(true)
@@ -150,9 +132,9 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newTitle, setNewTitle] = useState('')
+  const [newSubjectCode, setNewSubjectCode] = useState('')
+  const [newCategory, setNewCategory] = useState('')
   const [newDesc, setNewDesc] = useState('')
-  const [newFiles, setNewFiles] = useState([])
-  const [newLinkUrl, setNewLinkUrl] = useState('')
   const [creatingDeck, setCreatingDeck] = useState(false)
 
   const [showTextModal, setShowTextModal] = useState(false)
@@ -171,7 +153,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   useEffect(() => {
     let active = true
     setLoading(true)
-    loadUserSlidesAsync(userId)
+    loadMySlideSubjectsAsync(userId)
       .then((list) => {
         if (!active) return
         setDecks(list)
@@ -193,11 +175,11 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   const persistDecks = async (nextDecks, toastMsg) => {
     setSaving(true)
     try {
-      await saveUserSlidesAsync(userId, nextDecks)
-      setDecks(nextDecks)
+      const saved = await saveMySlideSubjectsAsync(userId, nextDecks)
+      setDecks(saved)
       if (toastMsg) onToast?.(toastMsg)
     } catch (err) {
-      onToast?.(err?.message || 'บันทึกสไลด์ไม่สำเร็จ')
+      onToast?.(err?.message || 'บันทึกรายวิชาไม่สำเร็จ')
     } finally {
       setSaving(false)
     }
@@ -226,56 +208,61 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
     if (!newTitle.trim() || creatingDeck) return
     setCreatingDeck(true)
     try {
-      const initialSlides = []
-      const folder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}/slides`
-
-      if (newFiles.length > 0) {
-        for (const f of newFiles) {
-          const sl = await uploadAnySlideFileAsync(f, folder)
-          initialSlides.push(sl)
-        }
-      }
-
-      if (newLinkUrl.trim()) {
-        const cleanUrl = /^https?:\/\//i.test(newLinkUrl.trim())
-          ? newLinkUrl.trim()
-          : `https://${newLinkUrl.trim()}`
-        initialSlides.push({
-          id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          kind: 'embed',
-          title: newTitle.trim(),
-          url: toEmbedSlideUrl(cleanUrl),
-          rawUrl: cleanUrl,
-        })
-      }
-
       const created = {
         id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        ownerId: userId,
+        authorName: currentUser?.name || 'ผู้ใช้งาน',
         title: newTitle.trim(),
+        subjectCode: newSubjectCode.trim(),
+        category: newCategory.trim(),
         description: newDesc.trim(),
-        slides: initialSlides,
+        isPublic: false,
+        shareCode: generateSlideShareCode(),
+        cloneCount: 0,
+        slides: [],
         updatedAt: new Date().toISOString(),
       }
       const next = [created, ...decks]
-      await persistDecks(next, `สร้างชุดสไลด์ "${created.title}" เรียบร้อยแล้ว`)
+      await persistDecks(next, `สร้างรายวิชา "${created.title}" เรียบร้อยแล้ว`)
       setSelectedId(created.id)
       setNewTitle('')
+      setNewSubjectCode('')
+      setNewCategory('')
       setNewDesc('')
-      setNewFiles([])
-      setNewLinkUrl('')
       setShowCreateModal(false)
       setMobileSidebarOpen(false)
     } catch (err) {
-      onToast?.(err?.message || 'สร้างชุดสไลด์ไม่สำเร็จ')
+      onToast?.(err?.message || 'สร้างรายวิชาไม่สำเร็จ')
     } finally {
       setCreatingDeck(false)
     }
   }
 
+  const handleTogglePublic = async (deck) => {
+    const nextPublic = !deck.isPublic
+    const next = decks.map((d) =>
+      d.id === deck.id
+        ? {
+            ...d,
+            isPublic: nextPublic,
+            shareCode: d.shareCode || generateSlideShareCode(),
+            authorName: d.authorName || currentUser?.name || 'ผู้ใช้งาน',
+            updatedAt: new Date().toISOString(),
+          }
+        : d
+    )
+    await persistDecks(
+      next,
+      nextPublic
+        ? `เปิดแบ่งปันรายวิชา "${deck.title}" ไปยังคลังสไลด์แบ่งปันแล้ว!`
+        : `เปลี่ยนรายวิชา "${deck.title}" เป็นส่วนตัวแล้ว`
+    )
+  }
+
   const handleDeleteDeck = async (deck) => {
-    if (!window.confirm(`ลบชุดสไลด์ "${deck.title}"?`)) return
+    if (!window.confirm(`ลบรายวิชา "${deck.title}" และสไลด์ทั้งหมดในวิชานี้?`)) return
     const next = decks.filter((d) => d.id !== deck.id)
-    await persistDecks(next, `ลบชุดสไลด์ "${deck.title}" แล้ว`)
+    await persistDecks(next, `ลบรายวิชา "${deck.title}" แล้ว`)
     if (selectedId === deck.id) setSelectedId(next[0]?.id || '')
   }
 
@@ -415,15 +402,15 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
             className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
           >
             <Plus className="h-3.5 w-3.5" />
-            สร้างชุดสไลด์ใหม่
+            สร้างรายวิชาใหม่
           </button>
         </div>
 
         <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-4">
           {loading ? (
-            <div className="py-10 text-center text-xs text-[#78716C]">กำลังโหลดสไลด์...</div>
+            <div className="py-10 text-center text-xs text-[#78716C]">กำลังโหลดรายวิชา...</div>
           ) : decks.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#78716C]">ยังไม่มีชุดสไลด์</div>
+            <div className="py-10 text-center text-xs text-[#78716C]">ยังไม่มีรายวิชา</div>
           ) : (
             decks.map((d) => {
               const active = d.id === selectedId
@@ -441,8 +428,22 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-extrabold text-[#1C1917]">{d.title}</div>
-                    <div className="text-[10px] text-[#78716C]">{d.slides?.length || 0} หน้า</div>
+                    <div className="flex items-center gap-1.5">
+                      {d.subjectCode && (
+                        <span className="shrink-0 rounded bg-[#E6F0EA] px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-[#1B4332]">
+                          {d.subjectCode}
+                        </span>
+                      )}
+                      <div className="truncate text-xs font-extrabold text-[#1C1917]">{d.title}</div>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 text-[10px] text-[#78716C]">
+                      <span>{d.slides?.length || 0} สไลด์</span>
+                      {d.isPublic && (
+                        <span className="inline-flex items-center gap-0.5 font-bold text-[#1B4332]">
+                          <Globe className="h-2.5 w-2.5" /> แบ่งปัน
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -451,7 +452,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                       handleDeleteDeck(d)
                     }}
                     className="rounded p-1 text-[#A8A29E] opacity-0 hover:bg-[#FEE2E2] hover:text-[#991B1B] group-hover:opacity-100"
-                    title="ลบชุดสไลด์"
+                    title="ลบรายวิชา"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -479,15 +480,15 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               onClick={() => setMobileSidebarOpen(true)}
               className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-bold text-[#1B4332]"
             >
-              <Presentation className="h-3.5 w-3.5" />
-              ชุดสไลด์ ({decks.length})
+              <BookOpen className="h-3.5 w-3.5" />
+              รายวิชา ({decks.length})
             </button>
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
               className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-2.5 py-1.5 text-xs font-bold text-[#FFFDF9]"
             >
-              <Plus className="h-3.5 w-3.5" /> สร้าง
+              <Plus className="h-3.5 w-3.5" /> สร้างรายวิชา
             </button>
           </div>
         </div>
@@ -495,11 +496,11 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
         {!activeDeck ? (
           <div className="mx-auto max-w-md rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] px-6 py-14 text-center">
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E6F0EA] text-[#1B4332]">
-              <Presentation className="h-7 w-7" />
+              <BookOpen className="h-7 w-7" />
             </div>
-            <h2 className="text-base font-extrabold text-[#1C1917]">สไลด์ของฉัน</h2>
+            <h2 className="text-base font-extrabold text-[#1C1917]">สไลด์ของฉัน (แยกตามรายวิชา)</h2>
             <p className="mt-1 text-xs text-[#78716C]">
-              สร้างชุดสไลด์นำเสนอ อัปโหลดภาพสไลด์ (แปลง WebP อัตโนมัติ) หรือฝังลิงก์ Canva / Google Slides เพื่อนำเสนอเต็มจอได้ทันที
+              เริ่มจากการสร้างรายวิชาก่อน แล้วเพิ่มไฟล์สไลด์ (.pptx / .pdf / รูปภาพ) หรือฝังลิงก์ Canva / Google Slides เก็บเป็นหมวดวิชา พร้อมกดแบ่งปันได้ทันที
             </p>
             <button
               type="button"
@@ -507,21 +508,77 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
             >
               <Plus className="h-4 w-4" />
-              สร้างชุดสไลด์แรก
+              สร้างรายวิชาแรก
             </button>
           </div>
         ) : (
           <div className="mx-auto max-w-5xl space-y-5">
-            {/* Deck Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
-              <div>
-                <h1 className="text-xl font-extrabold text-[#1C1917]">{activeDeck.title}</h1>
-                {activeDeck.description && (
-                  <p className="mt-0.5 text-xs text-[#78716C]">{activeDeck.description}</p>
-                )}
+            {/* Subject Header */}
+            <div className="space-y-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeDeck.subjectCode && (
+                      <span className="rounded-lg bg-[#E6F0EA] px-2 py-0.5 font-mono text-xs font-extrabold text-[#1B4332]">
+                        {activeDeck.subjectCode}
+                      </span>
+                    )}
+                    <h1 className="text-xl font-extrabold text-[#1C1917]">{activeDeck.title}</h1>
+                    {activeDeck.category && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#E2DDD2] bg-[#F7F5F0] px-2.5 py-0.5 text-[11px] font-bold text-[#57534E]">
+                        <Tag className="h-3 w-3" />
+                        {activeDeck.category}
+                      </span>
+                    )}
+                  </div>
+                  {activeDeck.description && (
+                    <p className="mt-1 text-xs text-[#78716C]">{activeDeck.description}</p>
+                  )}
+                </div>
+
+                {/* Share Toggle & Code */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleTogglePublic(activeDeck)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
+                      activeDeck.isPublic
+                        ? 'border-[#1B4332] bg-[#E6F0EA] text-[#1B4332]'
+                        : 'border-[#D6D0C4] bg-[#F7F5F0] text-[#57534E] hover:border-[#1B4332]'
+                    }`}
+                  >
+                    {activeDeck.isPublic ? (
+                      <>
+                        <Globe className="h-3.5 w-3.5" />
+                        แบ่งปันสาธารณะ
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-3.5 w-3.5" />
+                        ส่วนตัว (กดเพื่อแชร์)
+                      </>
+                    )}
+                  </button>
+
+                  {activeDeck.shareCode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeDeck.shareCode)
+                        onToast?.(`คัดลอกรหัสแชร์ #${activeDeck.shareCode} แล้ว`)
+                      }}
+                      title="คลิกเพื่อคัดลอกรหัสแชร์"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-2 font-mono text-xs font-extrabold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                    >
+                      <Hash className="h-3 w-3" />
+                      {activeDeck.shareCode}
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[#EFECE4] pt-3.5">
                 <button
                   type="button"
                   disabled={uploadingImg}
@@ -574,9 +631,9 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
             {!activeDeck.slides?.length ? (
               <div className="rounded-2xl border border-dashed border-[#D6D0C4] bg-[#FFFDF9] py-16 text-center">
                 <Presentation className="mx-auto mb-2 h-8 w-8 text-[#A8A29E]" />
-                <div className="text-sm font-extrabold text-[#1C1917]">ยังไม่มีหน้าสไลด์ในชุดนี้</div>
+                <div className="text-sm font-extrabold text-[#1C1917]">ยังไม่มีสไลด์ในรายวิชานี้</div>
                 <p className="mt-1 text-xs text-[#78716C]">
-                  กด "เพิ่มภาพสไลด์", "สไลด์ข้อความ", หรือ "ฝังลิงก์ Canva / Slides" ด้านบนได้เลย
+                  กด "เพิ่มไฟล์ / ภาพสไลด์", "สไลด์ข้อความ", หรือ "ฝังลิงก์ Canva / Slides" ด้านบนเพื่อเพิ่มสไลด์ลงในวิชานี้ได้เลย
                 </p>
               </div>
             ) : (
@@ -667,7 +724,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
         )}
       </main>
 
-      {/* Modal: Create Deck (รองรับแนบไฟล์สไลด์และ/หรือวางลิงก์ได้ทันที) */}
+      {/* Modal: Create Subject */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
           <form
@@ -675,7 +732,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
             className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-[#1B4332]">สร้างชุดสไลด์ใหม่</h3>
+              <h3 className="text-sm font-extrabold text-[#1B4332]">สร้างรายวิชาใหม่</h3>
               <button
                 type="button"
                 disabled={creatingDeck}
@@ -686,77 +743,39 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               </button>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อชุดสไลด์ *</label>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อรายวิชา *</label>
               <input
                 type="text"
                 required
                 autoFocus
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="เช่น บทที่ 1 พื้นฐานคอมพิวเตอร์"
+                placeholder="เช่น วิทยาการคำนวณ ม.1"
                 className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
               />
             </div>
 
-            {/* แนบไฟล์สไลด์ (PDF / PPTX / รูปภาพ) */}
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                แนบไฟล์สไลด์ (PDF / PowerPoint / รูปภาพ • ไม่บังคับ)
-              </label>
-              <div
-                onClick={() => !creatingDeck && createFileInputRef.current?.click()}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const dropped = Array.from(e.dataTransfer?.files || [])
-                  if (dropped.length) {
-                    setNewFiles(dropped)
-                    if (!newTitle.trim()) setNewTitle(dropped[0].name.replace(/\.[^/.]+$/, ''))
-                  }
-                }}
-                className="cursor-pointer rounded-xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] p-4 text-center transition hover:border-[#1B4332]"
-              >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#57534E]">รหัสวิชา (ไม่บังคับ)</label>
                 <input
-                  ref={createFileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.ppt,.pptx,.odp"
-                  onChange={(e) => {
-                    const picked = Array.from(e.target.files || [])
-                    if (picked.length) {
-                      setNewFiles(picked)
-                      if (!newTitle.trim()) setNewTitle(picked[0].name.replace(/\.[^/.]+$/, ''))
-                    }
-                  }}
-                  className="hidden"
+                  type="text"
+                  value={newSubjectCode}
+                  onChange={(e) => setNewSubjectCode(e.target.value)}
+                  placeholder="เช่น ว21104"
+                  className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
                 />
-                <CloudUpload className="mx-auto mb-1 h-6 w-6 text-[#1B4332]" />
-                {newFiles.length > 0 ? (
-                  <div className="text-xs font-extrabold text-[#1B4332]">
-                    เลือกแล้ว {newFiles.length} ไฟล์ ({newFiles[0].name}
-                    {newFiles.length > 1 ? ` +${newFiles.length - 1}` : ''})
-                  </div>
-                ) : (
-                  <div className="text-[11px] font-bold text-[#57534E]">
-                    ลากไฟล์มาวาง หรือคลิกเลือกไฟล์ (.pptx, .pdf, รูปภาพ)
-                  </div>
-                )}
               </div>
-            </div>
-
-            {/* วางลิงก์สไลด์ */}
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-[#57534E]">
-                <Link2 className="h-3.5 w-3.5 text-[#1B4332]" />
-                หรือวางลิงก์สไลด์ (Canva / Google Slides / เว็บ • ไม่บังคับ)
-              </label>
-              <input
-                type="text"
-                value={newLinkUrl}
-                onChange={(e) => setNewLinkUrl(e.target.value)}
-                placeholder="https://www.canva.com/design/... หรือ https://docs.google.com/presentation/..."
-                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-              />
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#57534E]">หมวดหมู่ / ระดับชั้น</label>
+                <input
+                  type="text"
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  placeholder="เช่น คอมพิวเตอร์ / ม.1"
+                  className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                />
+              </div>
             </div>
 
             <div>
@@ -765,7 +784,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 type="text"
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
-                placeholder="รายละเอียดเพิ่มเติม..."
+                placeholder="รายละเอียดหรือคำอธิบายรายวิชา..."
                 className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
               />
             </div>
@@ -783,7 +802,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 disabled={creatingDeck || !newTitle.trim()}
                 className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] disabled:opacity-50"
               >
-                {creatingDeck ? 'กำลังอัปโหลดและสร้าง...' : 'สร้างชุดสไลด์'}
+                {creatingDeck ? 'กำลังสร้าง...' : 'สร้างรายวิชา'}
               </button>
             </div>
           </form>

@@ -62,6 +62,7 @@ const DOCK_ITEM_OVERRIDES = {
   slides: { label: 'สไลด์ของฉัน', icon: Presentation, color: 'text-cyan-300' },
   'hub-quiz': { label: 'คลัง Quiz', icon: Globe, color: 'text-teal-300' },
   'hub-riddle': { label: 'คลังกวนๆ', icon: Sparkles, color: 'text-fuchsia-300' },
+  'hub-slides': { label: 'คลังสไลด์', icon: Presentation, color: 'text-sky-300' },
   's-cloud': { label: 'S-Cloud', icon: Cloud, color: 'text-emerald-300' },
 }
 

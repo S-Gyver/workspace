@@ -368,6 +368,10 @@ export default function App() {
       openMemberFeature('คลังคำถามกวนๆ แบ่งปัน', '/hub/riddle', 'hub-riddle')
       return
     }
+    if (appId === 'hub-slides' || appName === 'คลังสไลด์ แบ่งปัน') {
+      openMemberFeature('คลังสไลด์ แบ่งปัน', '/hub/slides', 'hub-slides')
+      return
+    }
     if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {
       openMemberFeature('คำถามกวนๆ AI', '/riddle', 'riddle')
       return
@@ -547,7 +551,13 @@ export default function App() {
       {/* Community Hub Overlay (Gyver Market / Hub) */}
       {activeView === 'hub' && (
         <CommunityHubPage
-          initialTab={location.pathname.includes('riddle') ? 'riddle' : 'quiz'}
+          initialTab={
+            location.pathname.includes('slides')
+              ? 'slides'
+              : location.pathname.includes('riddle')
+              ? 'riddle'
+              : 'quiz'
+          }
           currentUser={user}
           onBackToBoard={() => navigate('/?board=1')}
           onNavigate={(path) => navigate(path)}
