@@ -72,6 +72,15 @@ export default function CommunityHubPage({
     setSelectedSlideIds([])
   }, [previewItem])
 
+  useEffect(() => {
+    if (!previewItem) return
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !slideCtxMenu) setPreviewItem(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [previewItem, slideCtxMenu])
+
   const toggleSelectSlide = (slideId) => {
     setSelectedSlideIds((prev) =>
       prev.includes(slideId) ? prev.filter((id) => id !== slideId) : [...prev, slideId]
@@ -678,8 +687,14 @@ export default function CommunityHubPage({
         const isSaved = Boolean(savedIds[item.id])
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-            <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl">
+          <div
+            onClick={() => setPreviewItem(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl"
+            >
               {/* Credit Header */}
               <div className="flex items-center justify-between gap-3 border-b border-[#EFECE4] bg-[#F7F5F0] px-5 py-3.5">
                 <div>
