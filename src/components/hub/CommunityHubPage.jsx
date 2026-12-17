@@ -167,7 +167,7 @@ export default function CommunityHubPage({
               </div>
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-[#1C1917] sm:text-2xl">
-                  {isRiddle ? 'คลังคำถามกวนๆ กลาง' : 'คลัง Quiz กลาง'}
+                  {isRiddle ? 'คลังคำถามกวนๆ แบ่งปัน' : 'คลัง Quiz แบ่งปัน'}
                 </h1>
                 <p className="text-xs text-[#78716C]">
                   {isRiddle

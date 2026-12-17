@@ -349,12 +349,12 @@ export default function App() {
       openMemberFeature('S-Cloud คลังไฟล์', '/s-cloud', 's-cloud')
       return
     }
-    if (appId === 'hub-quiz' || appName === 'คลัง Quiz กลาง') {
-      openMemberFeature('คลัง Quiz กลาง', '/hub/quiz', 'hub-quiz')
+    if (appId === 'hub-quiz' || appName === 'คลัง Quiz แบ่งปัน') {
+      openMemberFeature('คลัง Quiz แบ่งปัน', '/hub/quiz', 'hub-quiz')
       return
     }
-    if (appId === 'hub-riddle' || appName === 'คลังคำถามกวนๆ กลาง') {
-      openMemberFeature('คลังคำถามกวนๆ กลาง', '/hub/riddle', 'hub-riddle')
+    if (appId === 'hub-riddle' || appName === 'คลังคำถามกวนๆ แบ่งปัน') {
+      openMemberFeature('คลังคำถามกวนๆ แบ่งปัน', '/hub/riddle', 'hub-riddle')
       return
     }
     if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {

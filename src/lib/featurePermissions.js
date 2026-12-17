@@ -74,8 +74,8 @@ export const MAIN_APP_FEATURES = [
 ]
 
 export const HUB_FEATURES = [
-  { id: 'hub-quiz', category: 'hub', label: 'คลัง Quiz กลาง', desc: 'รวมชุดคำถาม Quiz ที่ทุกคนแบ่งปัน พร้อมเครดิตผู้สร้าง', icon: Globe, bg: 'from-teal-400 to-emerald-600', defaultMinLevel: 0 },
-  { id: 'hub-riddle', category: 'hub', label: 'คลังคำถามกวนๆ กลาง', desc: 'รวมชุดคำถามกวนๆ AI ที่ทุกคนแบ่งปัน กดบันทึกเข้าคลังได้ทันที', icon: Sparkles, bg: 'from-violet-400 to-fuchsia-600', defaultMinLevel: 0 },
+  { id: 'hub-quiz', category: 'hub', label: 'คลัง Quiz แบ่งปัน', desc: 'รวมชุดคำถาม Quiz ที่ทุกคนแบ่งปัน พร้อมเครดิตผู้สร้าง', icon: Globe, bg: 'from-teal-400 to-emerald-600', defaultMinLevel: 0 },
+  { id: 'hub-riddle', category: 'hub', label: 'คลังคำถามกวนๆ แบ่งปัน', desc: 'รวมชุดคำถามกวนๆ AI ที่ทุกคนแบ่งปัน กดบันทึกเข้าคลังได้ทันที', icon: Sparkles, bg: 'from-violet-400 to-fuchsia-600', defaultMinLevel: 0 },
 ]
 
 export const CLOUD_FEATURES = [
