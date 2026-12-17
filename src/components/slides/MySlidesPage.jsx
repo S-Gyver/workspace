@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   BookOpen,
@@ -1021,146 +1022,157 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
         </div>
       )}
 
-      {/* Fullscreen Presenter Overlay */}
-      {presenting && activeSlide && (
-        <div className="fixed inset-0 z-[120] flex flex-col bg-[#0F172A] text-white">
-          <div className="flex items-center justify-between border-b border-white/10 bg-black/40 px-4 py-2.5 text-xs">
-            <div className="flex items-center gap-2 font-bold">
-              <span>{activeDeck.title}</span>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px]">
-                {presentIdx + 1} / {activeDeck.slides.length}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {activeSlide.kind === 'embed' && (
-                <a
-                  href={activeSlide.rawUrl || activeSlide.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
-                </a>
-              )}
-              {activeSlide.kind === 'html' && (activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]) && (
-                <button
-                  type="button"
-                  onClick={() => openHtmlInNewTab(activeSlide)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
-                  else document.exitFullscreen?.()
-                }}
-                className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
-                title="เต็มจอ"
-              >
-                <Maximize className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPresenting(false)}
-                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-bold hover:bg-rose-700"
-              >
-                <X className="h-3.5 w-3.5" /> ออก (Esc)
-              </button>
-            </div>
-          </div>
-
-          <div className="relative flex flex-1 items-center justify-center overflow-hidden p-4 sm:p-8">
-            {activeSlide.kind === 'image' ? (
-              <img
-                src={activeSlide.url}
-                alt={activeSlide.title}
-                className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
-              />
-            ) : activeSlide.kind === 'html' ? (
-              activeSlide.htmlContent || remoteHtmlCache[activeSlide.id] ? (
-                <iframe
-                  srcDoc={activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]}
-                  title={activeSlide.title}
-                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
-                  className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
-                  allowFullScreen
-                />
-              ) : (
-                <div className="text-sm font-bold text-slate-300">กำลังโหลดหน้า HTML...</div>
-              )
-            ) : activeSlide.kind === 'file' ? (
-              activeSlide.embedUrl ? (
-                <iframe
-                  src={activeSlide.embedUrl}
-                  title={activeSlide.title}
-                  className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
-                  allowFullScreen
-                />
-              ) : (
-                <div className="max-w-md space-y-4 rounded-2xl border border-white/15 bg-white/10 p-8 text-center backdrop-blur-md">
-                  <FileText className="mx-auto h-12 w-12 text-emerald-300" />
-                  <div className="text-lg font-extrabold">{activeSlide.filename || activeSlide.title}</div>
-                  {activeSlide.bytes > 0 && (
-                    <div className="font-mono text-xs text-slate-300">{formatBytes(activeSlide.bytes)}</div>
-                  )}
+      {/* Fullscreen Presenter Overlay (render ผ่าน Portal เพื่อไม่ให้ซ้อนทับกับ TopBar) */}
+      {presenting &&
+        activeSlide &&
+        createPortal(
+          <div className="fixed inset-0 z-[200] flex flex-col bg-[#0F172A] text-white">
+            <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-slate-950/90 px-4 py-2 text-xs">
+              <div className="flex min-w-0 items-center gap-2 font-bold">
+                <span className="truncate">{activeDeck.title}</span>
+                <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px]">
+                  {presentIdx + 1} / {activeDeck.slides.length}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {activeSlide.kind === 'embed' && (
+                  <a
+                    href={activeSlide.rawUrl || activeSlide.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
+                  </a>
+                )}
+                {activeSlide.kind === 'html' && (activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]) && (
                   <button
                     type="button"
-                    onClick={() => downloadAndReassembleFileAsync(activeSlide).catch(() => {})}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-600"
+                    onClick={() => openHtmlInNewTab(activeSlide)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
                   >
-                    <Download className="h-4 w-4" />
-                    ดาวน์โหลดไฟล์สไลด์
+                    <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
                   </button>
-                </div>
-              )
-            ) : activeSlide.kind === 'embed' ? (
-              <iframe
-                src={activeSlide.url}
-                title={activeSlide.title}
-                className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
-                allowFullScreen
-              />
-            ) : (
-              (() => {
-                const tm = SLIDE_THEMES.find((t) => t.id === activeSlide.theme) || SLIDE_THEMES[0]
-                return (
-                  <div
-                    className={`flex h-full max-h-[82vh] w-full max-w-5xl flex-col justify-center rounded-3xl p-8 shadow-2xl sm:p-16 ${tm.bg}`}
-                  >
-                    <h2 className="text-3xl font-black leading-tight sm:text-5xl">{activeSlide.title}</h2>
-                    {activeSlide.body && (
-                      <p className="mt-6 whitespace-pre-line text-lg leading-relaxed opacity-90 sm:text-2xl">
-                        {activeSlide.body}
-                      </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
+                    else document.exitFullscreen?.()
+                  }}
+                  className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
+                  title="เต็มจอ"
+                >
+                  <Maximize className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPresenting(false)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-bold hover:bg-rose-700"
+                >
+                  <X className="h-3.5 w-3.5" /> ออก (Esc)
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`relative flex flex-1 items-center justify-center overflow-hidden ${
+                activeSlide.kind === 'html' || activeSlide.kind === 'embed' ? 'p-0' : 'p-4 sm:p-8'
+              }`}
+            >
+              {activeSlide.kind === 'image' ? (
+                <img
+                  src={activeSlide.url}
+                  alt={activeSlide.title}
+                  className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
+                />
+              ) : activeSlide.kind === 'html' ? (
+                activeSlide.htmlContent || remoteHtmlCache[activeSlide.id] ? (
+                  <iframe
+                    srcDoc={activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]}
+                    title={activeSlide.title}
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+                    className="h-full w-full border-0 bg-white"
+                    allowFullScreen
+                  />
+                ) : (
+                  <div className="text-sm font-bold text-slate-300">กำลังโหลดหน้า HTML...</div>
+                )
+              ) : activeSlide.kind === 'file' ? (
+                activeSlide.embedUrl ? (
+                  <iframe
+                    src={activeSlide.embedUrl}
+                    title={activeSlide.title}
+                    className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
+                    allowFullScreen
+                  />
+                ) : (
+                  <div className="max-w-md space-y-4 rounded-2xl border border-white/15 bg-white/10 p-8 text-center backdrop-blur-md">
+                    <FileText className="mx-auto h-12 w-12 text-emerald-300" />
+                    <div className="text-lg font-extrabold">{activeSlide.filename || activeSlide.title}</div>
+                    {activeSlide.bytes > 0 && (
+                      <div className="font-mono text-xs text-slate-300">{formatBytes(activeSlide.bytes)}</div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => downloadAndReassembleFileAsync(activeSlide).catch(() => {})}
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-600"
+                    >
+                      <Download className="h-4 w-4" />
+                      ดาวน์โหลดไฟล์สไลด์
+                    </button>
                   </div>
                 )
-              })()
-            )}
+              ) : activeSlide.kind === 'embed' ? (
+                <iframe
+                  src={activeSlide.url}
+                  title={activeSlide.title}
+                  className="h-full w-full border-0 bg-white"
+                  allowFullScreen
+                />
+              ) : (
+                (() => {
+                  const tm = SLIDE_THEMES.find((t) => t.id === activeSlide.theme) || SLIDE_THEMES[0]
+                  return (
+                    <div
+                      className={`flex h-full max-h-[82vh] w-full max-w-5xl flex-col justify-center rounded-3xl p-8 shadow-2xl sm:p-16 ${tm.bg}`}
+                    >
+                      <h2 className="text-3xl font-black leading-tight sm:text-5xl">{activeSlide.title}</h2>
+                      {activeSlide.body && (
+                        <p className="mt-6 whitespace-pre-line text-lg leading-relaxed opacity-90 sm:text-2xl">
+                          {activeSlide.body}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })()
+              )}
 
-            {/* Prev / Next Arrows */}
-            <button
-              type="button"
-              disabled={presentIdx <= 0}
-              onClick={() => setPresentIdx((i) => Math.max(0, i - 1))}
-              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
-            >
-              <ChevronLeft className="h-6 w-6" />
-            </button>
-            <button
-              type="button"
-              disabled={presentIdx >= activeDeck.slides.length - 1}
-              onClick={() => setPresentIdx((i) => Math.min(activeDeck.slides.length - 1, i + 1))}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
-            >
-              <ChevronRight className="h-6 w-6" />
-            </button>
-          </div>
-        </div>
-      )}
+              {/* Prev / Next Arrows (แสดงเฉพาะเมื่อมีมากกว่า 1 สไลด์) */}
+              {activeDeck.slides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={presentIdx <= 0}
+                    onClick={() => setPresentIdx((i) => Math.max(0, i - 1))}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
+                  >
+                    <ChevronLeft className="h-6 w-6" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={presentIdx >= activeDeck.slides.length - 1}
+                    onClick={() => setPresentIdx((i) => Math.min(activeDeck.slides.length - 1, i + 1))}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
+                  >
+                    <ChevronRight className="h-6 w-6" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
