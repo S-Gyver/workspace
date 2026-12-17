@@ -1030,9 +1030,31 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
             <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-slate-950/90 px-4 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-2 font-bold">
                 <span className="truncate">{activeDeck.title}</span>
-                <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px]">
-                  {presentIdx + 1} / {activeDeck.slides.length}
-                </span>
+                {activeDeck.slides.length > 1 && (
+                  <div className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-1.5 py-0.5">
+                    <button
+                      type="button"
+                      disabled={presentIdx <= 0}
+                      onClick={() => setPresentIdx((i) => Math.max(0, i - 1))}
+                      className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30"
+                      title="สไลด์ก่อนหน้า"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="px-1 font-mono text-[11px]">
+                      {presentIdx + 1} / {activeDeck.slides.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={presentIdx >= activeDeck.slides.length - 1}
+                      onClick={() => setPresentIdx((i) => Math.min(activeDeck.slides.length - 1, i + 1))}
+                      className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30"
+                      title="สไลด์ถัดไป"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {activeSlide.kind === 'embed' && (
@@ -1148,27 +1170,6 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 })()
               )}
 
-              {/* Prev / Next Arrows (แสดงเฉพาะเมื่อมีมากกว่า 1 สไลด์) */}
-              {activeDeck.slides.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    disabled={presentIdx <= 0}
-                    onClick={() => setPresentIdx((i) => Math.max(0, i - 1))}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
-                  >
-                    <ChevronLeft className="h-6 w-6" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={presentIdx >= activeDeck.slides.length - 1}
-                    onClick={() => setPresentIdx((i) => Math.min(activeDeck.slides.length - 1, i + 1))}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
-                  >
-                    <ChevronRight className="h-6 w-6" />
-                  </button>
-                </>
-              )}
             </div>
           </div>,
           document.body
