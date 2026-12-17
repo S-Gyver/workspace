@@ -66,6 +66,48 @@ export default function CommunityHubPage({
   const [previewItem, setPreviewItem] = useState(null) // { kind: 'quiz' | 'riddle' | 'slides' | 'programs', item }
   const [previewHtmlCache, setPreviewHtmlCache] = useState({})
   const [slideCtxMenu, setSlideCtxMenu] = useState(null) // { x, y, slide, subject, creditUsername }
+  const [selectedSlideIds, setSelectedSlideIds] = useState([])
+
+  useEffect(() => {
+    setSelectedSlideIds([])
+  }, [previewItem])
+
+  const toggleSelectSlide = (slideId) => {
+    setSelectedSlideIds((prev) =>
+      prev.includes(slideId) ? prev.filter((id) => id !== slideId) : [...prev, slideId]
+    )
+  }
+
+  const handleSaveSelectedSlidesToMyBank = async (subject, creditUsername) => {
+    if (!currentUser) {
+      onToast?.('กรุณาเข้าสู่ระบบก่อนบันทึกสไลด์เข้าคลังของคุณ')
+      return
+    }
+    const chosen = (subject.slides || []).filter((s) => selectedSlideIds.includes(s.id))
+    if (!chosen.length) return
+    setCloningId(subject.id)
+    try {
+      const creditTag = `เครดิตจาก @${creditUsername}`
+      const nextDesc = subject.description
+        ? subject.description.includes(creditTag)
+          ? subject.description
+          : `${subject.description} (${creditTag})`
+        : creditTag
+      await cloneSlideSubjectToMyBankAsync(
+        { ...subject, slides: chosen, description: nextDesc },
+        { ownerId: currentUser.id, authorName: currentUser.name || 'ผู้ใช้งาน' }
+      )
+      setPublicSlides((prev) =>
+        prev.map((s) => (s.id === subject.id ? { ...s, cloneCount: (s.cloneCount || 0) + 1 } : s))
+      )
+      onToast?.(`บันทึกเฉพาะ ${chosen.length} ไฟล์ที่เลือก เข้าคลังของคุณเรียบร้อยแล้ว! (${creditTag})`)
+      setSelectedSlideIds([])
+    } catch (err) {
+      onToast?.(err?.message || 'บันทึกไฟล์ที่เลือกไม่สำเร็จ')
+    } finally {
+      setCloningId('')
+    }
+  }
 
   useEffect(() => {
     if (!slideCtxMenu) return
@@ -686,22 +728,37 @@ export default function CommunityHubPage({
                   </div>
                 ) : kind === 'slides' ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {list.map((sl, idx) => (
+                    {list.map((sl, idx) => {
+                      const isPicked = selectedSlideIds.includes(sl.id)
+                      return (
                       <div
                         key={sl.id || idx}
+                        onClick={() => {
+                          if (selectedSlideIds.length > 0) toggleSelectSlide(sl.id)
+                        }}
                         onContextMenu={(e) => {
                           e.preventDefault()
                           e.stopPropagation()
                           const menuW = 205
-                          const menuH = 125
+                          const menuH = 160
                           const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuW - 8)
                           const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
                           setSlideCtxMenu({ x, y, slide: sl, subject: item, creditUsername })
                         }}
-                        title="คลิกขวาเพื่อดาวน์โหลด หรือเก็บเฉพาะไฟล์นี้เข้าคลัง"
-                        className="cursor-context-menu overflow-hidden rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] transition hover:border-[#1B4332]/50"
+                        title="คลิกขวาเพื่อเลือก ดาวน์โหลด หรือเก็บเฉพาะไฟล์นี้เข้าคลัง"
+                        className={`cursor-pointer overflow-hidden rounded-xl border bg-[#F7F5F0] transition ${
+                          isPicked
+                            ? 'border-[#1B4332] ring-2 ring-[#1B4332]'
+                            : 'border-[#E2DDD2] hover:border-[#1B4332]/50'
+                        }`}
                       >
                         <div className="relative aspect-video w-full overflow-hidden bg-[#1C1917]">
+                          {isPicked && (
+                            <span className="absolute right-2 top-2 z-10 inline-flex items-center gap-0.5 rounded-full bg-[#1B4332] px-2 py-0.5 text-[10px] font-extrabold text-[#FFFDF9] shadow">
+                              <Check className="h-3 w-3" />
+                              เลือกแล้ว
+                            </span>
+                          )}
                           {sl.kind === 'image' ? (
                             <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                           ) : sl.kind === 'html' ? (
@@ -744,7 +801,8 @@ export default function CommunityHubPage({
                           {sl.title || `สไลด์ ${idx + 1}`}
                         </div>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 ) : (
                   list.map((q, idx) => (
@@ -779,12 +837,25 @@ export default function CommunityHubPage({
               </div>
 
               {/* Modal Footer */}
-              <div className="flex items-center justify-between gap-2 border-t border-[#EFECE4] bg-[#F7F5F0] px-5 py-3.5">
-                <span className="text-xs font-bold text-[#78716C]">
-                  {kind === 'programs'
-                    ? item.filename || 'เว็บโปรแกรม'
-                    : `ทั้งหมด ${list.length} ${kind === 'slides' ? 'สไลด์' : 'ข้อ'}`}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE4] bg-[#F7F5F0] px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#78716C]">
+                    {kind === 'programs'
+                      ? item.filename || 'เว็บโปรแกรม'
+                      : kind === 'slides' && selectedSlideIds.length > 0
+                      ? `เลือกแล้ว ${selectedSlideIds.length} / ${list.length} สไลด์`
+                      : `ทั้งหมด ${list.length} ${kind === 'slides' ? 'สไลด์' : 'ข้อ'}`}
+                  </span>
+                  {kind === 'slides' && selectedSlideIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSlideIds([])}
+                      className="rounded-lg border border-[#D6D0C4] bg-white px-2 py-0.5 text-[10px] font-bold text-[#57534E] hover:border-[#1B4332]"
+                    >
+                      ล้างการเลือก
+                    </button>
+                  )}
+                </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -793,23 +864,37 @@ export default function CommunityHubPage({
                   >
                     ปิด
                   </button>
-                  <button
-                    type="button"
-                    disabled={cloningId === item.id || isSaved}
-                    onClick={() => handleSaveToMyBank(kind, item)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-extrabold transition ${
-                      isSaved
-                        ? 'border border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
-                        : 'bg-[#1B4332] text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50'
-                    }`}
-                  >
-                    {isSaved ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
-                    {cloningId === item.id
-                      ? 'กำลังบันทึก...'
-                      : isSaved
-                      ? 'บันทึกเข้าคลังแล้ว'
-                      : 'บันทึกเข้าคลังฉัน'}
-                  </button>
+                  {kind === 'slides' && selectedSlideIds.length > 0 ? (
+                    <button
+                      type="button"
+                      disabled={cloningId === item.id}
+                      onClick={() => handleSaveSelectedSlidesToMyBank(item, creditUsername)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {cloningId === item.id
+                        ? 'กำลังบันทึก...'
+                        : `บันทึกเฉพาะไฟล์ที่เลือก (${selectedSlideIds.length})`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={cloningId === item.id || isSaved}
+                      onClick={() => handleSaveToMyBank(kind, item)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-extrabold transition ${
+                        isSaved
+                          ? 'border border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
+                          : 'bg-[#1B4332] text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50'
+                      }`}
+                    >
+                      {isSaved ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                      {cloningId === item.id
+                        ? 'กำลังบันทึก...'
+                        : isSaved
+                        ? 'บันทึกเข้าคลังแล้ว'
+                        : 'บันทึกเข้าคลังฉัน'}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -832,11 +917,23 @@ export default function CommunityHubPage({
             <button
               type="button"
               onClick={() => {
+                const sid = slideCtxMenu.slide.id
+                setSlideCtxMenu(null)
+                toggleSelectSlide(sid)
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1B4332] hover:bg-[#E6F0EA]"
+            >
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              {selectedSlideIds.includes(slideCtxMenu.slide.id) ? 'ยกเลิกการเลือก' : 'เลือก'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 const sl = slideCtxMenu.slide
                 setSlideCtxMenu(null)
                 handleDownloadSharedSlide(sl)
               }}
-              className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
             >
               <Download className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
               ดาวน์โหลด
