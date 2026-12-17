@@ -11,7 +11,9 @@ import {
   FileCode2,
   FileText,
   FolderOpen,
+  Globe,
   HardDrive,
+  Link2,
   Package,
   Pencil,
   QrCode,
@@ -30,6 +32,7 @@ import {
   formatBytes,
   getUserFolderSlug,
   loadUserCloudFilesAsync,
+  normalizeExternalDownloadUrl,
   saveUserCloudFilesAsync,
   uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
@@ -40,7 +43,23 @@ const CATEGORIES = [
   { id: 'archive', label: 'ไฟล์บีบอัด', icon: FileArchive, bg: 'from-amber-400 to-orange-600' },
   { id: 'script', label: 'สคริปต์', icon: FileCode2, bg: 'from-emerald-400 to-teal-600' },
   { id: 'document', label: 'คู่มือ', icon: FileText, bg: 'from-rose-400 to-pink-600' },
+  { id: 'link', label: 'ลิงก์ / เว็บ', icon: Globe, bg: 'from-sky-400 to-cyan-600' },
 ]
+
+function extractDomain(rawUrl = '') {
+  try {
+    const withProto = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`
+    return new URL(withProto).hostname.replace(/^www\./i, '')
+  } catch {
+    return ''
+  }
+}
+
+function getFaviconUrl(rawUrl = '') {
+  const host = extractDomain(rawUrl)
+  if (!host) return ''
+  return `https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(host)}`
+}
 
 function getCategoryMeta(catId) {
   return CATEGORIES.find((c) => c.id === catId) || CATEGORIES[4]
@@ -61,6 +80,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   // Upload Modal
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [pickedFile, setPickedFile] = useState(null)
+  const [linkUrl, setLinkUrl] = useState('')
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadDesc, setUploadDesc] = useState('')
   const [uploadVersion, setUploadVersion] = useState('')
@@ -117,7 +137,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }, [contextMenu])
 
   const countsByCategory = useMemo(() => {
-    const map = { all: files.length, installer: 0, archive: 0, script: 0, document: 0 }
+    const map = { all: files.length, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
     files.forEach((f) => {
       if (map[f.category] !== undefined) map[f.category] += 1
       else map.document += 1
@@ -155,6 +175,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       return
     }
     setPickedFile(null)
+    setLinkUrl('')
     setUploadTitle('')
     setUploadDesc('')
     setUploadVersion('')
@@ -166,11 +187,24 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const handleFileChange = (file) => {
     if (!file) return
     setPickedFile(file)
+    setLinkUrl('')
     setUploadTitle(file.name.replace(/\.[^/.]+$/, ''))
     const autoCat = detectFileCategory(file.name)
     setUploadCategory(autoCat)
     const autoVer = detectFileVersion(file.name)
     setUploadVersion(autoVer)
+  }
+
+  const handleLinkInputChange = (val) => {
+    setLinkUrl(val)
+    if (val.trim()) {
+      setPickedFile(null)
+      setUploadCategory('link')
+      if (!uploadTitle.trim()) {
+        const domain = extractDomain(val)
+        if (domain) setUploadTitle(domain)
+      }
+    }
   }
 
   const handleDropFile = (e) => {
@@ -195,7 +229,52 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault()
-    if (!userId || !pickedFile) return
+    if (!userId) return
+
+    // กรณีวางลิงก์ (เว็บ / ไฟล์ภายนอก)
+    const trimmedLink = linkUrl.trim()
+    if (!pickedFile && trimmedLink) {
+      const normalizedUrl = /^https?:\/\//i.test(trimmedLink)
+        ? normalizeExternalDownloadUrl(trimmedLink)
+        : `https://${trimmedLink}`
+      const domain = extractDomain(normalizedUrl)
+      setUploading(true)
+      try {
+        const newEntry = {
+          id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          ownerId: userId,
+          ownerUsername: userSlug,
+          title: uploadTitle.trim() || domain || 'ลิงก์ใหม่',
+          filename: domain || normalizedUrl,
+          description: uploadDesc.trim(),
+          version: uploadVersion.trim(),
+          category: uploadCategory || 'link',
+          isLink: true,
+          faviconUrl: getFaviconUrl(normalizedUrl),
+          url: normalizedUrl,
+          publicId: '',
+          isMultiPart: false,
+          parts: [],
+          folder: personalFolder,
+          bytes: 0,
+          downloads: 0,
+          createdAt: new Date().toISOString(),
+        }
+        const nextList = [newEntry, ...files]
+        await saveUserCloudFilesAsync(userId, nextList)
+        setFiles(nextList)
+        setSelectedId(newEntry.id)
+        setShowUploadModal(false)
+        onToast?.(`เพิ่มลิงก์ "${newEntry.title}" เป็นไอคอนเรียบร้อยแล้ว!`)
+      } catch (err) {
+        onToast?.(err?.message || 'บันทึกลิงก์ไม่สำเร็จ')
+      } finally {
+        setUploading(false)
+      }
+      return
+    }
+
+    if (!pickedFile) return
     const abortCtrl = new AbortController()
     uploadAbortRef.current = abortCtrl
     const estParts = Math.max(1, Math.ceil((pickedFile.size || 1) / CHUNK_SIZE_BYTES))
@@ -482,6 +561,9 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         key={item.id}
                         type="button"
                         onClick={() => setSelectedId(item.id)}
+                        onDoubleClick={() => {
+                          if (item.isLink && item.url) handleDownloadFile(item)
+                        }}
                         onContextMenu={(e) => {
                           e.preventDefault()
                           setSelectedId(item.id)
@@ -506,14 +588,25 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         <div
                           className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${cat.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
                         >
-                          <CatIcon className="h-8 w-8 text-white drop-shadow" />
+                          {item.isLink && item.faviconUrl ? (
+                            <img
+                              src={item.faviconUrl}
+                              alt={item.title}
+                              className="h-10 w-10 rounded-xl bg-white/95 p-1 object-contain shadow"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none'
+                              }}
+                            />
+                          ) : (
+                            <CatIcon className="h-8 w-8 text-white drop-shadow" />
+                          )}
                         </div>
                         <div className="w-full min-w-0">
                           <div className="line-clamp-2 text-xs font-extrabold leading-snug text-[#1C1917]">
                             {item.title}
                           </div>
-                          <div className="mt-0.5 font-mono text-[10px] font-semibold text-[#78716C]">
-                            {item.bytes > 0 ? formatBytes(item.bytes) : item.sizeLabel || cat.label}
+                          <div className="mt-0.5 truncate font-mono text-[10px] font-semibold text-[#78716C]">
+                            {item.bytes > 0 ? formatBytes(item.bytes) : item.isLink ? item.filename : cat.label}
                           </div>
                         </div>
                       </button>
@@ -611,9 +704,11 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                     onClick={() => handleDownloadFile(selectedFile)}
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
                   >
-                    <Download className="h-4 w-4" />
+                    {selectedFile.isLink ? <ExternalLink className="h-4 w-4" /> : <Download className="h-4 w-4" />}
                     {downloadingId === selectedFile.id
                       ? `กำลังดาวน์โหลด ${downloadProgress.pct}%...`
+                      : selectedFile.isLink
+                      ? 'เปิดลิงก์ทันที'
                       : 'ดาวน์โหลดไฟล์ทันที'}
                   </button>
 
@@ -844,7 +939,21 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อไฟล์แสดงผล *</label>
+              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-[#57534E]">
+                <Link2 className="h-3.5 w-3.5 text-[#1B4332]" />
+                หรือวางลิงก์ (เว็บ / Google Drive / ไฟล์ต่างๆ)
+              </label>
+              <input
+                type="text"
+                value={linkUrl}
+                onChange={(e) => handleLinkInputChange(e.target.value)}
+                placeholder="https://... (วางลิงก์แทนการอัปโหลดไฟล์ได้เลย)"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อแสดงผล *</label>
               <input
                 type="text"
                 required
@@ -867,6 +976,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   <option value="archive">ไฟล์บีบอัด</option>
                   <option value="script">สคริปต์</option>
                   <option value="document">คู่มือ / เอกสาร</option>
+                  <option value="link">ลิงก์ / เว็บ</option>
                 </select>
               </div>
               <div>
@@ -923,11 +1033,21 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               </button>
               <button
                 type="submit"
-                disabled={uploading || !pickedFile}
+                disabled={uploading || (!pickedFile && !linkUrl.trim())}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
               >
-                <CloudUpload className="h-3.5 w-3.5" />
-                {uploading ? `กำลังอัปโหลด ${uploadProgress.pct}%` : 'เริ่มอัปโหลด'}
+                {linkUrl.trim() && !pickedFile ? (
+                  <Link2 className="h-3.5 w-3.5" />
+                ) : (
+                  <CloudUpload className="h-3.5 w-3.5" />
+                )}
+                {uploading
+                  ? linkUrl.trim() && !pickedFile
+                    ? 'กำลังบันทึก...'
+                    : `กำลังอัปโหลด ${uploadProgress.pct}%`
+                  : linkUrl.trim() && !pickedFile
+                  ? 'บันทึกลิงก์'
+                  : 'เริ่มอัปโหลด'}
               </button>
             </div>
           </form>
