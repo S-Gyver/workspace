@@ -1062,13 +1062,13 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 {copiedId === 'public-drive-url' ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์ไดร์'}
               </button>
               <a
-                href={publicDriveUrl}
+                href={`${window.location.origin}${window.location.pathname}#/drive`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                เปิดดูหน้าไดร์
+                เปิดหน้ากรอกรหัสไดร์
               </a>
             </div>
           </div>
