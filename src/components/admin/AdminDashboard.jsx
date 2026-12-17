@@ -726,7 +726,9 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                               }`}
                               title="คลิกเพื่อตั้งค่ารายละเอียด โหมดซ่อน และสิทธิ์รายบุคคล"
                             >
-                              {feat.textIcon ? (
+                              {feat.imageIcon ? (
+                                <img src={feat.imageIcon} alt={feat.label} className="h-full w-full rounded-2xl object-cover" />
+                              ) : feat.textIcon ? (
                                 <span className="font-mono text-lg font-black text-white">{feat.textIcon}</span>
                               ) : (
                                 <Icon className="h-6 w-6 text-white drop-shadow" />
@@ -946,7 +948,9 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                   <div
                     className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${editingFeature.bg} shadow`}
                   >
-                    {editingFeature.textIcon ? (
+                    {editingFeature.imageIcon ? (
+                      <img src={editingFeature.imageIcon} alt={editingFeature.label} className="h-full w-full rounded-xl object-cover" />
+                    ) : editingFeature.textIcon ? (
                       <span className="font-mono text-base font-black text-white">{editingFeature.textIcon}</span>
                     ) : (
                       <Icon className="h-5 w-5 text-white" />

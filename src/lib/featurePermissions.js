@@ -19,6 +19,7 @@ import {
   Video,
   VolumeX,
 } from 'lucide-react'
+import sCloudLogo from '../assets/s-cloud-logo.png'
 
 export const LEVEL_OPTIONS = [
   { level: 0, code: 'Lv.0', roleId: 'member', label: 'Lv.0 Member (ทุกคน)', shortLabel: 'Lv.0 Member', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
@@ -79,7 +80,7 @@ export const HUB_FEATURES = [
 ]
 
 export const CLOUD_FEATURES = [
-  { id: 's-cloud', category: 'cloud', label: 'S-Cloud คลังไฟล์', desc: 'ศูนย์รวมไฟล์ติดตั้ง ซอฟต์แวร์ สคริปต์ และคู่มือดาวน์โหลด', icon: Cloud, bg: 'from-emerald-600 to-teal-800', defaultMinLevel: 0 },
+  { id: 's-cloud', category: 'cloud', label: 'S-Cloud คลังไฟล์', desc: 'ศูนย์รวมไฟล์ติดตั้ง ซอฟต์แวร์ สคริปต์ และคู่มือดาวน์โหลด', icon: Cloud, imageIcon: sCloudLogo, bg: 'from-emerald-600 to-teal-800', defaultMinLevel: 0 },
 ]
 
 export const ALL_FEATURES = [...MAIN_APP_FEATURES, ...HUB_FEATURES, ...CLOUD_FEATURES, ...QUICK_TOOL_FEATURES]

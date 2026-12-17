@@ -6,6 +6,7 @@ import {
   findUserCloudFileAsync,
   formatBytes,
 } from '../../lib/scloudStore'
+import sCloudLogo from '../../assets/s-cloud-logo.png'
 
 export default function SCloudDownloadPage() {
   const [searchParams] = useSearchParams()
@@ -63,9 +64,7 @@ export default function SCloudDownloadPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] px-4 py-8 text-[#1C1917]">
       <div className="w-full max-w-md rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-sm">
         <div className="mb-4 flex items-center gap-2.5 border-b border-[#EFECE4] pb-3.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B4332] text-[#FFFDF9]">
-            <Cloud className="h-5 w-5" />
-          </div>
+          <img src={sCloudLogo} alt="S-Cloud" className="h-10 w-10 rounded-xl object-cover shadow-xs" />
           <div>
             <div className="text-sm font-extrabold text-[#1B4332]">S-Cloud ดาวน์โหลดไฟล์</div>
             <div className="text-[11px] text-[#78716C]">พร้อมดาวน์โหลดไฟล์ทันที</div>

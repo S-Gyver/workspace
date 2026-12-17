@@ -450,13 +450,23 @@ export default function LaunchpadDrawer({
                             {access.disabled ? 'ปิด' : lvMeta.code}
                           </span>
                         )}
-                        <div
-                          className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${item.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
-                            !access.allowed ? 'opacity-45 grayscale' : ''
-                          }`}
-                        >
-                          <Icon className="h-7 w-7 text-white drop-shadow" />
-                        </div>
+                        {item.imageIcon ? (
+                          <img
+                            src={item.imageIcon}
+                            alt={item.label}
+                            className={`h-16 w-16 rounded-2xl object-cover shadow-[0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                              !access.allowed ? 'opacity-45 grayscale' : ''
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${item.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                              !access.allowed ? 'opacity-45 grayscale' : ''
+                            }`}
+                          >
+                            <Icon className="h-7 w-7 text-white drop-shadow" />
+                          </div>
+                        )}
                         <span className="text-[11px] font-semibold leading-tight text-slate-200 group-hover:text-white">
                           {item.label}
                         </span>
@@ -479,9 +489,17 @@ export default function LaunchpadDrawer({
                         onContextMenu={(e) => openContextMenu(e, item.id, item.label)}
                         className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
                       >
-                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.bg}`}>
-                          <Icon className="h-4 w-4 text-white" />
-                        </div>
+                        {item.imageIcon ? (
+                          <img
+                            src={item.imageIcon}
+                            alt={item.label}
+                            className="h-9 w-9 shrink-0 rounded-xl object-cover shadow"
+                          />
+                        ) : (
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.bg}`}>
+                            <Icon className="h-4 w-4 text-white" />
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold text-slate-100">{item.label}</div>
                           <div className="truncate text-[10px] text-slate-400">{item.desc}</div>

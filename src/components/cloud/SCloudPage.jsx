@@ -41,6 +41,7 @@ import {
   saveUserCloudFilesAsync,
   uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
+import sCloudLogo from '../../assets/s-cloud-logo.png'
 
 const CATEGORIES = [
   { id: 'all', label: 'ทั้งหมด', icon: FolderOpen, bg: 'from-slate-500 to-slate-700' },
@@ -496,9 +497,11 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               กลับหน้ากระดาน
             </button>
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-sm">
-                <Cloud className="h-5 w-5" />
-              </div>
+              <img
+                src={sCloudLogo}
+                alt="S-Cloud"
+                className="h-11 w-11 rounded-2xl object-cover shadow-sm"
+              />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-xl font-extrabold tracking-tight text-[#1C1917] sm:text-2xl">

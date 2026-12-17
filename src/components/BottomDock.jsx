@@ -73,6 +73,7 @@ function resolveDockItem(id) {
     label: override?.label || feature?.label || id,
     fullLabel: feature?.label || override?.label || id,
     icon: override?.icon || feature?.icon,
+    imageIcon: feature?.imageIcon || '',
     textIcon: override?.textIcon || feature?.textIcon,
     color: override?.color || 'text-sky-300',
   }
@@ -153,7 +154,13 @@ export default function BottomDock({
                     {count}
                   </span>
                 )}
-                {item.textIcon ? (
+                {item.imageIcon ? (
+                  <img
+                    src={item.imageIcon}
+                    alt={item.label}
+                    className="h-6 w-6 rounded-md object-cover shadow transition-transform group-hover:scale-110"
+                  />
+                ) : item.textIcon ? (
                   <span className={`flex h-5 items-center font-mono text-xs font-black drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-110 ${item.color}`}>
                     {item.textIcon}
                   </span>

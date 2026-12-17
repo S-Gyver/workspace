@@ -23,6 +23,7 @@ import {
   loadPublicDriveAsync,
   resolveDrivePinAsync,
 } from '../../lib/scloudStore'
+import sCloudLogo from '../../assets/s-cloud-logo.png'
 
 const CATEGORIES = [
   { id: 'all', label: 'ทั้งหมด', icon: FolderOpen, bg: 'from-slate-500 to-slate-700' },
@@ -182,9 +183,11 @@ export default function PublicDrivePage() {
                 className="h-14 w-14 rounded-2xl border-2 border-[#1B4332] object-cover shadow-xs"
               />
             ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-xs">
-                <Cloud className="h-7 w-7" />
-              </div>
+              <img
+                src={sCloudLogo}
+                alt="S-Cloud"
+                className="h-14 w-14 rounded-2xl object-cover shadow-xs"
+              />
             )}
             <div>
               <div className="flex flex-wrap items-center gap-2">
