@@ -70,7 +70,7 @@ export default function TopBar({
               <span className="h-1.5 w-1.5 rounded-xs bg-white" />
             </span>
           </div>
-          <span className="text-sm font-extrabold tracking-tight text-sky-300 sm:text-base">
+          <span className="max-w-[115px] truncate text-sm font-extrabold tracking-tight text-sky-300 sm:max-w-none sm:text-base">
             Gyver Workspace
           </span>
           <span className="hidden rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-bold text-sky-200 sm:inline-block">
@@ -146,7 +146,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onClearWidgets}
-          className="rounded-full border border-rose-500/25 bg-rose-500/15 p-1.5 text-rose-300 transition hover:bg-rose-500/30"
+          className="hidden rounded-full border border-rose-500/25 bg-rose-500/15 p-1.5 text-rose-300 transition hover:bg-rose-500/30 sm:inline-flex"
           title="ล้างวิดเจ็ตทั้งหมดบนกระดาน"
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -155,7 +155,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onToggleFullscreen}
-          className="rounded-full border border-white/15 bg-white/[0.08] p-1.5 text-slate-200 transition hover:bg-white/15"
+          className="hidden rounded-full border border-white/15 bg-white/[0.08] p-1.5 text-slate-200 transition hover:bg-white/15 sm:inline-flex"
           title="เต็มจอ"
         >
           <Maximize className="h-3.5 w-3.5" />
@@ -164,7 +164,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={() => onOpenModalInfo('การแจ้งเตือน')}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-slate-900 shadow transition hover:scale-105"
+          className="hidden h-8 w-8 items-center justify-center rounded-full bg-white text-slate-900 shadow transition hover:scale-105 sm:flex"
           title="แจ้งเตือน"
         >
           <Bell className="h-4 w-4" />

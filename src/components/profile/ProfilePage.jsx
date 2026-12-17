@@ -189,8 +189,8 @@ export default function ProfilePage({
 
   return (
     <div className="fixed inset-0 top-14 z-30 flex bg-[#F7F5F0] text-[#1C1917] select-text">
-      {/* Left Sidebar */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-[#E2DDD2] bg-[#EFECE4]">
+      {/* Left Sidebar (Desktop) */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#E2DDD2] bg-[#EFECE4] md:flex">
         <div className="border-b border-[#E2DDD2] px-4 py-3.5">
           <button
             type="button"
@@ -273,8 +273,48 @@ export default function ProfilePage({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto px-6 py-8 sm:px-10">
-        <div className="mx-auto max-w-3xl space-y-6">
+      <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 md:py-8">
+        <div className="mx-auto max-w-3xl space-y-5 md:space-y-6">
+          {/* Mobile Nav Bar */}
+          <div className="space-y-2.5 md:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onBackToBoard}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#57534E]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> กลับกระดาน
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/upgrade')}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-3 py-1.5 text-[11px] font-bold text-[#FFFDF9]"
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" /> อัพเกรดยศ
+              </button>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {[
+                { id: 'info', label: 'ข้อมูลส่วนตัว' },
+                { id: 'security', label: 'รหัสผ่าน' },
+                { id: 'tools', label: 'ทางลัดระบบ' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                    activeTab === t.id
+                      ? 'bg-[#1B4332] text-[#FFFDF9]'
+                      : 'border border-[#D6D0C4] bg-[#FFFDF9] text-[#57534E]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Header */}
           <div className="border-b border-[#E2DDD2] pb-4">
             <h1 className="text-2xl font-extrabold tracking-tight text-[#1C1917]">

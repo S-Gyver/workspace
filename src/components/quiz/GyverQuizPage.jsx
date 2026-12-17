@@ -70,6 +70,7 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
   const [selectedId, setSelectedId] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [codeInput, setCodeInput] = useState('')
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   // Editable draft of currently selected quiz (when in 'mine')
   const [title, setTitle] = useState('')
@@ -123,6 +124,7 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
 
   const selectQuiz = (q) => {
     setSelectedId(q.id)
+    setMobileSidebarOpen(false)
     setTitle(q.title || '')
     setDescription(q.description || '')
     setCategory(q.category || '')
@@ -355,8 +357,20 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
 
   return (
     <div className="fixed inset-0 top-14 z-30 flex bg-[#F7F5F0] text-[#1C1917] select-text">
-      {/* Left Sidebar */}
-      <aside className="flex w-76 shrink-0 flex-col border-r border-[#E2DDD2] bg-[#EFECE4]">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 top-14 z-30 bg-black/45 backdrop-blur-xs md:hidden"
+        />
+      )}
+
+      {/* Left Sidebar (Drawer on mobile, static on desktop) */}
+      <aside
+        className={`fixed inset-y-0 left-0 top-14 z-40 flex w-[85vw] max-w-xs shrink-0 flex-col border-r border-[#E2DDD2] bg-[#EFECE4] shadow-2xl transition-transform duration-200 md:static md:w-76 md:translate-x-0 md:shadow-none ${
+          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
         <div className="flex items-center justify-between border-b border-[#E2DDD2] px-4 py-3.5">
           <button
             type="button"
@@ -522,7 +536,34 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto px-6 py-7 sm:px-10">
+      <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 md:py-7">
+        {/* Mobile Top Bar */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DDD2] pb-3 md:hidden">
+          <button
+            type="button"
+            onClick={onBackToBoard}
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#57534E]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> กลับกระดาน
+          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-bold text-[#1B4332]"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              เลือกชุดคำถาม ({myQuizzes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-2.5 py-1.5 text-xs font-bold text-[#FFFDF9]"
+            >
+              <Plus className="h-3.5 w-3.5" /> สร้าง
+            </button>
+          </div>
+        </div>
         {!selectedId ? (
           <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] px-6 py-14 text-center">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F0EA] text-[#1B4332]">

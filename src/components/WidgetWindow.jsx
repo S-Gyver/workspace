@@ -63,19 +63,28 @@ export default function WidgetWindow({
     window.addEventListener('pointerup', onPointerUp)
   }
 
+  const safeMaxW = typeof window !== 'undefined' ? Math.max(240, window.innerWidth - 16) : widget.w
+  const clampedW = Math.min(widget.w, safeMaxW)
+  const clampedX =
+    typeof window !== 'undefined'
+      ? Math.max(8, Math.min(widget.x, Math.max(8, window.innerWidth - clampedW - 8)))
+      : widget.x
+
   const style = widget.expanded
     ? {
-        left: 24,
-        top: 68,
-        width: 'calc(100vw - 48px)',
-        height: 'calc(100vh - 168px)',
+        left: 12,
+        top: 64,
+        width: 'calc(100vw - 24px)',
+        height: 'calc(100vh - 156px)',
         zIndex: widget.z,
       }
     : {
-        left: widget.x,
+        left: clampedX,
         top: widget.y,
-        width: widget.w,
+        width: clampedW,
+        maxWidth: 'calc(100vw - 16px)',
         height: widget.h,
+        maxHeight: 'calc(100vh - 150px)',
         zIndex: widget.z,
       }
 

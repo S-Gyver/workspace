@@ -905,8 +905,8 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
             </div>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-5xl px-5 py-6 sm:px-8">
-            <div className="mb-4 flex items-center justify-between gap-2 md:hidden">
+          <div className="mx-auto w-full max-w-5xl px-4 py-5 sm:px-8 md:py-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 md:hidden">
               <button
                 type="button"
                 onClick={onBackToBoard}
@@ -914,17 +914,27 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
               >
                 <ArrowLeft className="h-3.5 w-3.5" /> กลับกระดาน
               </button>
-              <select
-                value={activeClass.id}
-                onChange={(e) => setActiveId(e.target.value)}
-                className="rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1 text-xs font-bold text-[#1C1917]"
-              >
-                {classrooms.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.gradeLevel})
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={activeClass.id}
+                  onChange={(e) => setActiveId(e.target.value)}
+                  className="max-w-[180px] truncate rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 text-xs font-bold text-[#1C1917]"
+                >
+                  {classrooms.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.gradeLevel})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateRoom(true)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-2.5 py-1.5 text-xs font-bold text-[#FFFDF9]"
+                  title="สร้างห้องเรียนใหม่"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E2DDD2] pb-5">
