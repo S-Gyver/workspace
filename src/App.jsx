@@ -21,6 +21,7 @@ import SCloudPage from './components/cloud/SCloudPage'
 import SCloudDownloadPage from './components/cloud/SCloudDownloadPage'
 import PublicDrivePage from './components/cloud/PublicDrivePage'
 import MySlidesPage from './components/slides/MySlidesPage'
+import MyProgramsPage from './components/programs/MyProgramsPage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -126,6 +127,8 @@ export default function App() {
     ? 'hub'
     : location.pathname.startsWith('/slides')
     ? 'slides'
+    : location.pathname.startsWith('/programs')
+    ? 'programs'
     : location.pathname.startsWith('/s-cloud')
     ? 's-cloud'
     : location.pathname.startsWith('/quiz')
@@ -356,6 +359,10 @@ export default function App() {
       openMemberFeature('สไลด์ของฉัน', '/slides', 'slides')
       return
     }
+    if (appId === 'programs' || appName === 'โปรแกรมของฉัน') {
+      openMemberFeature('โปรแกรมของฉัน', '/programs', 'programs')
+      return
+    }
     if (appId === 's-cloud' || appName === 'S-Cloud คลังไฟล์') {
       openMemberFeature('S-Cloud คลังไฟล์', '/s-cloud', 's-cloud')
       return
@@ -370,6 +377,10 @@ export default function App() {
     }
     if (appId === 'hub-slides' || appName === 'คลังสไลด์ แบ่งปัน') {
       openMemberFeature('คลังสไลด์ แบ่งปัน', '/hub/slides', 'hub-slides')
+      return
+    }
+    if (appId === 'hub-programs' || appName === 'คลังโปรแกรม แบ่งปัน') {
+      openMemberFeature('คลังโปรแกรม แบ่งปัน', '/hub/programs', 'hub-programs')
       return
     }
     if (appId === 'riddle' || appName === 'คำถามกวนๆ AI') {
@@ -552,7 +563,9 @@ export default function App() {
       {activeView === 'hub' && (
         <CommunityHubPage
           initialTab={
-            location.pathname.includes('slides')
+            location.pathname.includes('programs')
+              ? 'programs'
+              : location.pathname.includes('slides')
               ? 'slides'
               : location.pathname.includes('riddle')
               ? 'riddle'
@@ -568,6 +581,15 @@ export default function App() {
       {/* My Slides Overlay */}
       {activeView === 'slides' && user && (
         <MySlidesPage
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
+          onToast={showToast}
+        />
+      )}
+
+      {/* My Programs Overlay */}
+      {activeView === 'programs' && user && (
+        <MyProgramsPage
           currentUser={user}
           onBackToBoard={() => navigate('/?board=1')}
           onToast={showToast}

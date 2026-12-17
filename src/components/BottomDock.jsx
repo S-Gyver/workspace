@@ -3,6 +3,7 @@ import {
   BookOpen,
   Clock,
   Cloud,
+  Code2,
   Dices,
   Disc,
   FileText,
@@ -60,9 +61,11 @@ const DOCK_ITEM_OVERRIDES = {
   quiz: { label: 'Gyver Quiz', icon: BookOpen, color: 'text-pink-400' },
   riddle: { label: 'คำถาม AI', icon: Smile, color: 'text-amber-300' },
   slides: { label: 'สไลด์ของฉัน', icon: Presentation, color: 'text-cyan-300' },
+  programs: { label: 'โปรแกรม', icon: Code2, color: 'text-indigo-300' },
   'hub-quiz': { label: 'คลัง Quiz', icon: Globe, color: 'text-teal-300' },
   'hub-riddle': { label: 'คลังกวนๆ', icon: Sparkles, color: 'text-fuchsia-300' },
   'hub-slides': { label: 'คลังสไลด์', icon: Presentation, color: 'text-sky-300' },
+  'hub-programs': { label: 'คลังโปรแกรม', icon: Code2, color: 'text-purple-300' },
   's-cloud': { label: 'S-Cloud', icon: Cloud, color: 'text-emerald-300' },
 }
 

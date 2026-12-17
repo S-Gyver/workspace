@@ -26,6 +26,10 @@ import {
   cloneSlideSubjectToMyBankAsync,
   fetchPublicSlideSubjectsAsync,
 } from '../../lib/slidesStore'
+import {
+  cloneProgramToMyBankAsync,
+  fetchPublicProgramsAsync,
+} from '../../lib/programsStore'
 
 function getUsernameFromUser(u, fallbackName = '') {
   if (u?.email) {
@@ -35,7 +39,7 @@ function getUsernameFromUser(u, fallbackName = '') {
 }
 
 export default function CommunityHubPage({
-  initialTab = 'quiz', // 'quiz' | 'riddle' | 'slides'
+  initialTab = 'quiz', // 'quiz' | 'riddle' | 'slides' | 'programs'
   currentUser,
   onBackToBoard,
   onNavigate,
@@ -43,22 +47,56 @@ export default function CommunityHubPage({
 }) {
   const isRiddle = initialTab === 'riddle'
   const isSlides = initialTab === 'slides'
-  const activeTab = isSlides ? 'slides' : isRiddle ? 'riddle' : 'quiz'
+  const isPrograms = initialTab === 'programs'
+  const activeTab = isPrograms ? 'programs' : isSlides ? 'slides' : isRiddle ? 'riddle' : 'quiz'
   const [loading, setLoading] = useState(true)
   const [publicQuizzes, setPublicQuizzes] = useState([])
   const [publicRiddles, setPublicRiddles] = useState([])
   const [publicSlides, setPublicSlides] = useState([])
+  const [publicPrograms, setPublicPrograms] = useState([])
   const [usersMap, setUsersMap] = useState({})
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('ALL')
   const [cloningId, setCloningId] = useState('')
   const [savedIds, setSavedIds] = useState({})
-  const [previewItem, setPreviewItem] = useState(null) // { kind: 'quiz' | 'riddle' | 'slides', item }
+  const [previewItem, setPreviewItem] = useState(null) // { kind: 'quiz' | 'riddle' | 'slides' | 'programs', item }
+  const [previewHtmlCache, setPreviewHtmlCache] = useState({})
 
   useEffect(() => {
     setSelectedCategory('ALL')
     setSearchQuery('')
   }, [activeTab])
+
+  // โหลด HTML ของโปรแกรมขนาดใหญ่เวลาเปิดดูตัวอย่างในคลังโปรแกรมแบ่งปัน
+  useEffect(() => {
+    if (!previewItem || previewItem.kind !== 'programs') return
+    const prog = previewItem.item
+    if (!prog || prog.kind !== 'html' || prog.htmlContent || previewHtmlCache[prog.id]) return
+    if (!prog.url && !prog.parts?.length) return
+    let cancelled = false
+    const loadHtml = async () => {
+      try {
+        if (prog.isMultiPart && prog.parts?.length) {
+          const texts = []
+          for (const p of prog.parts) {
+            const r = await fetch(p.url)
+            texts.push(await r.text())
+          }
+          if (!cancelled) setPreviewHtmlCache((prev) => ({ ...prev, [prog.id]: texts.join('') }))
+        } else if (prog.url) {
+          const r = await fetch(prog.url)
+          const txt = await r.text()
+          if (!cancelled) setPreviewHtmlCache((prev) => ({ ...prev, [prog.id]: txt }))
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadHtml()
+    return () => {
+      cancelled = true
+    }
+  }, [previewItem, previewHtmlCache])
 
   useEffect(() => {
     let active = true
@@ -67,13 +105,15 @@ export default function CommunityHubPage({
       activeTab === 'quiz' ? fetchPublicQuizzesAsync().catch(() => []) : Promise.resolve([]),
       activeTab === 'riddle' ? loadRiddleSetsAsync().catch(() => []) : Promise.resolve([]),
       activeTab === 'slides' ? fetchPublicSlideSubjectsAsync().catch(() => []) : Promise.resolve([]),
+      activeTab === 'programs' ? fetchPublicProgramsAsync().catch(() => []) : Promise.resolve([]),
       listAllUsersAsync().catch(() => []),
     ])
-      .then(([quizzes, allRiddles, slides, users]) => {
+      .then(([quizzes, allRiddles, slides, programs, users]) => {
         if (!active) return
         if (activeTab === 'quiz') setPublicQuizzes(quizzes)
         else if (activeTab === 'riddle') setPublicRiddles(allRiddles.filter((r) => r.isPublic))
-        else setPublicSlides(slides)
+        else if (activeTab === 'slides') setPublicSlides(slides)
+        else setPublicPrograms(programs)
         const uMap = {}
         users.forEach((u) => {
           uMap[u.id] = u
@@ -89,7 +129,13 @@ export default function CommunityHubPage({
   }, [activeTab])
 
   const currentList =
-    activeTab === 'slides' ? publicSlides : activeTab === 'riddle' ? publicRiddles : publicQuizzes
+    activeTab === 'programs'
+      ? publicPrograms
+      : activeTab === 'slides'
+      ? publicSlides
+      : activeTab === 'riddle'
+      ? publicRiddles
+      : publicQuizzes
 
   const categories = useMemo(() => {
     const set = new Set()
@@ -152,6 +198,14 @@ export default function CommunityHubPage({
         setPublicSlides((prev) =>
           prev.map((s) => (s.id === item.id ? { ...s, cloneCount: (s.cloneCount || 0) + 1 } : s))
         )
+      } else if (kind === 'programs') {
+        await cloneProgramToMyBankAsync(
+          { ...item, description: nextDesc },
+          { ownerId: currentUser.id, authorName: currentUser.name || 'ผู้ใช้งาน' }
+        )
+        setPublicPrograms((prev) =>
+          prev.map((p) => (p.id === item.id ? { ...p, cloneCount: (p.cloneCount || 0) + 1 } : p))
+        )
       } else {
         await cloneRiddleSetAsync(
           { ...item, description: nextDesc },
@@ -186,7 +240,9 @@ export default function CommunityHubPage({
             </button>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-sm">
-                {isSlides ? (
+                {isPrograms ? (
+                  <Code2 className="h-5 w-5" />
+                ) : isSlides ? (
                   <Presentation className="h-5 w-5" />
                 ) : isRiddle ? (
                   <Smile className="h-5 w-5" />
@@ -196,14 +252,18 @@ export default function CommunityHubPage({
               </div>
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-[#1C1917] sm:text-2xl">
-                  {isSlides
+                  {isPrograms
+                    ? 'คลังโปรแกรม แบ่งปัน'
+                    : isSlides
                     ? 'คลังสไลด์ แบ่งปัน'
                     : isRiddle
                     ? 'คลังคำถามกวนๆ แบ่งปัน'
                     : 'คลัง Quiz แบ่งปัน'}
                 </h1>
                 <p className="text-xs text-[#78716C]">
-                  {isSlides
+                  {isPrograms
+                    ? 'รวมโปรแกรมและเว็บแอปที่ทุกคนเปิดแบ่งปัน — กดทดลองรันและบันทึกเข้าคลังโปรแกรมของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง'
+                    : isSlides
                     ? 'รวมสไลด์รายวิชาที่ทุกคนเปิดแบ่งปัน — กดดูตัวอย่างและบันทึกเข้าคลังสไลด์ของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง'
                     : isRiddle
                     ? 'รวมชุดคำถามกวนๆ AI ที่ทุกคนเปิดแบ่งปัน — กดดูตัวอย่างและบันทึกเข้าคลังของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง'
@@ -215,17 +275,23 @@ export default function CommunityHubPage({
 
           <button
             type="button"
-            onClick={() => onNavigate(isSlides ? '/slides' : isRiddle ? '/riddle' : '/quiz')}
+            onClick={() =>
+              onNavigate(isPrograms ? '/programs' : isSlides ? '/slides' : isRiddle ? '/riddle' : '/quiz')
+            }
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-4 py-2 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
           >
-            {isSlides ? (
+            {isPrograms ? (
+              <Code2 className="h-3.5 w-3.5" />
+            ) : isSlides ? (
               <Presentation className="h-3.5 w-3.5" />
             ) : isRiddle ? (
               <Smile className="h-3.5 w-3.5" />
             ) : (
               <BookOpen className="h-3.5 w-3.5" />
             )}
-            {isSlides
+            {isPrograms
+              ? 'ไปที่โปรแกรมของฉัน'
+              : isSlides
               ? 'ไปที่สไลด์ของฉัน'
               : isRiddle
               ? 'ไปที่คลังคำถามกวนๆ ของฉัน'
@@ -238,7 +304,9 @@ export default function CommunityHubPage({
           <div className="inline-flex items-center gap-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-3.5 py-2 text-xs font-extrabold text-[#1B4332]">
             <Sparkles className="h-3.5 w-3.5" />
             <span>
-              {isSlides
+              {isPrograms
+                ? `โปรแกรมที่เปิดแบ่งปันทั้งหมด (${currentList.length} โปรแกรม)`
+                : isSlides
                 ? `รายวิชาสไลด์ที่เปิดแบ่งปันทั้งหมด (${currentList.length} รายวิชา)`
                 : isRiddle
                 ? `ชุดคำถามกวนๆ ที่เปิดแบ่งปันทั้งหมด (${currentList.length} ชุด)`
@@ -297,10 +365,16 @@ export default function CommunityHubPage({
           <div className="rounded-2xl border border-dashed border-[#D6D0C4] bg-[#FFFDF9] py-16 text-center">
             <Globe className="mx-auto mb-2 h-8 w-8 text-[#A8A29E]" />
             <div className="text-sm font-extrabold text-[#1C1917]">
-              {isSlides ? 'ยังไม่มีสไลด์รายวิชาที่ตรงกับการค้นหา' : 'ยังไม่มีชุดคำถามที่ตรงกับการค้นหา'}
+              {isPrograms
+                ? 'ยังไม่มีโปรแกรมที่ตรงกับการค้นหา'
+                : isSlides
+                ? 'ยังไม่มีสไลด์รายวิชาที่ตรงกับการค้นหา'
+                : 'ยังไม่มีชุดคำถามที่ตรงกับการค้นหา'}
             </div>
             <p className="mt-1 text-xs text-[#78716C]">
-              {isSlides
+              {isPrograms
+                ? 'ลองเปิดปุ่ม "แบ่งปันสาธารณะ" ในโปรแกรมของคุณเพื่อให้ทุกคนนำไปทดลองรันได้'
+                : isSlides
                 ? 'ลองเปิดปุ่ม "แบ่งปันสาธารณะ" ในรายวิชาสไลด์ของคุณเพื่อให้ทุกคนนำไปใช้ได้'
                 : 'ลองเปิดปุ่ม "แบ่งปันสาธารณะ" ในชุดคำถามของคุณเพื่อให้ทุกคนนำไปใช้ได้'}
             </p>
@@ -317,6 +391,12 @@ export default function CommunityHubPage({
                   ? item.questions?.length || 0
                   : item.items?.length || 0
               const unitLabel = activeTab === 'slides' ? 'สไลด์' : 'ข้อ'
+              const badgeText =
+                activeTab === 'programs'
+                  ? item.kind === 'link'
+                    ? 'WEB APP'
+                    : 'HTML/JS'
+                  : `${count} ${unitLabel}`
               const isSaved = Boolean(savedIds[item.id])
               const isMine = currentUser?.id && item.ownerId === currentUser.id
 
@@ -370,7 +450,7 @@ export default function CommunityHubPage({
                           <h3 className="text-sm font-extrabold leading-snug text-[#1C1917]">{item.title}</h3>
                         </div>
                         <span className="shrink-0 rounded-full bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-[#1B4332]">
-                          {count} {unitLabel}
+                          {badgeText}
                         </span>
                       </div>
 
@@ -406,7 +486,7 @@ export default function CommunityHubPage({
                         className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#57534E] transition hover:border-[#1B4332] hover:text-[#1B4332]"
                       >
                         <Eye className="h-3.5 w-3.5" />
-                        ดูตัวอย่าง
+                        {activeTab === 'programs' ? 'ทดลองรัน' : 'ดูตัวอย่าง'}
                       </button>
 
                       <button
@@ -475,7 +555,32 @@ export default function CommunityHubPage({
 
               {/* Preview List */}
               <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
-                {list.length === 0 ? (
+                {kind === 'programs' ? (
+                  <div className="h-[60vh] w-full overflow-hidden rounded-xl border border-[#D6D0C4] bg-white">
+                    {item.kind === 'link' ? (
+                      <iframe
+                        key={item.id}
+                        src={item.url}
+                        title={item.title}
+                        className="h-full w-full border-0"
+                        allowFullScreen
+                      />
+                    ) : item.htmlContent || previewHtmlCache[item.id] ? (
+                      <iframe
+                        key={item.id}
+                        srcDoc={item.htmlContent || previewHtmlCache[item.id]}
+                        title={item.title}
+                        sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                        className="h-full w-full border-0"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs font-bold text-[#78716C]">
+                        กำลังโหลดโปรแกรม...
+                      </div>
+                    )}
+                  </div>
+                ) : list.length === 0 ? (
                   <div className="py-10 text-center text-xs text-[#78716C]">
                     {kind === 'slides' ? 'ยังไม่มีสไลด์ในรายวิชานี้' : 'ยังไม่มีรายการคำถามในชุดนี้'}
                   </div>
@@ -564,7 +669,9 @@ export default function CommunityHubPage({
               {/* Modal Footer */}
               <div className="flex items-center justify-between gap-2 border-t border-[#EFECE4] bg-[#F7F5F0] px-5 py-3.5">
                 <span className="text-xs font-bold text-[#78716C]">
-                  ทั้งหมด {list.length} {kind === 'slides' ? 'สไลด์' : 'ข้อ'}
+                  {kind === 'programs'
+                    ? item.filename || 'เว็บโปรแกรม'
+                    : `ทั้งหมด ${list.length} ${kind === 'slides' ? 'สไลด์' : 'ข้อ'}`}
                 </span>
                 <div className="flex gap-2">
                   <button

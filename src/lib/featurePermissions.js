@@ -2,6 +2,7 @@ import {
   BookOpen,
   Clock,
   Cloud,
+  Code2,
   Dices,
   Disc,
   FileText,
@@ -74,12 +75,14 @@ export const MAIN_APP_FEATURES = [
   { id: 'quiz', category: 'app', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600', defaultMinLevel: 0 },
   { id: 'riddle', category: 'app', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด & ห้อง Lobby สด', icon: Smile, bg: 'from-amber-400 to-orange-600', defaultMinLevel: 0 },
   { id: 'slides', category: 'app', label: 'สไลด์ของฉัน', desc: 'สร้างและนำเสนอสไลด์ อัปโหลดภาพ หรือฝัง Canva / Google Slides', icon: Presentation, bg: 'from-emerald-400 to-cyan-600', defaultMinLevel: 0 },
+  { id: 'programs', category: 'app', label: 'โปรแกรมของฉัน', desc: 'เก็บและเปิดรันโปรแกรมที่เขียนไว้ (HTML/JS, จำลองเขียนโค้ด, เว็บแอป)', icon: Code2, bg: 'from-indigo-500 to-purple-700', defaultMinLevel: 0 },
 ]
 
 export const HUB_FEATURES = [
   { id: 'hub-quiz', category: 'hub', label: 'คลัง Quiz แบ่งปัน', desc: 'รวมชุดคำถาม Quiz ที่ทุกคนแบ่งปัน พร้อมเครดิตผู้สร้าง', icon: Globe, bg: 'from-teal-400 to-emerald-600', defaultMinLevel: 0 },
   { id: 'hub-riddle', category: 'hub', label: 'คลังคำถามกวนๆ แบ่งปัน', desc: 'รวมชุดคำถามกวนๆ AI ที่ทุกคนแบ่งปัน กดบันทึกเข้าคลังได้ทันที', icon: Sparkles, bg: 'from-violet-400 to-fuchsia-600', defaultMinLevel: 0 },
   { id: 'hub-slides', category: 'hub', label: 'คลังสไลด์ แบ่งปัน', desc: 'รวมสไลด์รายวิชาที่ทุกคนแบ่งปัน กดดูตัวอย่างและบันทึกเข้าคลังได้ทันที', icon: Presentation, bg: 'from-sky-400 to-indigo-600', defaultMinLevel: 0 },
+  { id: 'hub-programs', category: 'hub', label: 'คลังโปรแกรม แบ่งปัน', desc: 'รวมโปรแกรมและเว็บแอปที่ทุกคนแบ่งปัน กดทดลองรันและบันทึกเข้าคลังได้ทันที', icon: Code2, bg: 'from-purple-500 to-indigo-700', defaultMinLevel: 0 },
 ]
 
 export const CLOUD_FEATURES = [
