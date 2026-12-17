@@ -937,8 +937,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Modal: Create Subject */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => !creatingDeck && setShowCreateModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateDeck}
             className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
@@ -1022,8 +1026,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Modal: Add Text Slide */}
       {showTextModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => setShowTextModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleAddTextSlide}
             className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
@@ -1094,8 +1102,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Modal: Add Embed Link Slide */}
       {showEmbedModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => setShowEmbedModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleAddEmbedSlide}
             className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
@@ -1262,8 +1274,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Modal: Rename Slide */}
       {renameTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => setRenameTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleRenameSlideSubmit}
             className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >

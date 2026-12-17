@@ -1118,8 +1118,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Rename Modal */}
       {renameTarget && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => !renaming && setRenameTarget(null)}
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleRenameSubmit}
             className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-5 text-[#1C1917] shadow-2xl"
           >
@@ -1173,8 +1177,14 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Share My Public Drive Modal */}
       {showShareDriveModal && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-2xl">
+        <div
+          onClick={() => setShowShareDriveModal(false)}
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-2xl"
+          >
             <div className="flex items-center justify-between text-left">
               <div>
                 <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
@@ -1283,8 +1293,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Create Dropbox Folder Modal */}
       {showCreateDropboxModal && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => !creatingDropbox && setShowCreateDropboxModal(false)}
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateDropboxSubmit}
             className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
           >
@@ -1355,8 +1369,14 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Dropbox Submissions Gallery Modal */}
       {viewingDropbox && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-3 sm:p-5 backdrop-blur-xs">
-          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#F7F5F0] text-[#1C1917] shadow-2xl">
+        <div
+          onClick={() => setViewingDropbox(null)}
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-3 sm:p-5 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#F7F5F0] text-[#1C1917] shadow-2xl"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD2] bg-[#FFFDF9] px-5 py-3.5">
               <div>
                 <div className="flex items-center gap-2">
@@ -1554,8 +1574,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
       {/* Upload File Modal */}
       {showUploadModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => !uploading && setShowUploadModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleUploadSubmit}
             className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
           >

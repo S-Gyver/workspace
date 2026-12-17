@@ -570,8 +570,12 @@ export default function MyProgramsPage({ currentUser, onBackToBoard, onToast }) 
 
       {/* Modal: Add Program */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => !submitting && setShowAddModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleAddProgram}
             className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
@@ -848,8 +852,12 @@ export default function MyProgramsPage({ currentUser, onBackToBoard, onToast }) 
 
       {/* Rename Modal */}
       {renameTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={() => setRenameTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleRenameSubmit}
             className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
