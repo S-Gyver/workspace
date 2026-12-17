@@ -100,17 +100,23 @@ export function saveGeminiModel(model) {
 }
 
 export async function loadUserGeminiConfigAsync(ownerId) {
-  if (!supabase || !ownerId || ownerId === 'guest') return null
+  if (!supabase) return null
   try {
+    const keys = ownerId && ownerId !== 'guest'
+      ? [`riddle_ai_cfg_${ownerId}`, 'riddle_ai_global_cfg']
+      : ['riddle_ai_global_cfg']
     const { data, error } = await supabase
       .from('system_settings')
-      .select('value')
-      .eq('key', `riddle_ai_cfg_${ownerId}`)
-      .maybeSingle()
-    if (error || !data?.value) return null
-    const rawModel = data.value.model || 'gemini-3.5-flash-lite'
+      .select('key, value')
+      .in('key', keys)
+    if (error || !Array.isArray(data) || data.length === 0) return null
+    const personal = data.find((r) => r.key === `riddle_ai_cfg_${ownerId}`)?.value
+    const globalCfg = data.find((r) => r.key === 'riddle_ai_global_cfg')?.value
+    const chosen = personal?.apiKey ? personal : globalCfg
+    if (!chosen) return null
+    const rawModel = chosen.model || 'gemini-3.5-flash-lite'
     return {
-      apiKey: String(data.value.apiKey || '').trim(),
+      apiKey: String(chosen.apiKey || '').trim(),
       model: DEPRECATED_MODELS.has(rawModel) ? 'gemini-3.5-flash-lite' : rawModel,
     }
   } catch {
@@ -118,17 +124,22 @@ export async function loadUserGeminiConfigAsync(ownerId) {
   }
 }
 
-export async function saveUserGeminiConfigAsync(ownerId, { apiKey = '', model = 'gemini-3.5-flash-lite' }) {
+export async function saveUserGeminiConfigAsync(
+  ownerId,
+  { apiKey = '', model = 'gemini-3.5-flash-lite', saveAsGlobal = false }
+) {
   if (!supabase || !ownerId || ownerId === 'guest') return
+  const payload = {
+    apiKey: String(apiKey || '').trim(),
+    model: DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite'),
+  }
+  const now = new Date().toISOString()
   try {
-    await supabase.from('system_settings').upsert({
-      key: `riddle_ai_cfg_${ownerId}`,
-      value: {
-        apiKey: String(apiKey || '').trim(),
-        model: DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite'),
-      },
-      updated_at: new Date().toISOString(),
-    })
+    const rows = [{ key: `riddle_ai_cfg_${ownerId}`, value: payload, updated_at: now }]
+    if (saveAsGlobal) {
+      rows.push({ key: 'riddle_ai_global_cfg', value: payload, updated_at: now })
+    }
+    await supabase.from('system_settings').upsert(rows)
   } catch {
     // ignore
   }

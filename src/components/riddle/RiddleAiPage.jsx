@@ -111,9 +111,8 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
   const ownerId = currentUser?.id || 'guest'
   const authorName = currentUser?.name || 'ผู้ใช้งาน'
 
-  // ซิงก์ API Key + โมเดลของผู้ใช้จากฐานข้อมูล (ใช้ได้ทั้ง localhost และ GitHub Pages)
+  // ซิงก์ API Key + โมเดลจากฐานข้อมูล (ดึงส่วนตัวก่อน ถ้าไม่มีดึงค่ารวมของระบบ)
   useEffect(() => {
-    if (!ownerId || ownerId === 'guest') return
     let active = true
     loadUserGeminiConfigAsync(ownerId).then((cfg) => {
       if (!active || !cfg) return
@@ -325,7 +324,11 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
     saveGeminiModel(draftModel)
     setApiKey(cleanKey)
     setModel(draftModel)
-    await saveUserGeminiConfigAsync(ownerId, { apiKey: cleanKey, model: draftModel })
+    await saveUserGeminiConfigAsync(ownerId, {
+      apiKey: cleanKey,
+      model: draftModel,
+      saveAsGlobal: currentUser?.role === 'admin',
+    })
     setShowKeyModal(false)
     onToast?.(cleanKey ? 'บันทึก Google AI Studio API Key แล้ว (ซิงก์ข้ามอุปกรณ์อัตโนมัติ)' : 'ล้าง API Key แล้ว')
   }
