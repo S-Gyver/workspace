@@ -595,9 +595,18 @@ export default function CommunityHubPage({
                           {sl.kind === 'image' ? (
                             <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                           ) : sl.kind === 'html' ? (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-[#DBEAFE]/70 p-3 text-center text-[#1E40AF]">
-                              <Code2 className="mb-1 h-6 w-6" />
-                              <div className="line-clamp-2 text-[11px] font-extrabold text-[#1C1917]">
+                            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#FEE2E2]/80 p-3 text-center">
+                              <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F97316] to-[#DC2626] shadow-sm ring-2 ring-white/80">
+                                <svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" aria-hidden="true">
+                                  <path d="M5 3h22l-2 22-9 3-9-3L5 3z" fill="#E34F26" />
+                                  <path d="M16 5h9l-1.6 18.2L16 25.5V5z" fill="#EF652A" />
+                                  <path
+                                    d="M16 11.5h-4.7l.3 3.2H16v3.1h-4.1l.3 2.5 3.8 1.1v3.2l-6.6-1.9-.5-6.2h-.1l-.4-5.1L8 8.4h8v3.1zm0 0h5.4l.3-3.1H16v3.1zm0 6.3v3.2l3.8-1.1.4-4.2H16v2.1h2.1l-.2 2.1-1.9.5v-2.6z"
+                                    fill="#FFFFFF"
+                                  />
+                                </svg>
+                              </div>
+                              <div className="line-clamp-1 text-[11px] font-extrabold text-[#1C1917]">
                                 {sl.filename || sl.title}
                               </div>
                             </div>

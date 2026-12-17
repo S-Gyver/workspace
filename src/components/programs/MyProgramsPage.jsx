@@ -536,9 +536,20 @@ export default function MyProgramsPage({ currentUser, onBackToBoard, onToast }) 
                   }`}
                 >
                   {p.kind === 'link' ? (
-                    <Link2 className="mb-1.5 h-8 w-8" />
+                    <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-md">
+                      <Link2 className="h-6 w-6" />
+                    </div>
                   ) : (
-                    <Code2 className="mb-1.5 h-8 w-8 text-emerald-400" />
+                    <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#DC2626] shadow-md ring-2 ring-white/20">
+                      <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none" aria-hidden="true">
+                        <path d="M5 3h22l-2 22-9 3-9-3L5 3z" fill="#E34F26" />
+                        <path d="M16 5h9l-1.6 18.2L16 25.5V5z" fill="#EF652A" />
+                        <path
+                          d="M16 11.5h-4.7l.3 3.2H16v3.1h-4.1l.3 2.5 3.8 1.1v3.2l-6.6-1.9-.5-6.2h-.1l-.4-5.1L8 8.4h8v3.1zm0 0h5.4l.3-3.1H16v3.1zm0 6.3v3.2l3.8-1.1.4-4.2H16v2.1h2.1l-.2 2.1-1.9.5v-2.6z"
+                          fill="#FFFFFF"
+                        />
+                      </svg>
+                    </div>
                   )}
                   <div className="line-clamp-1 text-sm font-extrabold">{p.title}</div>
                   {p.filename && (
