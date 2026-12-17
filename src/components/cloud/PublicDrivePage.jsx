@@ -60,6 +60,23 @@ export default function PublicDrivePage() {
   const [switchingPin, setSwitchingPin] = useState(false)
 
   useEffect(() => {
+    const prevTitle = document.title
+    document.title = owner ? `S-Cloud • ${owner.name}` : 'S-Cloud'
+    let link = document.querySelector("link[rel~='icon']")
+    const prevHref = link?.getAttribute('href') || ''
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'icon'
+      document.head.appendChild(link)
+    }
+    link.href = sCloudLogo
+    return () => {
+      document.title = prevTitle
+      if (link && prevHref) link.setAttribute('href', prevHref)
+    }
+  }, [owner])
+
+  useEffect(() => {
     if (!pinParam && !uidParam) {
       setResolvedUid('')
       setOwner(null)
