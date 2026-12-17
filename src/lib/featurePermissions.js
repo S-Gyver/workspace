@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Mic,
   Pencil,
+  Presentation,
   QrCode,
   Shuffle,
   Smile,
@@ -72,6 +73,7 @@ export const MAIN_APP_FEATURES = [
   { id: 'classroom', category: 'app', label: 'ห้องเรียนของฉัน', desc: 'จัดการห้อง รายชื่อ เช็กชื่อ เก็บคะแนน และสมุดคะแนน', icon: Users, bg: 'from-blue-400 to-indigo-600', defaultMinLevel: 0 },
   { id: 'quiz', category: 'app', label: 'Gyver Quiz', desc: 'คลังคำถามกลาง & แบ่งปันชุดคำถาม', icon: BookOpen, bg: 'from-pink-400 to-rose-600', defaultMinLevel: 0 },
   { id: 'riddle', category: 'app', label: 'คำถามกวนๆ AI', desc: 'เกมตอบคำถามปลายเปิด & ห้อง Lobby สด', icon: Smile, bg: 'from-amber-400 to-orange-600', defaultMinLevel: 0 },
+  { id: 'slides', category: 'app', label: 'สไลด์ของฉัน', desc: 'สร้างและนำเสนอสไลด์ อัปโหลดภาพ หรือฝัง Canva / Google Slides', icon: Presentation, bg: 'from-emerald-400 to-cyan-600', defaultMinLevel: 0 },
 ]
 
 export const HUB_FEATURES = [

@@ -1,0 +1,860 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  ImagePlus,
+  Link2,
+  Maximize,
+  Play,
+  Plus,
+  Presentation,
+  Save,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react'
+import { supabase } from '../../lib/supabase'
+import {
+  CLOUDINARY_CONFIG,
+  compressImageToWebPBlobAsync,
+  getUserFolderSlug,
+} from '../../lib/scloudStore'
+
+const SLIDE_THEMES = [
+  { id: 'paper', label: 'กระดาษอุ่น', bg: 'bg-[#FFFDF9] text-[#1C1917]' },
+  { id: 'forest', label: 'เขียวเข้ม', bg: 'bg-[#1B4332] text-[#FFFDF9]' },
+  { id: 'slate', label: 'ดาร์กสเลต', bg: 'bg-[#0F172A] text-white' },
+  { id: 'amber', label: 'ครีมทอง', bg: 'bg-[#FEF3C7] text-[#78350F]' },
+]
+
+function slidesKey(userId) {
+  return `gyver_slides_${userId}`
+}
+
+async function loadUserSlidesAsync(userId) {
+  if (!supabase || !userId) return []
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', slidesKey(userId))
+    .maybeSingle()
+  if (error || !Array.isArray(data?.value)) return []
+  return data.value
+}
+
+async function saveUserSlidesAsync(userId, decks) {
+  if (!supabase || !userId) throw new Error('กรุณาเข้าสู่ระบบก่อนบันทึกสไลด์')
+  const { error } = await supabase.from('system_settings').upsert({
+    key: slidesKey(userId),
+    value: Array.isArray(decks) ? decks : [],
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+}
+
+function toEmbedSlideUrl(rawUrl = '') {
+  const url = String(rawUrl || '').trim()
+  if (!url) return ''
+  // Google Slides: /edit -> /embed
+  if (url.includes('docs.google.com/presentation')) {
+    return url.replace(/\/(edit|pub|preview).*$/i, '/embed?start=false&loop=false&delayms=3000')
+  }
+  // Canva: add ?embed if missing
+  if (url.includes('canva.com/design/')) {
+    if (url.includes('embed')) return url
+    const base = url.split('?')[0].replace(/\/(edit|watch)$/i, '/view')
+    return `${base}?embed`
+  }
+  return url
+}
+
+async function uploadSlideImageAsync(file, folder) {
+  const webp = await compressImageToWebPBlobAsync(file, { maxWidth: 1600, quality: 0.85 })
+  const formData = new FormData()
+  formData.append('file', webp, `${(file.name || 'slide').replace(/\.[^/.]+$/, '')}.webp`)
+  formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset)
+  formData.append('folder', folder)
+  const resp = await fetch(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CONFIG.cloudName)}/image/upload`,
+    { method: 'POST', body: formData }
+  )
+  const json = await resp.json()
+  if (!resp.ok || !json.secure_url) {
+    throw new Error(json?.error?.message || 'อัปโหลดภาพสไลด์ไม่สำเร็จ')
+  }
+  return json.secure_url
+}
+
+export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
+  const userId = currentUser?.id || ''
+  const userSlug = useMemo(() => getUserFolderSlug(currentUser), [currentUser])
+  const fileInputRef = useRef(null)
+
+  const [decks, setDecks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [selectedId, setSelectedId] = useState('')
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [uploadingImg, setUploadingImg] = useState(false)
+
+  // Modals
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newDesc, setNewDesc] = useState('')
+
+  const [showTextModal, setShowTextModal] = useState(false)
+  const [textHeading, setTextHeading] = useState('')
+  const [textBody, setTextBody] = useState('')
+  const [textTheme, setTextTheme] = useState('forest')
+
+  const [showEmbedModal, setShowEmbedModal] = useState(false)
+  const [embedUrl, setEmbedUrl] = useState('')
+  const [embedLabel, setEmbedLabel] = useState('')
+
+  // Presenter mode
+  const [presenting, setPresenting] = useState(false)
+  const [presentIdx, setPresentIdx] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    loadUserSlidesAsync(userId)
+      .then((list) => {
+        if (!active) return
+        setDecks(list)
+        if (list.length > 0) setSelectedId(list[0].id)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [userId])
+
+  const activeDeck = useMemo(
+    () => decks.find((d) => d.id === selectedId) || null,
+    [decks, selectedId]
+  )
+
+  const persistDecks = async (nextDecks, toastMsg) => {
+    setSaving(true)
+    try {
+      await saveUserSlidesAsync(userId, nextDecks)
+      setDecks(nextDecks)
+      if (toastMsg) onToast?.(toastMsg)
+    } catch (err) {
+      onToast?.(err?.message || 'บันทึกสไลด์ไม่สำเร็จ')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Keyboard navigation in Presenter Mode
+  useEffect(() => {
+    if (!presenting || !activeDeck) return
+    const total = activeDeck.slides?.length || 0
+    const onKey = (e) => {
+      if (e.key === 'Escape') setPresenting(false)
+      else if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault()
+        setPresentIdx((i) => Math.min(total - 1, i + 1))
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        setPresentIdx((i) => Math.max(0, i - 1))
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [presenting, activeDeck])
+
+  const handleCreateDeck = async (e) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    const created = {
+      id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: newTitle.trim(),
+      description: newDesc.trim(),
+      slides: [],
+      updatedAt: new Date().toISOString(),
+    }
+    const next = [created, ...decks]
+    await persistDecks(next, `สร้างชุดสไลด์ "${created.title}" แล้ว`)
+    setSelectedId(created.id)
+    setNewTitle('')
+    setNewDesc('')
+    setShowCreateModal(false)
+    setMobileSidebarOpen(false)
+  }
+
+  const handleDeleteDeck = async (deck) => {
+    if (!window.confirm(`ลบชุดสไลด์ "${deck.title}"?`)) return
+    const next = decks.filter((d) => d.id !== deck.id)
+    await persistDecks(next, `ลบชุดสไลด์ "${deck.title}" แล้ว`)
+    if (selectedId === deck.id) setSelectedId(next[0]?.id || '')
+  }
+
+  const appendSlidesToActive = async (newSlides, toastMsg) => {
+    if (!activeDeck) return
+    const next = decks.map((d) =>
+      d.id === activeDeck.id
+        ? { ...d, slides: [...(d.slides || []), ...newSlides], updatedAt: new Date().toISOString() }
+        : d
+    )
+    await persistDecks(next, toastMsg)
+  }
+
+  const handleUploadImages = async (fileList) => {
+    if (!activeDeck || !fileList?.length) return
+    setUploadingImg(true)
+    try {
+      const folder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}/slides`
+      const createdSlides = []
+      for (const f of Array.from(fileList)) {
+        const url = await uploadSlideImageAsync(f, folder)
+        createdSlides.push({
+          id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'image',
+          title: f.name.replace(/\.[^/.]+$/, ''),
+          url,
+        })
+      }
+      await appendSlidesToActive(createdSlides, `เพิ่มภาพสไลด์ ${createdSlides.length} หน้าแล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'อัปโหลดภาพสไลด์ไม่สำเร็จ')
+    } finally {
+      setUploadingImg(false)
+    }
+  }
+
+  const handleAddTextSlide = async (e) => {
+    e.preventDefault()
+    if (!textHeading.trim() && !textBody.trim()) return
+    await appendSlidesToActive(
+      [
+        {
+          id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'text',
+          title: textHeading.trim(),
+          body: textBody.trim(),
+          theme: textTheme,
+        },
+      ],
+      'เพิ่มสไลด์ข้อความแล้ว'
+    )
+    setTextHeading('')
+    setTextBody('')
+    setShowTextModal(false)
+  }
+
+  const handleAddEmbedSlide = async (e) => {
+    e.preventDefault()
+    if (!embedUrl.trim()) return
+    const cleanUrl = /^https?:\/\//i.test(embedUrl.trim()) ? embedUrl.trim() : `https://${embedUrl.trim()}`
+    await appendSlidesToActive(
+      [
+        {
+          id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'embed',
+          title: embedLabel.trim() || 'สไลด์ออนไลน์',
+          url: toEmbedSlideUrl(cleanUrl),
+          rawUrl: cleanUrl,
+        },
+      ],
+      'เพิ่มสไลด์ลิงก์ฝังแล้ว'
+    )
+    setEmbedUrl('')
+    setEmbedLabel('')
+    setShowEmbedModal(false)
+  }
+
+  const handleDeleteSlide = async (slideId) => {
+    if (!activeDeck) return
+    const next = decks.map((d) =>
+      d.id === activeDeck.id
+        ? { ...d, slides: (d.slides || []).filter((s) => s.id !== slideId), updatedAt: new Date().toISOString() }
+        : d
+    )
+    await persistDecks(next, 'ลบหน้าสไลด์แล้ว')
+  }
+
+  const handleMoveSlide = async (idx, dir) => {
+    if (!activeDeck) return
+    const list = [...(activeDeck.slides || [])]
+    const target = idx + dir
+    if (target < 0 || target >= list.length) return
+    ;[list[idx], list[target]] = [list[target], list[idx]]
+    const next = decks.map((d) => (d.id === activeDeck.id ? { ...d, slides: list } : d))
+    await persistDecks(next)
+  }
+
+  const startPresent = (idx = 0) => {
+    if (!activeDeck?.slides?.length) {
+      onToast?.('กรุณาเพิ่มหน้าสไลด์อย่างน้อย 1 หน้าก่อนนำเสนอ')
+      return
+    }
+    setPresentIdx(idx)
+    setPresenting(true)
+  }
+
+  const activeSlide = activeDeck?.slides?.[presentIdx] || null
+
+  return (
+    <div className="fixed inset-0 top-14 z-30 flex bg-[#F7F5F0] text-[#1C1917] select-text">
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 top-14 z-30 bg-black/45 backdrop-blur-xs md:hidden"
+        />
+      )}
+
+      {/* Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 top-14 z-40 flex w-[85vw] max-w-xs shrink-0 flex-col border-r border-[#E2DDD2] bg-[#EFECE4] shadow-2xl transition-transform duration-200 md:static md:w-72 md:translate-x-0 md:shadow-none ${
+          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-[#E2DDD2] px-4 py-3.5">
+          <button
+            type="button"
+            onClick={onBackToBoard}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] hover:text-[#1C1917]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            กลับหน้ากระดาน
+          </button>
+          <span className="rounded bg-[#1B4332] px-2 py-0.5 text-[10px] font-bold text-[#FFFDF9]">
+            สไลด์ของฉัน
+          </span>
+        </div>
+
+        <div className="p-3">
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            สร้างชุดสไลด์ใหม่
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-4">
+          {loading ? (
+            <div className="py-10 text-center text-xs text-[#78716C]">กำลังโหลดสไลด์...</div>
+          ) : decks.length === 0 ? (
+            <div className="py-10 text-center text-xs text-[#78716C]">ยังไม่มีชุดสไลด์</div>
+          ) : (
+            decks.map((d) => {
+              const active = d.id === selectedId
+              return (
+                <div
+                  key={d.id}
+                  onClick={() => {
+                    setSelectedId(d.id)
+                    setMobileSidebarOpen(false)
+                  }}
+                  className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                    active
+                      ? 'border-[#1B4332] bg-[#FFFDF9] shadow-xs'
+                      : 'border-transparent hover:bg-[#E6E2D8]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-extrabold text-[#1C1917]">{d.title}</div>
+                    <div className="text-[10px] text-[#78716C]">{d.slides?.length || 0} หน้า</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleDeleteDeck(d)
+                    }}
+                    className="rounded p-1 text-[#A8A29E] opacity-0 hover:bg-[#FEE2E2] hover:text-[#991B1B] group-hover:opacity-100"
+                    title="ลบชุดสไลด์"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 md:py-7">
+        {/* Mobile Top Bar */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DDD2] pb-3 md:hidden">
+          <button
+            type="button"
+            onClick={onBackToBoard}
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#57534E]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> กลับกระดาน
+          </button>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-3 py-1.5 text-xs font-bold text-[#1B4332]"
+            >
+              <Presentation className="h-3.5 w-3.5" />
+              ชุดสไลด์ ({decks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1B4332] px-2.5 py-1.5 text-xs font-bold text-[#FFFDF9]"
+            >
+              <Plus className="h-3.5 w-3.5" /> สร้าง
+            </button>
+          </div>
+        </div>
+
+        {!activeDeck ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] px-6 py-14 text-center">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E6F0EA] text-[#1B4332]">
+              <Presentation className="h-7 w-7" />
+            </div>
+            <h2 className="text-base font-extrabold text-[#1C1917]">สไลด์ของฉัน</h2>
+            <p className="mt-1 text-xs text-[#78716C]">
+              สร้างชุดสไลด์นำเสนอ อัปโหลดภาพสไลด์ (แปลง WebP อัตโนมัติ) หรือฝังลิงก์ Canva / Google Slides เพื่อนำเสนอเต็มจอได้ทันที
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+            >
+              <Plus className="h-4 w-4" />
+              สร้างชุดสไลด์แรก
+            </button>
+          </div>
+        ) : (
+          <div className="mx-auto max-w-5xl space-y-5">
+            {/* Deck Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+              <div>
+                <h1 className="text-xl font-extrabold text-[#1C1917]">{activeDeck.title}</h1>
+                {activeDeck.description && (
+                  <p className="mt-0.5 text-xs text-[#78716C]">{activeDeck.description}</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={uploadingImg}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                >
+                  <ImagePlus className="h-3.5 w-3.5 text-[#1B4332]" />
+                  {uploadingImg ? 'กำลังอัปโหลด...' : 'เพิ่มภาพสไลด์'}
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    handleUploadImages(e.target.files)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTextModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                >
+                  <Type className="h-3.5 w-3.5 text-[#1B4332]" />
+                  สไลด์ข้อความ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEmbedModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                >
+                  <Link2 className="h-3.5 w-3.5 text-[#1B4332]" />
+                  ฝังลิงก์ Canva / Slides
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeDeck.slides?.length}
+                  onClick={() => startPresent(0)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-45"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  นำเสนอเต็มจอ
+                </button>
+              </div>
+            </div>
+
+            {/* Slides Grid */}
+            {!activeDeck.slides?.length ? (
+              <div className="rounded-2xl border border-dashed border-[#D6D0C4] bg-[#FFFDF9] py-16 text-center">
+                <Presentation className="mx-auto mb-2 h-8 w-8 text-[#A8A29E]" />
+                <div className="text-sm font-extrabold text-[#1C1917]">ยังไม่มีหน้าสไลด์ในชุดนี้</div>
+                <p className="mt-1 text-xs text-[#78716C]">
+                  กด "เพิ่มภาพสไลด์", "สไลด์ข้อความ", หรือ "ฝังลิงก์ Canva / Slides" ด้านบนได้เลย
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {activeDeck.slides.map((sl, idx) => {
+                  const themeMeta = SLIDE_THEMES.find((t) => t.id === sl.theme) || SLIDE_THEMES[0]
+                  return (
+                    <div
+                      key={sl.id}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => startPresent(idx)}
+                        className="relative aspect-video w-full overflow-hidden bg-[#1C1917] text-left"
+                        title="คลิกเพื่อเริ่มนำเสนอจากหน้านี้"
+                      >
+                        {sl.kind === 'image' ? (
+                          <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
+                        ) : sl.kind === 'embed' ? (
+                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#E6F0EA] p-4 text-center text-[#1B4332]">
+                            <Link2 className="mb-1.5 h-8 w-8" />
+                            <div className="text-xs font-extrabold">{sl.title}</div>
+                            <div className="mt-0.5 max-w-full truncate font-mono text-[10px] opacity-75">
+                              {sl.rawUrl || sl.url}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className={`flex h-full w-full flex-col justify-center p-4 ${themeMeta.bg}`}>
+                            <div className="line-clamp-2 text-sm font-extrabold">{sl.title}</div>
+                            {sl.body && (
+                              <div className="mt-1 line-clamp-3 whitespace-pre-line text-[11px] opacity-85">
+                                {sl.body}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                          #{idx + 1}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-[#EFECE4] px-3 py-2 text-[11px]">
+                        <span className="truncate font-bold text-[#57534E]">{sl.title || `หน้า ${idx + 1}`}</span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || saving}
+                            onClick={() => handleMoveSlide(idx, -1)}
+                            className="rounded p-1 text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-30"
+                            title="เลื่อนขึ้น"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === activeDeck.slides.length - 1 || saving}
+                            onClick={() => handleMoveSlide(idx, 1)}
+                            className="rounded p-1 text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-30"
+                            title="เลื่อนลง"
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSlide(sl.id)}
+                            className="rounded p-1 text-[#991B1B] hover:bg-[#FEE2E2]"
+                            title="ลบหน้านี้"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Modal: Create Deck */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleCreateDeck}
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">สร้างชุดสไลด์ใหม่</h3>
+              <button type="button" onClick={() => setShowCreateModal(false)} className="text-[#78716C]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อชุดสไลด์ *</label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="เช่น บทที่ 1 พื้นฐานคอมพิวเตอร์"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">คำอธิบายสั้นๆ (ไม่บังคับ)</label>
+              <input
+                type="text"
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="รายละเอียดเพิ่มเติม..."
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9]"
+              >
+                สร้างชุดสไลด์
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Add Text Slide */}
+      {showTextModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleAddTextSlide}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">เพิ่มสไลด์ข้อความ</h3>
+              <button type="button" onClick={() => setShowTextModal(false)} className="text-[#78716C]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">หัวข้อสไลด์ *</label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={textHeading}
+                onChange={(e) => setTextHeading(e.target.value)}
+                placeholder="เช่น หัวข้อหลักวันนี้"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">เนื้อหา / ประเด็นสำคัญ</label>
+              <textarea
+                rows={4}
+                value={textBody}
+                onChange={(e) => setTextBody(e.target.value)}
+                placeholder="- ประเด็นที่ 1&#10;- ประเด็นที่ 2"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-[#57534E]">ธีมสีพื้นหลัง</label>
+              <div className="grid grid-cols-4 gap-2">
+                {SLIDE_THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTextTheme(t.id)}
+                    className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition ${t.bg} ${
+                      textTheme === t.id ? 'ring-2 ring-[#1B4332] ring-offset-1' : 'border-[#D6D0C4]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTextModal(false)}
+                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9]"
+              >
+                <Save className="h-3.5 w-3.5" />
+                เพิ่มสไลด์
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Add Embed Link Slide */}
+      {showEmbedModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleAddEmbedSlide}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">ฝังลิงก์ Canva / Google Slides</h3>
+              <button type="button" onClick={() => setShowEmbedModal(false)} className="text-[#78716C]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อหน้าสไลด์</label>
+              <input
+                type="text"
+                value={embedLabel}
+                onChange={(e) => setEmbedLabel(e.target.value)}
+                placeholder="เช่น สไลด์ Canva บทที่ 1"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ลิงก์สไลด์ (URL) *</label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={embedUrl}
+                onChange={(e) => setEmbedUrl(e.target.value)}
+                placeholder="https://www.canva.com/design/... หรือ https://docs.google.com/presentation/..."
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowEmbedModal(false)}
+                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9]"
+              >
+                เพิ่มสไลด์ฝัง
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Fullscreen Presenter Overlay */}
+      {presenting && activeSlide && (
+        <div className="fixed inset-0 z-[120] flex flex-col bg-[#0F172A] text-white">
+          <div className="flex items-center justify-between border-b border-white/10 bg-black/40 px-4 py-2.5 text-xs">
+            <div className="flex items-center gap-2 font-bold">
+              <span>{activeDeck.title}</span>
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px]">
+                {presentIdx + 1} / {activeDeck.slides.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {activeSlide.kind === 'embed' && (
+                <a
+                  href={activeSlide.rawUrl || activeSlide.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
+                  else document.exitFullscreen?.()
+                }}
+                className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
+                title="เต็มจอ"
+              >
+                <Maximize className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPresenting(false)}
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-bold hover:bg-rose-700"
+              >
+                <X className="h-3.5 w-3.5" /> ออก (Esc)
+              </button>
+            </div>
+          </div>
+
+          <div className="relative flex flex-1 items-center justify-center overflow-hidden p-4 sm:p-8">
+            {activeSlide.kind === 'image' ? (
+              <img
+                src={activeSlide.url}
+                alt={activeSlide.title}
+                className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
+              />
+            ) : activeSlide.kind === 'embed' ? (
+              <iframe
+                src={activeSlide.url}
+                title={activeSlide.title}
+                className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
+                allowFullScreen
+              />
+            ) : (
+              (() => {
+                const tm = SLIDE_THEMES.find((t) => t.id === activeSlide.theme) || SLIDE_THEMES[0]
+                return (
+                  <div
+                    className={`flex h-full max-h-[82vh] w-full max-w-5xl flex-col justify-center rounded-3xl p-8 shadow-2xl sm:p-16 ${tm.bg}`}
+                  >
+                    <h2 className="text-3xl font-black leading-tight sm:text-5xl">{activeSlide.title}</h2>
+                    {activeSlide.body && (
+                      <p className="mt-6 whitespace-pre-line text-lg leading-relaxed opacity-90 sm:text-2xl">
+                        {activeSlide.body}
+                      </p>
+                    )}
+                  </div>
+                )
+              })()
+            )}
+
+            {/* Prev / Next Arrows */}
+            <button
+              type="button"
+              disabled={presentIdx <= 0}
+              onClick={() => setPresentIdx((i) => Math.max(0, i - 1))}
+              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
+            >
+              <ChevronLeft className="h-6 w-6" />
+            </button>
+            <button
+              type="button"
+              disabled={presentIdx >= activeDeck.slides.length - 1}
+              onClick={() => setPresentIdx((i) => Math.min(activeDeck.slides.length - 1, i + 1))}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-3 text-white transition hover:bg-black/80 disabled:opacity-20"
+            >
+              <ChevronRight className="h-6 w-6" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

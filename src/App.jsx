@@ -20,6 +20,7 @@ import CommunityHubPage from './components/hub/CommunityHubPage'
 import SCloudPage from './components/cloud/SCloudPage'
 import SCloudDownloadPage from './components/cloud/SCloudDownloadPage'
 import PublicDrivePage from './components/cloud/PublicDrivePage'
+import MySlidesPage from './components/slides/MySlidesPage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -123,6 +124,8 @@ export default function App() {
     ? 'upgrade'
     : location.pathname.startsWith('/hub')
     ? 'hub'
+    : location.pathname.startsWith('/slides')
+    ? 'slides'
     : location.pathname.startsWith('/s-cloud')
     ? 's-cloud'
     : location.pathname.startsWith('/quiz')
@@ -349,6 +352,10 @@ export default function App() {
   }
 
   const handleSelectApp = (appName, appId) => {
+    if (appId === 'slides' || appName === 'สไลด์ของฉัน') {
+      openMemberFeature('สไลด์ของฉัน', '/slides', 'slides')
+      return
+    }
     if (appId === 's-cloud' || appName === 'S-Cloud คลังไฟล์') {
       openMemberFeature('S-Cloud คลังไฟล์', '/s-cloud', 's-cloud')
       return
@@ -544,6 +551,15 @@ export default function App() {
           currentUser={user}
           onBackToBoard={() => navigate('/?board=1')}
           onNavigate={(path) => navigate(path)}
+          onToast={showToast}
+        />
+      )}
+
+      {/* My Slides Overlay */}
+      {activeView === 'slides' && user && (
+        <MySlidesPage
+          currentUser={user}
+          onBackToBoard={() => navigate('/?board=1')}
           onToast={showToast}
         />
       )}
