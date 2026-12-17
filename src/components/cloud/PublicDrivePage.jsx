@@ -13,6 +13,7 @@ import {
   Globe,
   HardDrive,
   KeyRound,
+  LogOut,
   Package,
   Search,
   Sparkles,
@@ -307,6 +308,18 @@ export default function PublicDrivePage() {
                     PIN {pinParam}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinInput('')
+                    setSearchParams({})
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#EAB8B8] bg-[#FEE2E2]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[#991B1B] transition hover:bg-[#FEE2E2]"
+                  title="ออกจากไดร์นี้กลับไปหน้ากรอกรหัส"
+                >
+                  <LogOut className="h-3 w-3" />
+                  Logout
+                </button>
               </div>
               <p className="mt-0.5 text-xs text-[#78716C]">
                 คลิกที่ไอคอนเพื่อเปิดเว็บหรือดาวน์โหลดไฟล์ได้ทันที ({files.length} รายการ)
