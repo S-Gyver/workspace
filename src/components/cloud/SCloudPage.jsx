@@ -1079,6 +1079,15 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 เปิดหน้ากรอกรหัสไดร์
               </a>
             </div>
+
+            <a
+              href="./Install-S-Cloud-Shortcut.bat"
+              download="Install-S-Cloud-Shortcut.bat"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] py-2 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              ดาวน์โหลดตัวสร้างไอคอนหน้าจอ Desktop (.bat)
+            </a>
           </div>
         </div>
       )}
