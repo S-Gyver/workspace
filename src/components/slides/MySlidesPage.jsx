@@ -3,7 +3,10 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  CloudUpload,
+  Download,
   ExternalLink,
+  FileText,
   ImagePlus,
   Link2,
   Maximize,
@@ -19,7 +22,10 @@ import { supabase } from '../../lib/supabase'
 import {
   CLOUDINARY_CONFIG,
   compressImageToWebPBlobAsync,
+  downloadAndReassembleFileAsync,
+  formatBytes,
   getUserFolderSlug,
+  uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
 
 const SLIDE_THEMES = [
@@ -87,10 +93,52 @@ async function uploadSlideImageAsync(file, folder) {
   return json.secure_url
 }
 
+async function uploadAnySlideFileAsync(file, folder) {
+  const name = file.name || 'slide'
+  const isImg = file.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name)
+  if (isImg) {
+    const url = await uploadSlideImageAsync(file, folder)
+    return {
+      id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'image',
+      title: name.replace(/\.[^/.]+$/, ''),
+      filename: name,
+      url,
+      bytes: file.size || 0,
+    }
+  }
+
+  // PDF, PPTX, PPT หรือไฟล์นำเสนออื่นๆ
+  const uploaded = await uploadFileToCloudAsync(file, { folder })
+  const isPpt = /\.(pptx?|odp)$/i.test(name)
+  const isPdf = /\.pdf$/i.test(name)
+  const embedPreviewUrl =
+    !uploaded.isMultiPart && uploaded.url
+      ? isPpt
+        ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(uploaded.url)}`
+        : isPdf
+        ? `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(uploaded.url)}`
+        : ''
+      : ''
+
+  return {
+    id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    kind: 'file',
+    title: name.replace(/\.[^/.]+$/, ''),
+    filename: name,
+    url: uploaded.url,
+    embedUrl: embedPreviewUrl,
+    isMultiPart: Boolean(uploaded.isMultiPart),
+    parts: uploaded.parts || [],
+    bytes: uploaded.bytes || file.size || 0,
+  }
+}
+
 export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   const userId = currentUser?.id || ''
   const userSlug = useMemo(() => getUserFolderSlug(currentUser), [currentUser])
   const fileInputRef = useRef(null)
+  const createFileInputRef = useRef(null)
 
   const [decks, setDecks] = useState([])
   const [loading, setLoading] = useState(true)
@@ -103,6 +151,9 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
+  const [newFiles, setNewFiles] = useState([])
+  const [newLinkUrl, setNewLinkUrl] = useState('')
+  const [creatingDeck, setCreatingDeck] = useState(false)
 
   const [showTextModal, setShowTextModal] = useState(false)
   const [textHeading, setTextHeading] = useState('')
@@ -172,21 +223,53 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleCreateDeck = async (e) => {
     e.preventDefault()
-    if (!newTitle.trim()) return
-    const created = {
-      id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: newTitle.trim(),
-      description: newDesc.trim(),
-      slides: [],
-      updatedAt: new Date().toISOString(),
+    if (!newTitle.trim() || creatingDeck) return
+    setCreatingDeck(true)
+    try {
+      const initialSlides = []
+      const folder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}/slides`
+
+      if (newFiles.length > 0) {
+        for (const f of newFiles) {
+          const sl = await uploadAnySlideFileAsync(f, folder)
+          initialSlides.push(sl)
+        }
+      }
+
+      if (newLinkUrl.trim()) {
+        const cleanUrl = /^https?:\/\//i.test(newLinkUrl.trim())
+          ? newLinkUrl.trim()
+          : `https://${newLinkUrl.trim()}`
+        initialSlides.push({
+          id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'embed',
+          title: newTitle.trim(),
+          url: toEmbedSlideUrl(cleanUrl),
+          rawUrl: cleanUrl,
+        })
+      }
+
+      const created = {
+        id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: newTitle.trim(),
+        description: newDesc.trim(),
+        slides: initialSlides,
+        updatedAt: new Date().toISOString(),
+      }
+      const next = [created, ...decks]
+      await persistDecks(next, `สร้างชุดสไลด์ "${created.title}" เรียบร้อยแล้ว`)
+      setSelectedId(created.id)
+      setNewTitle('')
+      setNewDesc('')
+      setNewFiles([])
+      setNewLinkUrl('')
+      setShowCreateModal(false)
+      setMobileSidebarOpen(false)
+    } catch (err) {
+      onToast?.(err?.message || 'สร้างชุดสไลด์ไม่สำเร็จ')
+    } finally {
+      setCreatingDeck(false)
     }
-    const next = [created, ...decks]
-    await persistDecks(next, `สร้างชุดสไลด์ "${created.title}" แล้ว`)
-    setSelectedId(created.id)
-    setNewTitle('')
-    setNewDesc('')
-    setShowCreateModal(false)
-    setMobileSidebarOpen(false)
   }
 
   const handleDeleteDeck = async (deck) => {
@@ -213,17 +296,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
       const folder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}/slides`
       const createdSlides = []
       for (const f of Array.from(fileList)) {
-        const url = await uploadSlideImageAsync(f, folder)
-        createdSlides.push({
-          id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          kind: 'image',
-          title: f.name.replace(/\.[^/.]+$/, ''),
-          url,
-        })
+        const sl = await uploadAnySlideFileAsync(f, folder)
+        createdSlides.push(sl)
       }
-      await appendSlidesToActive(createdSlides, `เพิ่มภาพสไลด์ ${createdSlides.length} หน้าแล้ว`)
+      await appendSlidesToActive(createdSlides, `เพิ่มไฟล์/สไลด์ ${createdSlides.length} รายการแล้ว`)
     } catch (err) {
-      onToast?.(err?.message || 'อัปโหลดภาพสไลด์ไม่สำเร็จ')
+      onToast?.(err?.message || 'อัปโหลดไฟล์สไลด์ไม่สำเร็จ')
     } finally {
       setUploadingImg(false)
     }
@@ -451,12 +529,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
                 >
                   <ImagePlus className="h-3.5 w-3.5 text-[#1B4332]" />
-                  {uploadingImg ? 'กำลังอัปโหลด...' : 'เพิ่มภาพสไลด์'}
+                  {uploadingImg ? 'กำลังอัปโหลด...' : 'เพิ่มไฟล์ / ภาพสไลด์'}
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf,.ppt,.pptx,.odp"
                   multiple
                   onChange={(e) => {
                     handleUploadImages(e.target.files)
@@ -518,6 +596,14 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                       >
                         {sl.kind === 'image' ? (
                           <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
+                        ) : sl.kind === 'file' ? (
+                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#FEF3C7]/60 p-4 text-center text-[#92400E]">
+                            <FileText className="mb-1.5 h-8 w-8" />
+                            <div className="line-clamp-2 text-xs font-extrabold text-[#1C1917]">{sl.filename || sl.title}</div>
+                            {sl.bytes > 0 && (
+                              <div className="mt-0.5 font-mono text-[10px] opacity-80">{formatBytes(sl.bytes)}</div>
+                            )}
+                          </div>
                         ) : sl.kind === 'embed' ? (
                           <div className="flex h-full w-full flex-col items-center justify-center bg-[#E6F0EA] p-4 text-center text-[#1B4332]">
                             <Link2 className="mb-1.5 h-8 w-8" />
@@ -581,16 +667,21 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
         )}
       </main>
 
-      {/* Modal: Create Deck */}
+      {/* Modal: Create Deck (รองรับแนบไฟล์สไลด์และ/หรือวางลิงก์ได้ทันที) */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleCreateDeck}
-            className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-[#1B4332]">สร้างชุดสไลด์ใหม่</h3>
-              <button type="button" onClick={() => setShowCreateModal(false)} className="text-[#78716C]">
+              <button
+                type="button"
+                disabled={creatingDeck}
+                onClick={() => setShowCreateModal(false)}
+                className="text-[#78716C]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -606,6 +697,68 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
               />
             </div>
+
+            {/* แนบไฟล์สไลด์ (PDF / PPTX / รูปภาพ) */}
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">
+                แนบไฟล์สไลด์ (PDF / PowerPoint / รูปภาพ • ไม่บังคับ)
+              </label>
+              <div
+                onClick={() => !creatingDeck && createFileInputRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const dropped = Array.from(e.dataTransfer?.files || [])
+                  if (dropped.length) {
+                    setNewFiles(dropped)
+                    if (!newTitle.trim()) setNewTitle(dropped[0].name.replace(/\.[^/.]+$/, ''))
+                  }
+                }}
+                className="cursor-pointer rounded-xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] p-4 text-center transition hover:border-[#1B4332]"
+              >
+                <input
+                  ref={createFileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.ppt,.pptx,.odp"
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files || [])
+                    if (picked.length) {
+                      setNewFiles(picked)
+                      if (!newTitle.trim()) setNewTitle(picked[0].name.replace(/\.[^/.]+$/, ''))
+                    }
+                  }}
+                  className="hidden"
+                />
+                <CloudUpload className="mx-auto mb-1 h-6 w-6 text-[#1B4332]" />
+                {newFiles.length > 0 ? (
+                  <div className="text-xs font-extrabold text-[#1B4332]">
+                    เลือกแล้ว {newFiles.length} ไฟล์ ({newFiles[0].name}
+                    {newFiles.length > 1 ? ` +${newFiles.length - 1}` : ''})
+                  </div>
+                ) : (
+                  <div className="text-[11px] font-bold text-[#57534E]">
+                    ลากไฟล์มาวาง หรือคลิกเลือกไฟล์ (.pptx, .pdf, รูปภาพ)
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* วางลิงก์สไลด์ */}
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-[#57534E]">
+                <Link2 className="h-3.5 w-3.5 text-[#1B4332]" />
+                หรือวางลิงก์สไลด์ (Canva / Google Slides / เว็บ • ไม่บังคับ)
+              </label>
+              <input
+                type="text"
+                value={newLinkUrl}
+                onChange={(e) => setNewLinkUrl(e.target.value)}
+                placeholder="https://www.canva.com/design/... หรือ https://docs.google.com/presentation/..."
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+
             <div>
               <label className="mb-1 block text-xs font-bold text-[#57534E]">คำอธิบายสั้นๆ (ไม่บังคับ)</label>
               <input
@@ -619,6 +772,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={creatingDeck}
                 onClick={() => setShowCreateModal(false)}
                 className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
               >
@@ -626,9 +780,10 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9]"
+                disabled={creatingDeck || !newTitle.trim()}
+                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] disabled:opacity-50"
               >
-                สร้างชุดสไลด์
+                {creatingDeck ? 'กำลังอัปโหลดและสร้าง...' : 'สร้างชุดสไลด์'}
               </button>
             </div>
           </form>
@@ -810,6 +965,31 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 alt={activeSlide.title}
                 className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
               />
+            ) : activeSlide.kind === 'file' ? (
+              activeSlide.embedUrl ? (
+                <iframe
+                  src={activeSlide.embedUrl}
+                  title={activeSlide.title}
+                  className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
+                  allowFullScreen
+                />
+              ) : (
+                <div className="max-w-md space-y-4 rounded-2xl border border-white/15 bg-white/10 p-8 text-center backdrop-blur-md">
+                  <FileText className="mx-auto h-12 w-12 text-emerald-300" />
+                  <div className="text-lg font-extrabold">{activeSlide.filename || activeSlide.title}</div>
+                  {activeSlide.bytes > 0 && (
+                    <div className="font-mono text-xs text-slate-300">{formatBytes(activeSlide.bytes)}</div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => downloadAndReassembleFileAsync(activeSlide).catch(() => {})}
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-600"
+                  >
+                    <Download className="h-4 w-4" />
+                    ดาวน์โหลดไฟล์สไลด์
+                  </button>
+                </div>
+              )
             ) : activeSlide.kind === 'embed' ? (
               <iframe
                 src={activeSlide.url}
