@@ -497,36 +497,64 @@ export function buildOptimizedMediaUrl(url, kind = 'image') {
 
 export async function uploadDropboxSubmissionMediaAsync(
   fileOrBlob,
-  { folder = 's-cloud/dropbox', filename = 'work.webp', isVideo = false, onProgress } = {}
+  { folder = 's-cloud/dropbox', filename = 'work.webp', mediaKind = 'image', onProgress } = {}
 ) {
-  let blobToSend = fileOrBlob
-  let finalName = filename
-  let mediaType = isVideo ? 'video' : 'image'
-
-  if (!isVideo && (fileOrBlob.type?.startsWith('image/') || /\.(png|jpe?g|bmp|webp|gif)$/i.test(filename))) {
-    blobToSend = await compressImageToWebPBlobAsync(fileOrBlob, { maxWidth: 1440, quality: 0.78 })
-    finalName = `${filename.replace(/\.[^/.]+$/, '') || 'screenshot'}.webp`
-    mediaType = 'image'
+  // 1) รูปภาพ: บีบอัดเป็น WebP ประหยัดพื้นที่
+  if (mediaKind === 'image') {
+    const webpBlob = await compressImageToWebPBlobAsync(fileOrBlob, { maxWidth: 1440, quality: 0.78 })
+    const finalName = `${filename.replace(/\.[^/.]+$/, '') || 'screenshot'}.webp`
+    const res = await uploadSingleBlobToCloudinary(webpBlob, {
+      filename: finalName,
+      folder,
+      resourceEndpoint: 'image',
+      onProgress: (loaded, total) => {
+        onProgress?.(total ? Math.min(99, Math.round((loaded / total) * 100)) : 50)
+      },
+    })
+    onProgress?.(100)
+    return {
+      url: res.url,
+      bytes: res.bytes || webpBlob.size || 0,
+      filename: finalName,
+      mediaType: 'image',
+      isMultiPart: false,
+      parts: [],
+    }
   }
 
-  const endpoint = mediaType === 'video' ? 'video' : 'image'
-  const res = await uploadSingleBlobToCloudinary(blobToSend, {
-    filename: finalName,
-    folder,
-    resourceEndpoint: endpoint,
-    onProgress: (loaded, total) => {
-      const pct = total ? Math.min(99, Math.round((loaded / total) * 100)) : 50
-      onProgress?.(pct)
-    },
-  })
-  onProgress?.(100)
+  // 2) วิดีโอ: อัปโหลดขึ้น video/upload พร้อมแปลงประหยัดพื้นที่ (q_auto:eco)
+  if (mediaKind === 'video') {
+    const res = await uploadSingleBlobToCloudinary(fileOrBlob, {
+      filename,
+      folder,
+      resourceEndpoint: 'video',
+      onProgress: (loaded, total) => {
+        onProgress?.(total ? Math.min(99, Math.round((loaded / total) * 100)) : 50)
+      },
+    })
+    onProgress?.(100)
+    return {
+      url: buildOptimizedMediaUrl(res.url, 'video'),
+      bytes: res.bytes || fileOrBlob.size || 0,
+      filename,
+      mediaType: 'video',
+      isMultiPart: false,
+      parts: [],
+    }
+  }
 
+  // 3) ไฟล์ทั่วไปทุกชนิด (PDF, Word, ZIP, โปรเจกต์ ฯลฯ): รองรับแยกพาร์ทอัตโนมัติถ้าไฟล์ใหญ่
+  const uploaded = await uploadFileToCloudAsync(fileOrBlob, {
+    folder,
+    onProgress: ({ pct }) => onProgress?.(pct),
+  })
   return {
-    url: buildOptimizedMediaUrl(res.url, mediaType),
-    rawUrl: res.url,
-    bytes: res.bytes || blobToSend.size || 0,
-    filename: finalName,
-    mediaType,
+    url: uploaded.url,
+    bytes: uploaded.bytes || fileOrBlob.size || 0,
+    filename,
+    mediaType: 'file',
+    isMultiPart: Boolean(uploaded.isMultiPart),
+    parts: uploaded.parts || [],
   }
 }
 
@@ -542,7 +570,9 @@ export async function submitDropboxWorkAsync(folderId, submission) {
     note: String(submission.note || '').trim(),
     url: submission.url || '',
     filename: submission.filename || 'work.webp',
-    mediaType: submission.mediaType || 'image', // 'image' | 'video'
+    mediaType: submission.mediaType || 'image', // 'image' | 'video' | 'file'
+    isMultiPart: Boolean(submission.isMultiPart),
+    parts: Array.isArray(submission.parts) ? submission.parts : [],
     bytes: Number(submission.bytes) || 0,
     createdAt: new Date().toISOString(),
   }

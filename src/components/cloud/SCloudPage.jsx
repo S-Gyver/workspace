@@ -1417,6 +1417,13 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                             controls
                             className="h-full w-full object-contain"
                           />
+                        ) : sub.mediaType === 'file' ? (
+                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#E6F0EA] p-4 text-center">
+                            <FileText className="mb-2 h-10 w-10 text-[#1B4332]" />
+                            <div className="line-clamp-2 max-w-full break-all font-mono text-xs font-extrabold text-[#1C1917]">
+                              {sub.filename}
+                            </div>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -1433,6 +1440,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         )}
                         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                           {sub.mediaType === 'video' && <Video className="h-3 w-3" />}
+                          {sub.mediaType === 'file' && <FileText className="h-3 w-3" />}
                           {formatBytes(sub.bytes)}
                         </span>
                       </div>
@@ -1465,15 +1473,21 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                             น.
                           </span>
                           <div className="flex items-center gap-1">
-                            <a
-                              href={sub.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              download={sub.filename}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (sub.isMultiPart && sub.parts?.length) {
+                                  downloadAndReassembleFileAsync(sub).catch((err) =>
+                                    onToast?.(err?.message || 'ดาวน์โหลดไฟล์ไม่สำเร็จ')
+                                  )
+                                } else if (sub.url) {
+                                  window.open(sub.url, '_blank', 'noopener,noreferrer')
+                                }
+                              }}
                               className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-1 font-bold text-[#1C1917] hover:border-[#1B4332]"
                             >
                               เปิด/โหลด
-                            </a>
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteSubmission(sub)}

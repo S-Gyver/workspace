@@ -237,15 +237,10 @@ export default function PublicDrivePage() {
     setSubmitError('')
     setSubmitSuccess(false)
     const rawName = fileOrBlob.name || fallbackName
+    const isImg = fileOrBlob.type?.startsWith('image/') || /\.(png|jpe?g|bmp|webp|gif)$/i.test(rawName)
     const isVid = fileOrBlob.type?.startsWith('video/') || /\.(mp4|webm|mov|mkv|avi)$/i.test(rawName)
     try {
-      if (isVid) {
-        if (workPreviewUrl) URL.revokeObjectURL(workPreviewUrl)
-        setWorkBlob(fileOrBlob)
-        setWorkName(rawName)
-        setWorkKind('video')
-        setWorkPreviewUrl(URL.createObjectURL(fileOrBlob))
-      } else {
+      if (isImg) {
         // แปลงรูปเป็น WebP ประหยัดพื้นที่ทันทีตั้งแต่ตอนแนบ
         const webpBlob = await compressImageToWebPBlobAsync(fileOrBlob, { maxWidth: 1440, quality: 0.78 })
         if (workPreviewUrl) URL.revokeObjectURL(workPreviewUrl)
@@ -253,6 +248,19 @@ export default function PublicDrivePage() {
         setWorkName(`${rawName.replace(/\.[^/.]+$/, '') || 'screenshot'}.webp`)
         setWorkKind('image')
         setWorkPreviewUrl(URL.createObjectURL(webpBlob))
+      } else if (isVid) {
+        if (workPreviewUrl) URL.revokeObjectURL(workPreviewUrl)
+        setWorkBlob(fileOrBlob)
+        setWorkName(rawName)
+        setWorkKind('video')
+        setWorkPreviewUrl(URL.createObjectURL(fileOrBlob))
+      } else {
+        // ไฟล์ทั่วไปทุกชนิด (PDF, Word, ZIP, โปรเจกต์ ฯลฯ)
+        if (workPreviewUrl) URL.revokeObjectURL(workPreviewUrl)
+        setWorkBlob(fileOrBlob)
+        setWorkName(rawName)
+        setWorkKind('file')
+        setWorkPreviewUrl('file-attached')
       }
     } catch (err) {
       setSubmitError(err?.message || 'ไม่สามารถอ่านไฟล์นี้ได้')
@@ -295,7 +303,7 @@ export default function PublicDrivePage() {
       const uploaded = await uploadDropboxSubmissionMediaAsync(workBlob, {
         folder: `${submitFolder.folder || 's-cloud/dropbox'}/${submitFolder.id}`,
         filename: workName || (workKind === 'video' ? 'video.mp4' : 'screenshot.webp'),
-        isVideo: workKind === 'video',
+        mediaKind: workKind,
         onProgress: setSubmitPct,
       })
 
@@ -307,6 +315,8 @@ export default function PublicDrivePage() {
         url: uploaded.url,
         filename: uploaded.filename,
         mediaType: uploaded.mediaType,
+        isMultiPart: uploaded.isMultiPart,
+        parts: uploaded.parts,
         bytes: uploaded.bytes,
       })
 
@@ -725,12 +735,11 @@ export default function PublicDrivePage() {
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-3 py-2.5 text-xs font-extrabold text-[#1B4332] hover:bg-[#E6F0EA] disabled:opacity-50"
                     >
                       <CloudUpload className="h-4 w-4" />
-                      เลือกรูป / วิดีโอ
+                      เลือกรูป / วิดีโอ / ไฟล์
                     </button>
                     <input
                       ref={mediaInputRef}
                       type="file"
-                      accept="image/*,video/*"
                       onChange={(e) => attachWorkFile(e.target.files?.[0])}
                       className="hidden"
                     />
@@ -740,18 +749,29 @@ export default function PublicDrivePage() {
                     <div className="relative overflow-hidden rounded-2xl border border-[#C6DDD0] bg-[#1C1917]">
                       {workKind === 'video' ? (
                         <video src={workPreviewUrl} controls className="max-h-56 w-full object-contain" />
+                      ) : workKind === 'file' ? (
+                        <div className="flex flex-col items-center justify-center bg-[#E6F0EA]/60 py-7 text-center">
+                          <FileText className="mb-2 h-10 w-10 text-[#1B4332]" />
+                          <div className="max-w-[90%] truncate text-xs font-extrabold text-[#1C1917]">
+                            {workName}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] font-bold text-[#1B4332]">
+                            {formatBytes(workBlob?.size || 0)}
+                          </div>
+                        </div>
                       ) : (
                         <img src={workPreviewUrl} alt="Preview" className="max-h-56 w-full object-contain" />
                       )}
                       <div className="flex items-center justify-between bg-[#F7F5F0] px-3 py-1.5 text-[11px]">
-                        <span className="inline-flex items-center gap-1 font-mono font-bold text-[#1B4332]">
-                          {workKind === 'video' && <Video className="h-3.5 w-3.5" />}
-                          {workName} • {formatBytes(workBlob?.size || 0)}
+                        <span className="inline-flex max-w-[75%] items-center gap-1 truncate font-mono font-bold text-[#1B4332]">
+                          {workKind === 'video' && <Video className="h-3.5 w-3.5 shrink-0" />}
+                          {workKind === 'file' && <FileText className="h-3.5 w-3.5 shrink-0" />}
+                          <span className="truncate">{workName}</span> • {formatBytes(workBlob?.size || 0)}
                         </span>
                         <button
                           type="button"
                           onClick={clearAttachedWork}
-                          className="font-bold text-[#991B1B] hover:underline"
+                          className="shrink-0 font-bold text-[#991B1B] hover:underline"
                         >
                           เปลี่ยนไฟล์
                         </button>
@@ -768,10 +788,10 @@ export default function PublicDrivePage() {
                       className="cursor-pointer rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] p-5 text-center transition hover:border-[#1B4332]"
                     >
                       <div className="text-xs font-extrabold text-[#1C1917]">
-                        กด "แคปหน้าจอทันที", กด Ctrl+V วางรูป, หรือลากรูป/วิดีโอมาวาง
+                        กด "แคปหน้าจอทันที", กด Ctrl+V วางรูป, หรือลากรูป/วิดีโอ/ไฟล์มาวาง
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#78716C]">
-                        ระบบจะแปลงไฟล์และบีบอัดประหยัดพื้นที่ให้อัตโนมัติ
+                        รองรับภาพแคป, วิดีโอ, PDF, Word, ZIP และไฟล์งานทุกชนิด (บีบอัดประหยัดพื้นที่อัตโนมัติ)
                       </div>
                     </div>
                   )}
