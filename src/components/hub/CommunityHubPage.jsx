@@ -545,7 +545,8 @@ export default function CommunityHubPage({
               return (
                 <div
                   key={item.id}
-                  className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs transition hover:border-[#1B4332]/50 hover:shadow-sm"
+                  onClick={() => setPreviewItem({ kind: activeTab, item })}
+                  className="flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs transition hover:border-[#1B4332]/50 hover:shadow-sm"
                 >
                   {/* Credit Header Bar: โชว์เครดิต Username ผู้สร้างชัดเจน */}
                   <div className="flex items-center justify-between gap-2 border-b border-[#EFECE4] bg-[#F7F5F0] px-4 py-2.5">
@@ -624,7 +625,10 @@ export default function CommunityHubPage({
                     <div className="mt-4 flex items-center gap-2 border-t border-[#EFECE4] pt-3">
                       <button
                         type="button"
-                        onClick={() => setPreviewItem({ kind: activeTab, item })}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPreviewItem({ kind: activeTab, item })
+                        }}
                         className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#57534E] transition hover:border-[#1B4332] hover:text-[#1B4332]"
                       >
                         <Eye className="h-3.5 w-3.5" />
@@ -634,7 +638,10 @@ export default function CommunityHubPage({
                       <button
                         type="button"
                         disabled={cloningId === item.id || isSaved}
-                        onClick={() => handleSaveToMyBank(activeTab, item)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleSaveToMyBank(activeTab, item)
+                        }}
                         className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
                           isSaved
                             ? 'border border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
