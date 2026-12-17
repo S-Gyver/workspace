@@ -135,16 +135,20 @@ function uploadSingleBlobToCloudinary(blob, { filename, folder, resourceEndpoint
   })
 }
 
+const CLOUDINARY_BLOCKED_EXT = /\.(exe|msi|msix|bin|bat|cmd|com|scr|dll|vbs|ps1|sh|apk|dmg|pkg|iso)$/i
+
 /**
  * อัปโหลดไฟล์อัตโนมัติ:
- * - ถ้าไฟล์ <= 9 MB: อัปโหลดชิ้นเดียวตรงๆ
- * - ถ้าไฟล์ > 9 MB: แบ่งเป็นพาร์ทละ 9 MB อัตโนมัติ (รองรับไฟล์ใหญ่หลายร้อย MB) พร้อมรีไทร์หากสะดุด
+ * - ไฟล์รูป/วิดีโอ/เอกสารปกติ (<= 9 MB): อัปโหลดชิ้นเดียวตรงๆ
+ * - ไฟล์ใหญ่กว่า 9 MB หรือไฟล์นามสกุลที่ปลายทางจำกัด (.exe, .bin, .msi, .bat ฯลฯ):
+ *   แบ่ง/ห่อเป็นชิ้น .txt ชิ้นละ 9 MB อัตโนมัติ แล้วรวมกลับเป็นไฟล์ชื่อเดิมตอนดาวน์โหลด
  */
 export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress, signal } = {}) {
   const totalBytes = file.size || 0
+  const needsSafeChunking = totalBytes > CHUNK_SIZE_BYTES || CLOUDINARY_BLOCKED_EXT.test(file.name || '')
 
-  // Single-part upload (<= 9 MB)
-  if (totalBytes <= CHUNK_SIZE_BYTES) {
+  // Single-part direct upload (<= 9 MB and safe extension)
+  if (!needsSafeChunking) {
     const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
     const res = await uploadSingleBlobToCloudinary(file, {
       filename: file.name,
@@ -165,8 +169,8 @@ export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgr
     }
   }
 
-  // Multi-part split upload (> 9 MB)
-  const totalParts = Math.ceil(totalBytes / CHUNK_SIZE_BYTES)
+  // Safe chunked upload (9 MB parts stored as .txt so Cloudinary raw/upload accepts any file type)
+  const totalParts = Math.max(1, Math.ceil(totalBytes / CHUNK_SIZE_BYTES))
   const batchId = `mp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
   const partFolder = `${folder}/${batchId}`
   const parts = new Array(totalParts)
@@ -187,8 +191,8 @@ export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgr
     if (signal?.aborted) throw new Error('ยกเลิกการอัปโหลดแล้ว')
     const start = partIndex * CHUNK_SIZE_BYTES
     const end = Math.min(totalBytes, start + CHUNK_SIZE_BYTES)
-    const slice = file.slice(start, end)
-    const partName = `part_${String(partIndex + 1).padStart(3, '0')}.bin`
+    const slice = new Blob([file.slice(start, end)], { type: 'text/plain' })
+    const partName = `part_${String(partIndex + 1).padStart(3, '0')}.txt`
 
     let lastErr = null
     for (let attempt = 0; attempt < 3; attempt += 1) {
