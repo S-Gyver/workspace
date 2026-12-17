@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight,
-  Clock,
   Cloud,
   Download,
   ExternalLink,
@@ -16,7 +14,6 @@ import {
   LogOut,
   Package,
   Search,
-  Sparkles,
   User,
   X,
 } from 'lucide-react'
@@ -42,10 +39,11 @@ function getCategoryMeta(catId) {
 
 export default function PublicDrivePage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const pinParam = (searchParams.get('pin') || '').trim()
-  const uidParam = (searchParams.get('u') || '').trim()
+  const [pinParam, uidParam] = [
+    (searchParams.get('pin') || '').trim(),
+    (searchParams.get('u') || '').trim(),
+  ]
 
-  const [pinInput, setPinInput] = useState(pinParam)
   const [resolvedUid, setResolvedUid] = useState('')
   const [owner, setOwner] = useState(null)
   const [files, setFiles] = useState([])
@@ -55,25 +53,21 @@ export default function PublicDrivePage() {
   const [downloadingId, setDownloadingId] = useState('')
   const [downloadPct, setDownloadPct] = useState(0)
   const [errorMsg, setErrorMsg] = useState('')
-  const [showSwitchPinModal, setShowSwitchPinModal] = useState(false)
+  const [showSwitchPinModal, setShowSwitchPinModal] = useState(!pinParam && !uidParam)
   const [switchPinInput, setSwitchPinInput] = useState('')
   const [switchPinError, setSwitchPinError] = useState('')
   const [switchingPin, setSwitchingPin] = useState(false)
-  const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(t)
-  }, [])
-
-  useEffect(() => {
-    setPinInput(pinParam)
     if (!pinParam && !uidParam) {
       setResolvedUid('')
       setOwner(null)
       setFiles([])
       setLoading(false)
       setErrorMsg('')
+      setSwitchPinInput('')
+      setSwitchPinError('')
+      setShowSwitchPinModal(true)
       return
     }
     let active = true
@@ -89,7 +83,8 @@ export default function PublicDrivePage() {
               setResolvedUid('')
               setOwner(null)
               setFiles([])
-              setErrorMsg(`ไม่พบไดร์รหัส "${pinParam}" กรุณาตรวจสอบรหัส 4 หลักอีกครั้ง`)
+              setSwitchPinError(`ไม่พบไดร์รหัส "${pinParam}" กรุณาตรวจสอบรหัส 4 หลักอีกครั้ง`)
+              setShowSwitchPinModal(true)
             }
             return
           }
@@ -99,6 +94,7 @@ export default function PublicDrivePage() {
         setResolvedUid(targetUid)
         setOwner(res.owner)
         setFiles(res.files || [])
+        setShowSwitchPinModal(false)
       } catch (err) {
         if (active) setErrorMsg(err?.message || 'โหลดหน้าไดร์ไม่สำเร็จ')
       } finally {
@@ -109,13 +105,6 @@ export default function PublicDrivePage() {
       active = false
     }
   }, [pinParam, uidParam])
-
-  const handlePinSubmit = (e) => {
-    e.preventDefault()
-    const clean = pinInput.trim()
-    if (!clean) return
-    setSearchParams({ pin: clean })
-  }
 
   const handleSwitchPinSubmit = async (digitsOverride) => {
     const clean = String(digitsOverride ?? switchPinInput).trim()
@@ -180,109 +169,13 @@ export default function PublicDrivePage() {
     }
   }
 
-  const timeText = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-  const dateText = now.toLocaleDateString('th-TH', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-
-  if (!loading && !resolvedUid) {
-    return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#F7F5F0] via-[#EFECE4] to-[#E6F0EA] px-4 py-10 text-[#1C1917]">
-        {/* Decorative soft orbs */}
-        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#1B4332]/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-28 -right-24 h-96 w-96 rounded-full bg-[#D97706]/10 blur-3xl" />
-
-        <div className="relative z-10 w-full max-w-md space-y-6">
-          {/* Live Clock & Date */}
-          <div className="text-center">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D0C4] bg-[#FFFDF9]/90 px-3.5 py-1 text-[11px] font-bold text-[#57534E] shadow-xs">
-              <Clock className="h-3.5 w-3.5 text-[#1B4332]" />
-              <span>{dateText}</span>
-              <span>•</span>
-              <span className="font-mono font-extrabold text-[#1B4332]">{timeText} น.</span>
-            </div>
-          </div>
-
-          {/* Main Portal Card */}
-          <form
-            onSubmit={handlePinSubmit}
-            className="overflow-hidden rounded-3xl border border-[#D6D0C4] bg-[#FFFDF9] shadow-[0_24px_60px_rgba(27,67,50,0.12)]"
-          >
-            {/* Forest Ink Hero Top */}
-            <div className="relative bg-gradient-to-br from-[#1B4332] via-[#173B2C] to-[#112A20] px-6 py-7 text-center text-[#FFFDF9]">
-              <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-white/10 shadow-lg backdrop-blur-xs">
-                <Cloud className="h-8 w-8 text-[#D8F3DC]" />
-              </div>
-              <div className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-0.5 text-[10px] font-bold tracking-wider text-[#B7E4C7]">
-                <Sparkles className="h-3 w-3" />
-                S-CLOUD PORTAL
-              </div>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight">ศูนย์รวมเว็บและไฟล์</h1>
-              <p className="mt-1 text-xs text-[#D8F3DC]/80">
-                กรอกรหัสไดร์ 4 หลัก เพื่อเปิดดูเว็บและไฟล์ของเจ้าของห้อง
-              </p>
-            </div>
-
-            {/* PIN Input Body */}
-            <div className="space-y-4 p-6">
-              <div>
-                <label className="mb-2 flex items-center justify-center gap-1.5 text-xs font-extrabold text-[#57534E]">
-                  <KeyRound className="h-3.5 w-3.5 text-[#1B4332]" />
-                  กรอกรหัสไดร์ 4 หลัก (DRIVE PIN)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoFocus
-                  maxLength={4}
-                  value={pinInput}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4)
-                    setPinInput(digits)
-                    if (digits.length === 4) {
-                      setSearchParams({ pin: digits })
-                    }
-                  }}
-                  placeholder="• • • •"
-                  className="w-full rounded-2xl border-2 border-[#D6D0C4] bg-[#F7F5F0] py-4 text-center font-mono text-4xl font-black tracking-[0.45em] text-[#1B4332] outline-none transition focus:border-[#1B4332] focus:bg-white"
-                />
-              </div>
-
-              {errorMsg && (
-                <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-3.5 py-2.5 text-center text-xs font-bold text-[#991B1B]">
-                  {errorMsg}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={pinInput.trim().length < 4}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1B4332] py-3.5 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326] disabled:opacity-45"
-              >
-                <span>เปิดหน้าไดร์</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </form>
-
-          <p className="text-center text-[11px] font-semibold text-[#78716C]">
-            Gyver Workspace • พิมพ์ครบ 4 หลักระบบจะเปิดหน้าไดร์ให้อัตโนมัติ
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="min-h-screen bg-[#F7F5F0] px-4 py-6 text-[#1C1917] sm:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Owner Header Banner */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-5 shadow-xs">
           <div className="flex items-center gap-3.5">
-            {owner?.avatar ? (
+            {resolvedUid && owner?.avatar ? (
               <img
                 src={owner.avatar}
                 alt={owner.name}
@@ -296,48 +189,53 @@ export default function PublicDrivePage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-extrabold text-[#1C1917] sm:text-xl">
-                  {owner ? `ไดร์ของ ${owner.name}` : 'S-Cloud ไดร์สาธารณะ'}
+                  {resolvedUid && owner ? `ไดร์ของ ${owner.name}` : 'S-Cloud ไดร์สาธารณะ'}
                 </h1>
-                {owner?.username && (
+                {resolvedUid && owner?.username && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#1B4332]">
                     <User className="h-3 w-3" />@{owner.username}
                   </span>
                 )}
-                {pinParam && (
+                {resolvedUid && pinParam && (
                   <span className="rounded-full border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-[#57534E]">
                     PIN {pinParam}
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPinInput('')
-                    setSearchParams({})
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#EAB8B8] bg-[#FEE2E2]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[#991B1B] transition hover:bg-[#FEE2E2]"
-                  title="ออกจากไดร์นี้กลับไปหน้ากรอกรหัส"
-                >
-                  <LogOut className="h-3 w-3" />
-                  Logout
-                </button>
+                {resolvedUid && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchParams({})
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#EAB8B8] bg-[#FEE2E2]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[#991B1B] transition hover:bg-[#FEE2E2]"
+                    title="ออกจากไดร์นี้กลับไปรอกรอกรหัส"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    Logout
+                  </button>
+                )}
               </div>
               <p className="mt-0.5 text-xs text-[#78716C]">
-                คลิกที่ไอคอนเพื่อเปิดเว็บหรือดาวน์โหลดไฟล์ได้ทันที ({files.length} รายการ)
+                {resolvedUid
+                  ? `คลิกที่ไอคอนเพื่อเปิดเว็บหรือดาวน์โหลดไฟล์ได้ทันที (${files.length} รายการ)`
+                  : 'กรุณากรอกรหัสไดร์ 4 หลักเพื่อดูเว็บและไฟล์'}
               </p>
             </div>
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <div className="relative flex-1 sm:w-60 sm:flex-none">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหาเว็บหรือไฟล์..."
-                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 pl-9 pr-3 text-xs font-semibold outline-none focus:border-[#1B4332] focus:bg-white"
-              />
-            </div>
+            {resolvedUid && (
+              <div className="relative flex-1 sm:w-60 sm:flex-none">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ค้นหาเว็บหรือไฟล์..."
+                  className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 pl-9 pr-3 text-xs font-semibold outline-none focus:border-[#1B4332] focus:bg-white"
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -346,10 +244,10 @@ export default function PublicDrivePage() {
                 setShowSwitchPinModal(true)
               }}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1B4332] transition hover:border-[#1B4332] hover:bg-[#E6F0EA]"
-              title="กรอกรหัสไดร์ 4 หลักใหม่"
+              title="กรอกรหัสไดร์ 4 หลัก"
             >
               <KeyRound className="h-3.5 w-3.5" />
-              เปลี่ยนรหัส
+              {resolvedUid ? 'เปลี่ยนรหัส' : 'กรอกรหัส'}
             </button>
           </div>
         </header>
@@ -389,6 +287,28 @@ export default function PublicDrivePage() {
         {loading ? (
           <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] py-16 text-center text-xs font-bold text-[#78716C]">
             กำลังโหลดรายการ...
+          </div>
+        ) : !resolvedUid ? (
+          <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-12 text-center shadow-xs">
+            <KeyRound className="mx-auto mb-3 h-10 w-10 text-[#1B4332]" />
+            <div className="text-sm font-extrabold text-[#1C1917]">
+              กรุณากรอกรหัสไดร์ 4 หลักเพื่อเข้าใช้งาน
+            </div>
+            <p className="mt-1 text-xs text-[#78716C]">
+              ใส่รหัส 4 หลักของเจ้าของไดร์เพื่อเปิดดูเว็บและไฟล์ที่เปิดแสดงไว้
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSwitchPinInput('')
+                setSwitchPinError('')
+                setShowSwitchPinModal(true)
+              }}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              กรอกรหัส 4 หลัก
+            </button>
           </div>
         ) : filteredFiles.length === 0 ? (
           <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-12 text-center shadow-xs">
@@ -487,7 +407,7 @@ export default function PublicDrivePage() {
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
                 <KeyRound className="h-4 w-4" />
-                เปลี่ยนรหัสไดร์ (4 หลัก)
+                {resolvedUid ? 'เปลี่ยนรหัสไดร์ (4 หลัก)' : 'กรอกรหัสไดร์ (4 หลัก)'}
               </h3>
               <button
                 type="button"
