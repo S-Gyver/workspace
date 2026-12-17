@@ -166,8 +166,13 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }, [contextMenu])
 
   const countsByCategory = useMemo(() => {
-    const map = { all: files.length, dropbox: 0, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
+    const map = { all: 0, dropbox: 0, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
     files.forEach((f) => {
+      if (f.isDropbox || f.category === 'dropbox') {
+        map.dropbox += 1
+        return
+      }
+      map.all += 1
       if (map[f.category] !== undefined) map[f.category] += 1
       else map.document += 1
     })
@@ -182,7 +187,13 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const filteredFiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return files.filter((f) => {
-      if (activeCategory !== 'all' && f.category !== activeCategory) return false
+      const isDbx = Boolean(f.isDropbox || f.category === 'dropbox')
+      if (activeCategory === 'dropbox') {
+        if (!isDbx) return false
+      } else {
+        if (isDbx) return false
+        if (activeCategory !== 'all' && f.category !== activeCategory) return false
+      }
       if (!q) return true
       return (
         (f.title || '').toLowerCase().includes(q) ||
@@ -238,6 +249,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       const nextList = [newFolder, ...files]
       await saveUserCloudFilesAsync(userId, nextList)
       setFiles(nextList)
+      setActiveCategory('dropbox')
       setSelectedId(newFolder.id)
       setShowCreateDropboxModal(false)
       onToast?.(`สร้างโฟลเดอร์รับงาน "${cleanTitle}" พร้อมรับงานจากเครื่องลูกแล้ว!`)
@@ -656,28 +668,43 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
           </div>
         </div>
 
-        {/* Category Tabs + Search */}
+        {/* Category Tabs + Standalone รับงาน Button + Search */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1">
-            {CATEGORIES.map((cat) => {
-              const Icon = cat.icon
-              const active = activeCategory === cat.id
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
-                    active
-                      ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {cat.label} ({countsByCategory[cat.id] || 0})
-                </button>
-              )
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1">
+              {CATEGORIES.filter((c) => c.id !== 'dropbox').map((cat) => {
+                const Icon = cat.icon
+                const active = activeCategory === cat.id
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
+                      active
+                        ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {cat.label} ({countsByCategory[cat.id] || 0})
+                  </button>
+                )
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveCategory('dropbox')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-extrabold transition ${
+                activeCategory === 'dropbox'
+                  ? 'border-[#0F766E] bg-[#0F766E] text-white shadow-xs'
+                  : 'border-[#0F766E]/40 bg-[#CCFBF1]/60 text-[#0F766E] hover:border-[#0F766E] hover:bg-[#CCFBF1]'
+              }`}
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              รับงาน ({countsByCategory.dropbox || 0})
+            </button>
           </div>
 
           <div className="relative w-full sm:w-72">
