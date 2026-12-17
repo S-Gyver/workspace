@@ -111,3 +111,55 @@ export async function cloneSlideSubjectToMyBankAsync(source, { ownerId, authorNa
   }
   return cloned
 }
+
+export async function cloneSingleSlideToMyBankAsync(
+  slide,
+  sourceSubject,
+  { ownerId, authorName, creditUsername }
+) {
+  if (!ownerId) throw new Error('กรุณาเข้าสู่ระบบก่อนบันทึกเข้าคลัง')
+  const myList = await loadMySlideSubjectsAsync(ownerId)
+  const creditTag = creditUsername ? `เครดิตจาก @${creditUsername}` : ''
+  const targetTitle = sourceSubject?.title
+    ? `${sourceSubject.title} (${creditUsername ? `@${creditUsername}` : 'คัดลอก'})`
+    : 'สไลด์ที่บันทึกไว้'
+
+  const clonedSlide = {
+    ...slide,
+    id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    hiddenFromShare: false,
+  }
+
+  const existingIdx = myList.findIndex((d) => d.title === targetTitle)
+  let nextList
+  if (existingIdx >= 0) {
+    nextList = myList.map((d, idx) =>
+      idx === existingIdx
+        ? {
+            ...d,
+            slides: [...(d.slides || []), clonedSlide],
+            updatedAt: new Date().toISOString(),
+          }
+        : d
+    )
+  } else {
+    const newSubject = {
+      id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ownerId,
+      authorName: authorName || 'ผู้ใช้งาน',
+      title: targetTitle,
+      subjectCode: sourceSubject?.subjectCode || '',
+      category: sourceSubject?.category || '',
+      description: creditTag,
+      isPublic: false,
+      shareCode: generateSlideShareCode(),
+      cloneCount: 0,
+      slides: [clonedSlide],
+      updatedAt: new Date().toISOString(),
+    }
+    nextList = [newSubject, ...myList]
+  }
+
+  await saveMySlideSubjectsAsync(ownerId, nextList)
+  return clonedSlide
+}

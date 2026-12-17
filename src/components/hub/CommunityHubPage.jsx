@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   BookOpen,
@@ -7,6 +8,7 @@ import {
   Download,
   Eye,
   FileText,
+  FolderPlus,
   Globe,
   Hash,
   Link2,
@@ -23,6 +25,7 @@ import { listAllUsersAsync } from '../../lib/authStore'
 import { cloneQuizToMyBankAsync, fetchPublicQuizzesAsync } from '../../lib/quizStore'
 import { cloneRiddleSetAsync, loadRiddleSetsAsync } from '../../lib/geminiRiddle'
 import {
+  cloneSingleSlideToMyBankAsync,
   cloneSlideSubjectToMyBankAsync,
   fetchPublicSlideSubjectsAsync,
 } from '../../lib/slidesStore'
@@ -30,6 +33,7 @@ import {
   cloneProgramToMyBankAsync,
   fetchPublicProgramsAsync,
 } from '../../lib/programsStore'
+import { downloadAndReassembleFileAsync } from '../../lib/scloudStore'
 
 function getUsernameFromUser(u, fallbackName = '') {
   if (u?.email) {
@@ -61,6 +65,102 @@ export default function CommunityHubPage({
   const [savedIds, setSavedIds] = useState({})
   const [previewItem, setPreviewItem] = useState(null) // { kind: 'quiz' | 'riddle' | 'slides' | 'programs', item }
   const [previewHtmlCache, setPreviewHtmlCache] = useState({})
+  const [slideCtxMenu, setSlideCtxMenu] = useState(null) // { x, y, slide, subject, creditUsername }
+
+  useEffect(() => {
+    if (!slideCtxMenu) return
+    const close = () => setSlideCtxMenu(null)
+    const onKey = (e) => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [slideCtxMenu])
+
+  const handleDownloadSharedSlide = async (sl) => {
+    if (!sl) return
+    try {
+      if (sl.kind === 'html') {
+        let html = sl.htmlContent || ''
+        if (!html && sl.isMultiPart && sl.parts?.length) {
+          const texts = []
+          for (const p of sl.parts) {
+            const r = await fetch(p.url)
+            texts.push(await r.text())
+          }
+          html = texts.join('')
+        } else if (!html && sl.url) {
+          const r = await fetch(sl.url)
+          html = await r.text()
+        }
+        if (!html) throw new Error('ไม่พบเนื้อหาไฟล์ HTML')
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = sl.filename || `${sl.title || 'slide'}.html`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        onToast?.(`ดาวน์โหลด ${a.download} แล้ว`)
+      } else if (sl.kind === 'file') {
+        await downloadAndReassembleFileAsync(sl)
+        onToast?.(`ดาวน์โหลด ${sl.filename || sl.title} แล้ว`)
+      } else if (sl.kind === 'image' && sl.url) {
+        const r = await fetch(sl.url)
+        const blob = await r.blob()
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = sl.filename || `${sl.title || 'slide'}.webp`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        onToast?.(`ดาวน์โหลด ${a.download} แล้ว`)
+      } else if (sl.kind === 'embed' && (sl.rawUrl || sl.url)) {
+        window.open(sl.rawUrl || sl.url, '_blank', 'noopener,noreferrer')
+      } else if (sl.kind === 'text') {
+        const txt = `${sl.title || ''}\n\n${sl.body || ''}`.trim()
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${sl.title || 'slide'}.txt`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        onToast?.(`ดาวน์โหลด ${a.download} แล้ว`)
+      }
+    } catch (err) {
+      onToast?.(err?.message || 'ดาวน์โหลดไฟล์ไม่สำเร็จ')
+    }
+  }
+
+  const handleSaveSingleSlideToMyBank = async (sl, subject, creditUsername) => {
+    if (!currentUser) {
+      onToast?.('กรุณาเข้าสู่ระบบก่อนบันทึกสไลด์เข้าคลังของคุณ')
+      return
+    }
+    try {
+      await cloneSingleSlideToMyBankAsync(sl, subject, {
+        ownerId: currentUser.id,
+        authorName: currentUser.name || 'ผู้ใช้งาน',
+        creditUsername,
+      })
+      onToast?.(`เก็บ "${sl.title || sl.filename}" เข้าคลังสไลด์ของคุณแล้ว! (เครดิตจาก @${creditUsername})`)
+    } catch (err) {
+      onToast?.(err?.message || 'เก็บเข้าคลังไม่สำเร็จ')
+    }
+  }
 
   useEffect(() => {
     setSelectedCategory('ALL')
@@ -589,22 +689,25 @@ export default function CommunityHubPage({
                     {list.map((sl, idx) => (
                       <div
                         key={sl.id || idx}
-                        className="overflow-hidden rounded-xl border border-[#E2DDD2] bg-[#F7F5F0]"
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          const menuW = 205
+                          const menuH = 125
+                          const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuW - 8)
+                          const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
+                          setSlideCtxMenu({ x, y, slide: sl, subject: item, creditUsername })
+                        }}
+                        title="คลิกขวาเพื่อดาวน์โหลด หรือเก็บเฉพาะไฟล์นี้เข้าคลัง"
+                        className="cursor-context-menu overflow-hidden rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] transition hover:border-[#1B4332]/50"
                       >
                         <div className="relative aspect-video w-full overflow-hidden bg-[#1C1917]">
                           {sl.kind === 'image' ? (
                             <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                           ) : sl.kind === 'html' ? (
                             <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#FEE2E2]/80 p-3 text-center">
-                              <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F97316] to-[#DC2626] shadow-sm ring-2 ring-white/80">
-                                <svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" aria-hidden="true">
-                                  <path d="M5 3h22l-2 22-9 3-9-3L5 3z" fill="#E34F26" />
-                                  <path d="M16 5h9l-1.6 18.2L16 25.5V5z" fill="#EF652A" />
-                                  <path
-                                    d="M16 11.5h-4.7l.3 3.2H16v3.1h-4.1l.3 2.5 3.8 1.1v3.2l-6.6-1.9-.5-6.2h-.1l-.4-5.1L8 8.4h8v3.1zm0 0h5.4l.3-3.1H16v3.1zm0 6.3v3.2l3.8-1.1.4-4.2H16v2.1h2.1l-.2 2.1-1.9.5v-2.6z"
-                                    fill="#FFFFFF"
-                                  />
-                                </svg>
+                              <div className="mb-1.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-red-600 shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_8px_16px_rgba(0,0,0,0.18)]">
+                                <Code2 className="h-6 w-6 text-white drop-shadow" />
                               </div>
                               <div className="line-clamp-1 text-[11px] font-extrabold text-[#1C1917]">
                                 {sl.filename || sl.title}
@@ -713,6 +816,46 @@ export default function CommunityHubPage({
           </div>
         )
       })()}
+
+      {/* Right-click Context Menu for Individual Shared Slide */}
+      {slideCtxMenu &&
+        createPortal(
+          <div
+            style={{ left: slideCtxMenu.x, top: slideCtxMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed z-[210] w-[205px] overflow-hidden rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] p-1.5 text-[#1C1917] shadow-2xl"
+          >
+            <div className="truncate border-b border-[#EFECE4] px-2.5 py-1.5 text-[11px] font-extrabold text-[#57534E]">
+              {slideCtxMenu.slide.title || slideCtxMenu.slide.filename}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const sl = slideCtxMenu.slide
+                setSlideCtxMenu(null)
+                handleDownloadSharedSlide(sl)
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
+              ดาวน์โหลด
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const { slide, subject, creditUsername } = slideCtxMenu
+                setSlideCtxMenu(null)
+                handleSaveSingleSlideToMyBank(slide, subject, creditUsername)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1B4332] hover:bg-[#E6F0EA]"
+            >
+              <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+              เก็บเข้าคลัง (ไฟล์นี้)
+            </button>
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
