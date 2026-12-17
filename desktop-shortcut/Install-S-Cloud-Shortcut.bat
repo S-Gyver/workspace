@@ -6,7 +6,7 @@ echo ============================================
 
 set "TARGET_URL=https://s-gyver.github.io/workspace/#/drive"
 set "ICON_DIR=%LOCALAPPDATA%\S-Cloud"
-set "ICON_FILE=%ICON_DIR%\s-cloud.ico"
+set "ICON_FILE=%ICON_DIR%\s-cloud-v2.ico"
 set "LOCAL_ICO=%~dp0s-cloud.ico"
 
 if not exist "%ICON_DIR%" mkdir "%ICON_DIR%"
