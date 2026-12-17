@@ -888,18 +888,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                         )}
 
                         {sl.kind === 'image' ? (
-                          <div
-                            className={`h-18 w-18 overflow-hidden rounded-2xl border border-white/60 bg-[#1C1917] shadow-[0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
-                              sl.hiddenFromShare ? 'opacity-55' : ''
-                            }`}
-                          >
+                          <div className="h-18 w-18 overflow-hidden rounded-2xl border border-white/60 bg-[#1C1917] shadow-[0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105">
                             <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                           </div>
                         ) : (
                           <div
-                            className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${iconBg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
-                              sl.hiddenFromShare ? 'opacity-55' : ''
-                            }`}
+                            className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${iconBg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
                           >
                             {sl.kind === 'html' ? (
                               <Code2 className="h-8 w-8 text-white drop-shadow" />
