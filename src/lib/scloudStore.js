@@ -4,8 +4,8 @@ const CLOUDINARY_CFG_KEY = 'scloud_cloudinary_cfg'
 const LOCAL_CFG_KEY = 'gyver_scloud_cloudinary_cfg'
 
 export const DEFAULT_CLOUDINARY_CONFIG = {
-  cloudName: '',
-  uploadPreset: '',
+  cloudName: 'xn7rvu6g',
+  uploadPreset: 'gyver_live',
   baseFolder: 's-cloud',
 }
 
@@ -15,9 +15,9 @@ export function getLocalCloudinaryConfig() {
     if (!raw) return DEFAULT_CLOUDINARY_CONFIG
     const parsed = JSON.parse(raw)
     return {
-      cloudName: String(parsed?.cloudName || '').trim(),
-      uploadPreset: String(parsed?.uploadPreset || '').trim(),
-      baseFolder: String(parsed?.baseFolder || 's-cloud').trim() || 's-cloud',
+      cloudName: String(parsed?.cloudName || '').trim() || DEFAULT_CLOUDINARY_CONFIG.cloudName,
+      uploadPreset: String(parsed?.uploadPreset || '').trim() || DEFAULT_CLOUDINARY_CONFIG.uploadPreset,
+      baseFolder: String(parsed?.baseFolder || '').trim() || DEFAULT_CLOUDINARY_CONFIG.baseFolder,
     }
   } catch {
     return DEFAULT_CLOUDINARY_CONFIG
@@ -35,9 +35,9 @@ export async function loadCloudinaryConfigAsync() {
       .maybeSingle()
     if (error || !data?.value) return local
     const cfg = {
-      cloudName: String(data.value.cloudName || '').trim(),
-      uploadPreset: String(data.value.uploadPreset || '').trim(),
-      baseFolder: String(data.value.baseFolder || 's-cloud').trim() || 's-cloud',
+      cloudName: String(data.value.cloudName || '').trim() || DEFAULT_CLOUDINARY_CONFIG.cloudName,
+      uploadPreset: String(data.value.uploadPreset || '').trim() || DEFAULT_CLOUDINARY_CONFIG.uploadPreset,
+      baseFolder: String(data.value.baseFolder || '').trim() || DEFAULT_CLOUDINARY_CONFIG.baseFolder,
     }
     try {
       localStorage.setItem(LOCAL_CFG_KEY, JSON.stringify(cfg))
