@@ -8,10 +8,15 @@ export const CLOUDINARY_CONFIG = {
 
 export function detectFileCategory(filename = '') {
   const lower = String(filename || '').toLowerCase()
-  if (/\.(exe|msi|dmg|pkg|apk|deb|rpm|appimage)$/.test(lower)) return 'installer'
-  if (/\.(zip|rar|7z|tar|gz|bz2|xz)$/.test(lower)) return 'archive'
-  if (/\.(ps1|bat|cmd|sh|py|js|ts|vbs|reg|json|yaml|yml)$/.test(lower)) return 'script'
+  if (/\.(exe|msi|msix|dmg|pkg|apk|deb|rpm|appimage|iso)$/.test(lower)) return 'installer'
+  if (/\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/.test(lower)) return 'archive'
+  if (/\.(ps1|bat|cmd|sh|py|js|ts|vbs|reg|json|yaml|yml|sql)$/.test(lower)) return 'script'
   return 'document'
+}
+
+export function detectFileVersion(filename = '') {
+  const match = String(filename || '').match(/(?:v|ver|version)?[\s._-]?(\d+\.\d+(?:\.\d+)?)/i)
+  return match ? match[1] : ''
 }
 
 export function formatBytes(bytes = 0) {

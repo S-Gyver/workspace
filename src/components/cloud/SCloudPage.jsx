@@ -23,6 +23,7 @@ import {
 import {
   CLOUDINARY_CONFIG,
   detectFileCategory,
+  detectFileVersion,
   formatBytes,
   getUserFolderSlug,
   loadUserCloudFilesAsync,
@@ -63,6 +64,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [uploadCategory, setUploadCategory] = useState('document')
   const [uploading, setUploading] = useState(false)
   const [uploadPct, setUploadPct] = useState(0)
+  const [isDragging, setIsDragging] = useState(false)
+  const [isPageDragging, setIsPageDragging] = useState(false)
   const [copiedId, setCopiedId] = useState('')
 
   const personalFolder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}`
@@ -138,10 +141,31 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const handleFileChange = (file) => {
     if (!file) return
     setPickedFile(file)
-    if (!uploadTitle) {
-      setUploadTitle(file.name.replace(/\.[^/.]+$/, ''))
+    setUploadTitle(file.name.replace(/\.[^/.]+$/, ''))
+    const autoCat = detectFileCategory(file.name)
+    setUploadCategory(autoCat)
+    const autoVer = detectFileVersion(file.name)
+    setUploadVersion(autoVer)
+  }
+
+  const handleDropFile = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+    setIsPageDragging(false)
+    if (uploading) return
+    const dropped = e.dataTransfer?.files?.[0]
+    if (!dropped) return
+    if (!userId) {
+      onToast?.('กรุณาเข้าสู่ระบบก่อนอัปโหลดไฟล์ลงพื้นที่ส่วนตัว')
+      return
     }
-    setUploadCategory(detectFileCategory(file.name))
+    if (!showUploadModal) {
+      setUploadDesc('')
+      setUploadPct(0)
+      setShowUploadModal(true)
+    }
+    handleFileChange(dropped)
   }
 
   const handleUploadSubmit = async (e) => {
@@ -221,7 +245,26 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }
 
   return (
-    <div className="fixed inset-0 top-14 z-30 overflow-y-auto bg-[#F7F5F0] text-[#1C1917] select-text">
+    <div
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (!showUploadModal) setIsPageDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsPageDragging(false)
+      }}
+      onDrop={handleDropFile}
+      className="fixed inset-0 top-14 z-30 overflow-y-auto bg-[#F7F5F0] text-[#1C1917] select-text"
+    >
+      {isPageDragging && !showUploadModal && (
+        <div className="pointer-events-none fixed inset-0 top-14 z-40 flex items-center justify-center bg-[#1B4332]/20 backdrop-blur-xs">
+          <div className="rounded-3xl border-2 border-dashed border-[#1B4332] bg-[#FFFDF9] px-10 py-8 text-center shadow-2xl">
+            <CloudUpload className="mx-auto mb-2 h-10 w-10 text-[#1B4332]" />
+            <div className="text-base font-extrabold text-[#1B4332]">ปล่อยไฟล์ตรงนี้เพื่ออัปโหลด</div>
+            <div className="mt-1 text-xs text-[#57534E]">ระบบจะเลือกหมวดหมู่และตั้งชื่อไฟล์ให้อัตโนมัติ</div>
+          </div>
+        </div>
+      )}
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-8">
         {/* Top Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E2DDD2] pb-4">
@@ -531,7 +574,27 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
             <div
               onClick={() => !uploading && fileInputRef.current?.click()}
-              className="cursor-pointer rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] p-5 text-center transition hover:border-[#1B4332] hover:bg-[#E6F0EA]/40"
+              onDragEnter={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                if (!uploading) setIsDragging(true)
+              }}
+              onDragOver={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                if (!uploading) setIsDragging(true)
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                if (e.currentTarget === e.target) setIsDragging(false)
+              }}
+              onDrop={handleDropFile}
+              className={`cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition ${
+                isDragging
+                  ? 'scale-[1.01] border-[#1B4332] bg-[#E6F0EA]'
+                  : 'border-[#C6DDD0] bg-[#F7F5F0] hover:border-[#1B4332] hover:bg-[#E6F0EA]/40'
+              }`}
             >
               <input
                 ref={fileInputRef}
@@ -540,18 +603,23 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 className="hidden"
               />
               <CloudUpload className="mx-auto mb-2 h-7 w-7 text-[#1B4332]" />
-              {pickedFile ? (
+              {isDragging ? (
+                <div>
+                  <div className="text-xs font-extrabold text-[#1B4332]">วางไฟล์ตรงนี้ได้เลย!</div>
+                  <div className="mt-0.5 text-[11px] text-[#1B4332]/80">ระบบจะเลือกหมวดหมู่ให้อัตโนมัติ</div>
+                </div>
+              ) : pickedFile ? (
                 <div>
                   <div className="text-xs font-extrabold text-[#1C1917]">{pickedFile.name}</div>
                   <div className="mt-0.5 font-mono text-[11px] text-[#1B4332]">
-                    {formatBytes(pickedFile.size)} (คลิกเพื่อเปลี่ยนไฟล์)
+                    {formatBytes(pickedFile.size)} • หมวด: {getCategoryMeta(uploadCategory).label} (ลากไฟล์ใหม่หรือคลิกเพื่อเปลี่ยน)
                   </div>
                 </div>
               ) : (
                 <div>
-                  <div className="text-xs font-extrabold text-[#1C1917]">คลิกเพื่อเลือกไฟล์ที่ต้องการอัปโหลด</div>
+                  <div className="text-xs font-extrabold text-[#1C1917]">ลากไฟล์มาวาง หรือคลิกเพื่อเลือกไฟล์</div>
                   <div className="mt-0.5 text-[11px] text-[#78716C]">
-                    รองรับ .zip, .pdf, .exe, สคริปต์, รูปภาพ และเอกสารต่างๆ
+                    รองรับ .exe, .zip, .pdf, สคริปต์, รูปภาพ • เลือกหมวดหมู่ให้อัตโนมัติ
                   </div>
                 </div>
               )}
