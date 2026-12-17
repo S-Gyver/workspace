@@ -1417,6 +1417,18 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                             controls
                             className="h-full w-full object-contain"
                           />
+                        ) : sub.mediaType === 'link' ? (
+                          <a
+                            href={sub.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#E0F2FE] to-[#DBEAFE] p-4 text-center transition hover:opacity-90"
+                          >
+                            <Globe className="mb-2 h-9 w-9 text-[#0284C7]" />
+                            <div className="line-clamp-2 max-w-full break-all font-mono text-xs font-extrabold text-[#0369A1]">
+                              {sub.filename || sub.url}
+                            </div>
+                          </a>
                         ) : sub.mediaType === 'file' ? (
                           <div className="flex h-full w-full flex-col items-center justify-center bg-[#E6F0EA] p-4 text-center">
                             <FileText className="mb-2 h-10 w-10 text-[#1B4332]" />
@@ -1441,7 +1453,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                           {sub.mediaType === 'video' && <Video className="h-3 w-3" />}
                           {sub.mediaType === 'file' && <FileText className="h-3 w-3" />}
-                          {formatBytes(sub.bytes)}
+                          {sub.mediaType === 'link' && <Link2 className="h-3 w-3" />}
+                          {sub.mediaType === 'link' ? 'ลิงก์เว็บ' : formatBytes(sub.bytes)}
                         </span>
                       </div>
 

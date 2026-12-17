@@ -15,6 +15,7 @@ import {
   HardDrive,
   Inbox,
   KeyRound,
+  Link2,
   LogOut,
   Package,
   Search,
@@ -87,8 +88,9 @@ export default function PublicDrivePage() {
   const [stuNote, setStuNote] = useState('')
   const [workBlob, setWorkBlob] = useState(null)
   const [workName, setWorkName] = useState('')
-  const [workKind, setWorkKind] = useState('image') // 'image' | 'video'
+  const [workKind, setWorkKind] = useState('image') // 'image' | 'video' | 'file'
   const [workPreviewUrl, setWorkPreviewUrl] = useState('')
+  const [workLinkUrl, setWorkLinkUrl] = useState('')
   const [submittingWork, setSubmittingWork] = useState(false)
   const [submitPct, setSubmitPct] = useState(0)
   const [submitError, setSubmitError] = useState('')
@@ -225,6 +227,7 @@ export default function PublicDrivePage() {
 
   const openSubmitModal = (folderItem) => {
     clearAttachedWork()
+    setWorkLinkUrl('')
     setStuNote('')
     setSubmitError('')
     setSubmitSuccess(false)
@@ -286,7 +289,8 @@ export default function PublicDrivePage() {
 
   const handleSubmitWork = async (e) => {
     e.preventDefault()
-    if (!submitFolder || !workBlob || !stuName.trim() || submittingWork) return
+    const cleanLink = workLinkUrl.trim()
+    if (!submitFolder || (!workBlob && !cleanLink) || !stuName.trim() || submittingWork) return
     setSubmittingWork(true)
     setSubmitError('')
     setSubmitPct(5)
@@ -298,6 +302,32 @@ export default function PublicDrivePage() {
         )
       } catch {
         // ignore
+      }
+
+      if (!workBlob && cleanLink) {
+        const normalizedUrl = /^https?:\/\//i.test(cleanLink) ? cleanLink : `https://${cleanLink}`
+        let domain = normalizedUrl
+        try {
+          domain = new URL(normalizedUrl).hostname.replace(/^www\./i, '')
+        } catch {
+          // keep raw
+        }
+        await submitDropboxWorkAsync(submitFolder.id, {
+          studentName: stuName.trim(),
+          classLevel: stuClass.trim(),
+          studentNo: stuNo.trim(),
+          note: stuNote.trim(),
+          url: normalizedUrl,
+          filename: domain,
+          mediaType: 'link',
+          isMultiPart: false,
+          parts: [],
+          bytes: 0,
+        })
+        setSubmitSuccess(true)
+        setWorkLinkUrl('')
+        setStuNote('')
+        return
       }
 
       const uploaded = await uploadDropboxSubmissionMediaAsync(workBlob, {
@@ -322,6 +352,7 @@ export default function PublicDrivePage() {
 
       setSubmitSuccess(true)
       clearAttachedWork()
+      setWorkLinkUrl('')
       setStuNote('')
     } catch (err) {
       setSubmitError(err?.message || 'ส่งงานไม่สำเร็จ กรุณาลองอีกครั้ง')
@@ -791,10 +822,28 @@ export default function PublicDrivePage() {
                         กด "แคปหน้าจอทันที", กด Ctrl+V วางรูป, หรือลากรูป/วิดีโอ/ไฟล์มาวาง
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#78716C]">
-                        รองรับภาพแคป, วิดีโอ, PDF, Word, ZIP และไฟล์งานทุกชนิด (บีบอัดประหยัดพื้นที่อัตโนมัติ)
+                        รองรับภาพแคป, วิดีโอ, .exe, .zip, PDF, Word และไฟล์งานทุกชนิด
                       </div>
                     </div>
                   )}
+
+                  {/* หรือวางลิงก์ส่งงาน (Canva / Google Drive / เว็บผลงาน) */}
+                  <div>
+                    <label className="mb-1 flex items-center gap-1 text-xs font-bold text-[#57534E]">
+                      <Link2 className="h-3.5 w-3.5 text-[#1B4332]" />
+                      หรือวางลิงก์ส่งงาน (เว็บ / Canva / Google Drive / YouTube)
+                    </label>
+                    <input
+                      type="text"
+                      value={workLinkUrl}
+                      onChange={(e) => {
+                        setWorkLinkUrl(e.target.value)
+                        if (e.target.value.trim()) clearAttachedWork()
+                      }}
+                      placeholder="https://... (วางลิงก์แทนการแนบไฟล์ได้เลย)"
+                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -840,7 +889,7 @@ export default function PublicDrivePage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submittingWork || !workBlob || !stuName.trim()}
+                    disabled={submittingWork || (!workBlob && !workLinkUrl.trim()) || !stuName.trim()}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />
