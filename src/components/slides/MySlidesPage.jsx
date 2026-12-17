@@ -1111,9 +1111,10 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               ) : activeSlide.kind === 'html' ? (
                 activeSlide.htmlContent || remoteHtmlCache[activeSlide.id] ? (
                   <iframe
+                    key={activeSlide.id}
                     srcDoc={activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]}
                     title={activeSlide.title}
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+                    sandbox="allow-scripts allow-forms allow-popups allow-modals"
                     className="h-full w-full border-0 bg-white"
                     allowFullScreen
                   />
@@ -1123,6 +1124,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               ) : activeSlide.kind === 'file' ? (
                 activeSlide.embedUrl ? (
                   <iframe
+                    key={activeSlide.id}
                     src={activeSlide.embedUrl}
                     title={activeSlide.title}
                     className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
@@ -1147,6 +1149,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 )
               ) : activeSlide.kind === 'embed' ? (
                 <iframe
+                  key={activeSlide.id}
                   src={activeSlide.url}
                   title={activeSlide.title}
                   className="h-full w-full border-0 bg-white"
