@@ -32,7 +32,8 @@ export default function CommunityHubPage({
   onNavigate,
   onToast,
 }) {
-  const [activeTab, setActiveTab] = useState(initialTab === 'riddle' ? 'riddle' : 'quiz')
+  const isRiddle = initialTab === 'riddle'
+  const activeTab = isRiddle ? 'riddle' : 'quiz'
   const [loading, setLoading] = useState(true)
   const [publicQuizzes, setPublicQuizzes] = useState([])
   const [publicRiddles, setPublicRiddles] = useState([])
@@ -44,22 +45,22 @@ export default function CommunityHubPage({
   const [previewItem, setPreviewItem] = useState(null) // { kind: 'quiz' | 'riddle', item }
 
   useEffect(() => {
-    setActiveTab(initialTab === 'riddle' ? 'riddle' : 'quiz')
     setSelectedCategory('ALL')
-  }, [initialTab])
+    setSearchQuery('')
+  }, [activeTab])
 
   useEffect(() => {
     let active = true
     setLoading(true)
     Promise.all([
-      fetchPublicQuizzesAsync().catch(() => []),
-      loadRiddleSetsAsync().catch(() => []),
+      activeTab === 'quiz' ? fetchPublicQuizzesAsync().catch(() => []) : Promise.resolve([]),
+      activeTab === 'riddle' ? loadRiddleSetsAsync().catch(() => []) : Promise.resolve([]),
       listAllUsersAsync().catch(() => []),
     ])
       .then(([quizzes, allRiddles, users]) => {
         if (!active) return
-        setPublicQuizzes(quizzes)
-        setPublicRiddles(allRiddles.filter((r) => r.isPublic))
+        if (activeTab === 'quiz') setPublicQuizzes(quizzes)
+        else setPublicRiddles(allRiddles.filter((r) => r.isPublic))
         const uMap = {}
         users.forEach((u) => {
           uMap[u.id] = u
@@ -72,7 +73,7 @@ export default function CommunityHubPage({
     return () => {
       active = false
     }
-  }, [])
+  }, [activeTab])
 
   const currentList = activeTab === 'quiz' ? publicQuizzes : publicRiddles
 
@@ -162,14 +163,16 @@ export default function CommunityHubPage({
             </button>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-sm">
-                <Sparkles className="h-5 w-5" />
+                {isRiddle ? <Smile className="h-5 w-5" /> : <BookOpen className="h-5 w-5" />}
               </div>
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-[#1C1917] sm:text-2xl">
-                  ศูนย์รวมแบ่งปัน (Gyver Market / Hub)
+                  {isRiddle ? 'คลังคำถามกวนๆ กลาง' : 'คลัง Quiz กลาง'}
                 </h1>
                 <p className="text-xs text-[#78716C]">
-                  คลังกลางรวมชุดคำถามที่ทุกคนเปิดแบ่งปัน — กดดูตัวอย่างและบันทึกเข้าคลังของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง
+                  {isRiddle
+                    ? 'รวมชุดคำถามกวนๆ AI ที่ทุกคนเปิดแบ่งปัน — กดดูตัวอย่างและบันทึกเข้าคลังของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง'
+                    : 'รวมชุดคำถาม Gyver Quiz ที่ทุกคนเปิดแบ่งปัน — กดดูตัวอย่างและบันทึกเข้าคลังของตัวเองได้ทันที พร้อมเครดิตผู้สร้าง'}
                 </p>
               </div>
             </div>
@@ -177,49 +180,23 @@ export default function CommunityHubPage({
 
           <button
             type="button"
-            onClick={() => onNavigate(activeTab === 'quiz' ? '/quiz' : '/riddle')}
+            onClick={() => onNavigate(isRiddle ? '/riddle' : '/quiz')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-4 py-2 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
           >
-            {activeTab === 'quiz' ? <BookOpen className="h-3.5 w-3.5" /> : <Smile className="h-3.5 w-3.5" />}
-            ไปที่คลังของฉัน
+            {isRiddle ? <Smile className="h-3.5 w-3.5" /> : <BookOpen className="h-3.5 w-3.5" />}
+            {isRiddle ? 'ไปที่คลังคำถามกวนๆ ของฉัน' : 'ไปที่คลัง Quiz ของฉัน'}
           </button>
         </div>
 
-        {/* Tab Switcher + Search */}
+        {/* Count Badge + Search */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('quiz')
-                setSelectedCategory('ALL')
-                onNavigate('/hub/quiz')
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-extrabold transition ${
-                activeTab === 'quiz'
-                  ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              คลัง Quiz กลาง ({publicQuizzes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('riddle')
-                setSelectedCategory('ALL')
-                onNavigate('/hub/riddle')
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-extrabold transition ${
-                activeTab === 'riddle'
-                  ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              <Smile className="h-3.5 w-3.5" />
-              คลังคำถามกวนๆ กลาง ({publicRiddles.length})
-            </button>
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-3.5 py-2 text-xs font-extrabold text-[#1B4332]">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>
+              {isRiddle
+                ? `ชุดคำถามกวนๆ ที่เปิดแบ่งปันทั้งหมด (${currentList.length} ชุด)`
+                : `ชุด Quiz ที่เปิดแบ่งปันทั้งหมด (${currentList.length} ชุด)`}
+            </span>
           </div>
 
           <div className="relative w-full sm:w-80">
