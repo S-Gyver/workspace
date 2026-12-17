@@ -16,23 +16,18 @@ import {
   QrCode,
   RefreshCw,
   Search,
-  Settings2,
   Trash2,
   User,
   X,
-  Zap,
 } from 'lucide-react'
 import {
-  DEFAULT_CLOUDINARY_CONFIG,
+  CLOUDINARY_CONFIG,
   detectFileCategory,
   formatBytes,
-  getLocalCloudinaryConfig,
   getUserFolderSlug,
-  loadCloudinaryConfigAsync,
   loadUserCloudFilesAsync,
-  saveCloudinaryConfigAsync,
   saveUserCloudFilesAsync,
-  uploadFileToCloudinaryAsync,
+  uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
 
 const CATEGORIES = [
@@ -52,7 +47,6 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const userId = currentUser?.id || ''
   const userSlug = useMemo(() => getUserFolderSlug(currentUser), [currentUser])
 
-  const [cloudinaryCfg, setCloudinaryCfg] = useState(() => getLocalCloudinaryConfig())
   const [files, setFiles] = useState([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -60,13 +54,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedId, setSelectedId] = useState('')
 
-  // Modals
-  const [showSettingsModal, setShowSettingsModal] = useState(false)
-  const [draftCloudName, setDraftCloudName] = useState('')
-  const [draftPreset, setDraftPreset] = useState('')
-  const [draftBaseFolder, setDraftBaseFolder] = useState('s-cloud')
-  const [savingCfg, setSavingCfg] = useState(false)
-
+  // Upload Modal
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [pickedFile, setPickedFile] = useState(null)
   const [uploadTitle, setUploadTitle] = useState('')
@@ -75,22 +63,15 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [uploadCategory, setUploadCategory] = useState('document')
   const [uploading, setUploading] = useState(false)
   const [uploadPct, setUploadPct] = useState(0)
-
-  const [showAutoModal, setShowAutoModal] = useState(false)
   const [copiedId, setCopiedId] = useState('')
 
-  const isCloudinaryReady = Boolean(cloudinaryCfg.cloudName && cloudinaryCfg.uploadPreset)
-  const personalFolder = `${cloudinaryCfg.baseFolder || 's-cloud'}/${userSlug}`
+  const personalFolder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}`
 
   const loadAll = async (silent = false) => {
     if (!silent) setLoading(true)
     else setSyncing(true)
     try {
-      const [cfg, userFiles] = await Promise.all([
-        loadCloudinaryConfigAsync(),
-        userId ? loadUserCloudFilesAsync(userId) : Promise.resolve([]),
-      ])
-      setCloudinaryCfg(cfg)
+      const userFiles = userId ? await loadUserCloudFilesAsync(userId) : []
       setFiles(userFiles)
       if (userFiles.length > 0 && !selectedId) {
         setSelectedId(userFiles[0].id)
@@ -140,44 +121,9 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     [files, selectedId, filteredFiles]
   )
 
-  const openSettings = () => {
-    setDraftCloudName(cloudinaryCfg.cloudName || '')
-    setDraftPreset(cloudinaryCfg.uploadPreset || '')
-    setDraftBaseFolder(cloudinaryCfg.baseFolder || 's-cloud')
-    setShowSettingsModal(true)
-  }
-
-  const handleSaveSettings = async (e) => {
-    e.preventDefault()
-    setSavingCfg(true)
-    try {
-      const saved = await saveCloudinaryConfigAsync({
-        cloudName: draftCloudName,
-        uploadPreset: draftPreset,
-        baseFolder: draftBaseFolder || 's-cloud',
-      })
-      setCloudinaryCfg(saved)
-      setShowSettingsModal(false)
-      onToast?.(
-        saved.cloudName && saved.uploadPreset
-          ? `เชื่อมต่อ Cloudinary (${saved.cloudName}) สำเร็จแล้ว!`
-          : 'บันทึกการตั้งค่า Cloudinary แล้ว'
-      )
-    } catch (err) {
-      onToast?.(err?.message || 'บันทึกการตั้งค่าไม่สำเร็จ')
-    } finally {
-      setSavingCfg(false)
-    }
-  }
-
   const openUpload = () => {
     if (!userId) {
       onToast?.('กรุณาเข้าสู่ระบบก่อนอัปโหลดไฟล์ลงพื้นที่ส่วนตัว')
-      return
-    }
-    if (!isCloudinaryReady) {
-      onToast?.('กรุณาตั้งค่า Cloudinary (Cloud Name & Upload Preset) ก่อนอัปโหลดไฟล์แรก')
-      openSettings()
       return
     }
     setPickedFile(null)
@@ -204,9 +150,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     setUploading(true)
     setUploadPct(5)
     try {
-      const uploaded = await uploadFileToCloudinaryAsync(pickedFile, {
-        cloudName: cloudinaryCfg.cloudName,
-        uploadPreset: cloudinaryCfg.uploadPreset,
+      const uploaded = await uploadFileToCloudAsync(pickedFile, {
         folder: personalFolder,
         onProgress: setUploadPct,
       })
@@ -233,7 +177,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       setFiles(nextList)
       setSelectedId(newEntry.id)
       setShowUploadModal(false)
-      onToast?.(`อัปโหลด "${newEntry.title}" ลงพื้นที่ @${userSlug} เรียบร้อยแล้ว!`)
+      onToast?.(`อัปโหลด "${newEntry.title}" เรียบร้อยแล้ว!`)
     } catch (err) {
       onToast?.(err?.message || 'อัปโหลดไฟล์ไม่สำเร็จ')
     } finally {
@@ -272,24 +216,9 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     if (!text) return
     navigator.clipboard?.writeText(text)
     setCopiedId(key)
-    onToast?.('คัดลอกเรียบร้อยแล้ว')
+    onToast?.('คัดลอกลิงก์เรียบร้อยแล้ว')
     setTimeout(() => setCopiedId(''), 1800)
   }
-
-  const autoInstallScript = useMemo(() => {
-    const targets = files.filter((f) => f.category === 'installer' || f.category === 'script')
-    if (targets.length === 0) return '# ยังไม่มีไฟล์ตัวติดตั้งหรือสคริปต์ในพื้นที่ส่วนตัวของคุณ'
-    const lines = [
-      `# S-Cloud Auto-Download Script (@${userSlug})`,
-      '$dir = "$HOME\\Downloads\\SCloud"; New-Item -ItemType Directory -Force -Path $dir | Out-Null',
-      ...targets.map((f) => {
-        const safeName = (f.filename || `${f.title}.bin`).replace(/["`$]/g, '')
-        return `Invoke-WebRequest -Uri "${f.url}" -OutFile "$dir\\${safeName}"`
-      }),
-      'Invoke-Item $dir',
-    ]
-    return lines.join('\n')
-  }, [files, userSlug])
 
   return (
     <div className="fixed inset-0 top-14 z-30 overflow-y-auto bg-[#F7F5F0] text-[#1C1917] select-text">
@@ -317,18 +246,9 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#1B4332]">
                     <User className="h-3 w-3" />@{userSlug}
                   </span>
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${
-                      isCloudinaryReady
-                        ? 'border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
-                        : 'border-[#E7D39F] bg-[#FEF3C7] text-[#92400E]'
-                    }`}
-                  >
-                    {isCloudinaryReady ? `Cloudinary: ${cloudinaryCfg.cloudName}` : 'ยังไม่ตั้งค่า Cloudinary'}
-                  </span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#78716C]">
-                  พื้นที่เก็บไฟล์ส่วนตัวแยกตามบัญชี (โฟลเดอร์ <span className="font-mono font-bold text-[#1B4332]">{personalFolder}</span> • ใช้ไปแล้ว {formatBytes(totalBytes)})
+                  พื้นที่เก็บไฟล์ส่วนตัวแยกตามบัญชี • ใช้ไปแล้ว {formatBytes(totalBytes)}
                 </p>
               </div>
             </div>
@@ -336,14 +256,6 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
           {/* Action Toolbar */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAutoModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] px-3.5 py-2 text-xs font-bold text-[#1C1917] transition hover:border-[#1B4332] hover:bg-[#E6F0EA] hover:text-[#1B4332]"
-            >
-              <Zap className="h-3.5 w-3.5 text-[#1B4332]" />
-              ลงโปรแกรมออโต้
-            </button>
             <button
               type="button"
               onClick={openUpload}
@@ -361,16 +273,6 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
             </button>
-            {currentUser && (
-              <button
-                type="button"
-                onClick={openSettings}
-                title="ตั้งค่า Cloudinary"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#57534E] transition hover:border-[#1B4332] hover:text-[#1B4332]"
-              >
-                <Settings2 className="h-4 w-4" />
-              </button>
-            )}
           </div>
         </div>
 
@@ -429,9 +331,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                     : 'ไม่พบไฟล์ที่ตรงกับการค้นหา'}
                 </h2>
                 <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#57534E]">
-                  {isCloudinaryReady
-                    ? `เชื่อมต่อ Cloudinary (${cloudinaryCfg.cloudName}) พร้อมใช้งานแล้ว กดอัปโหลดไฟล์เพื่อเก็บไว้ในโฟลเดอร์ส่วนตัว ${personalFolder}`
-                    : 'ตั้งค่า Cloudinary (Cloud Name & Unsigned Upload Preset) ครั้งเดียว เพื่อเริ่มอัปโหลดและแชร์ไฟล์ผ่าน QR Code ได้ทันที'}
+                  กดปุ่มอัปโหลดไฟล์เพื่อเก็บและแชร์ไฟล์ในพื้นที่ส่วนตัวของคุณผ่านลิงก์หรือ QR Code ได้ทันที
                 </p>
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                   <button
@@ -441,14 +341,6 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   >
                     <CloudUpload className="h-3.5 w-3.5" />
                     อัปโหลดไฟล์แรก
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openSettings}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-4 py-2 text-xs font-bold text-[#57534E] transition hover:bg-[#EFECE4] hover:text-[#1C1917]"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                    ตั้งค่า Cloudinary
                   </button>
                 </div>
               </div>
@@ -505,20 +397,11 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
           </div>
 
           {/* Right: File Inspector Panel */}
-          <aside className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs h-fit">
+          <aside className="h-fit rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
             <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3">
               <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#57534E]">
                 รายละเอียดไฟล์ (Inspector)
               </h3>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                  isCloudinaryReady
-                    ? 'border-[#C6DDD0] bg-[#E6F0EA] text-[#1B4332]'
-                    : 'border-[#E7D39F] bg-[#FEF3C7] text-[#92400E]'
-                }`}
-              >
-                {isCloudinaryReady ? 'เชื่อม Cloudinary แล้ว' : 'รอตั้งค่า'}
-              </span>
             </div>
 
             {!selectedFile ? (
@@ -624,94 +507,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
         </div>
       </div>
 
-      {/* Modal 1: Cloudinary Settings */}
-      {showSettingsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleSaveSettings}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
-                <Settings2 className="h-4 w-4" />
-                ตั้งค่าการเชื่อมต่อ Cloudinary
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowSettingsModal(false)}
-                className="text-[#78716C] hover:text-[#1C1917]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-3 text-[11px] leading-relaxed text-[#1B4332]">
-              <div className="font-extrabold">วิธีสร้าง Upload Preset ฟรีบน Cloudinary:</div>
-              <div>1. เข้า Cloudinary → Settings → Upload → Add upload preset</div>
-              <div>2. เลือก Signing Mode เป็น <strong>Unsigned</strong> แล้วกด Save</div>
-              <div>3. นำ <strong>Cloud Name</strong> และชื่อ <strong>Upload Preset</strong> มาวางด้านล่าง</div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#57534E]">Cloud Name *</label>
-              <input
-                type="text"
-                required
-                value={draftCloudName}
-                onChange={(e) => setDraftCloudName(e.target.value)}
-                placeholder="เช่น dxyz12345"
-                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                Unsigned Upload Preset *
-              </label>
-              <input
-                type="text"
-                required
-                value={draftPreset}
-                onChange={(e) => setDraftPreset(e.target.value)}
-                placeholder="เช่น gyver_scloud_unsigned"
-                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                โฟลเดอร์หลัก (ระบบจะแยกโฟลเดอร์ย่อยตาม @username อัตโนมัติ)
-              </label>
-              <input
-                type="text"
-                value={draftBaseFolder}
-                onChange={(e) => setDraftBaseFolder(e.target.value)}
-                placeholder="s-cloud"
-                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332] focus:bg-white"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowSettingsModal(false)}
-                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                disabled={savingCfg}
-                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
-              >
-                {savingCfg ? 'กำลังบันทึก...' : 'บันทึกการเชื่อมต่อ'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Modal 2: Upload File */}
+      {/* Upload File Modal */}
       {showUploadModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
           <form
@@ -719,15 +515,10 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
-                  <CloudUpload className="h-4 w-4" />
-                  อัปโหลดไฟล์เข้าพื้นที่ส่วนตัว
-                </h3>
-                <p className="text-[11px] text-[#78716C]">
-                  เก็บในโฟลเดอร์ <span className="font-mono font-bold text-[#1B4332]">{personalFolder}</span>
-                </p>
-              </div>
+              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
+                <CloudUpload className="h-4 w-4" />
+                อัปโหลดไฟล์เข้าพื้นที่ส่วนตัว
+              </h3>
               <button
                 type="button"
                 disabled={uploading}
@@ -818,7 +609,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             {uploading && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-bold text-[#1B4332]">
-                  <span>กำลังอัปโหลดขึ้น Cloudinary...</span>
+                  <span>กำลังอัปโหลดไฟล์...</span>
                   <span className="font-mono">{uploadPct}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4]">
@@ -849,50 +640,6 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* Modal 3: Auto-Install PowerShell Script */}
-      {showAutoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
-                <Zap className="h-4 w-4" />
-                สคริปต์ดาวน์โหลดโปรแกรมออโต้ (@{userSlug})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAutoModal(false)}
-                className="text-[#78716C] hover:text-[#1C1917]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-xs text-[#78716C]">
-              คัดลอกคำสั่งด้านล่างไปวางใน PowerShell เพื่อดาวน์โหลดไฟล์ตัวติดตั้งและสคริปต์ทั้งหมดในพื้นที่ส่วนตัวของคุณลงเครื่องพร้อมกัน
-            </p>
-            <pre className="max-h-60 overflow-auto rounded-xl border border-[#E2DDD2] bg-[#1C1917] p-3.5 font-mono text-[11px] leading-relaxed text-[#E6F0EA]">
-              {autoInstallScript}
-            </pre>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAutoModal(false)}
-                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
-              >
-                ปิด
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCopyText(autoInstallScript, 'auto-script')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
-              >
-                {copiedId === 'auto-script' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedId === 'auto-script' ? 'คัดลอกแล้ว' : 'คัดลอกสคริปต์'}
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

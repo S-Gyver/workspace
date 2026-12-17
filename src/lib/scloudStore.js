@@ -1,75 +1,9 @@
 import { supabase } from './supabase'
 
-const CLOUDINARY_CFG_KEY = 'scloud_cloudinary_cfg'
-const LOCAL_CFG_KEY = 'gyver_scloud_cloudinary_cfg'
-
-export const DEFAULT_CLOUDINARY_CONFIG = {
+export const CLOUDINARY_CONFIG = {
   cloudName: 'xn7rvu6g',
   uploadPreset: 'gyver_live',
   baseFolder: 's-cloud',
-}
-
-export function getLocalCloudinaryConfig() {
-  try {
-    const raw = localStorage.getItem(LOCAL_CFG_KEY)
-    if (!raw) return DEFAULT_CLOUDINARY_CONFIG
-    const parsed = JSON.parse(raw)
-    return {
-      cloudName: String(parsed?.cloudName || '').trim() || DEFAULT_CLOUDINARY_CONFIG.cloudName,
-      uploadPreset: String(parsed?.uploadPreset || '').trim() || DEFAULT_CLOUDINARY_CONFIG.uploadPreset,
-      baseFolder: String(parsed?.baseFolder || '').trim() || DEFAULT_CLOUDINARY_CONFIG.baseFolder,
-    }
-  } catch {
-    return DEFAULT_CLOUDINARY_CONFIG
-  }
-}
-
-export async function loadCloudinaryConfigAsync() {
-  const local = getLocalCloudinaryConfig()
-  if (!supabase) return local
-  try {
-    const { data, error } = await supabase
-      .from('system_settings')
-      .select('value')
-      .eq('key', CLOUDINARY_CFG_KEY)
-      .maybeSingle()
-    if (error || !data?.value) return local
-    const cfg = {
-      cloudName: String(data.value.cloudName || '').trim() || DEFAULT_CLOUDINARY_CONFIG.cloudName,
-      uploadPreset: String(data.value.uploadPreset || '').trim() || DEFAULT_CLOUDINARY_CONFIG.uploadPreset,
-      baseFolder: String(data.value.baseFolder || '').trim() || DEFAULT_CLOUDINARY_CONFIG.baseFolder,
-    }
-    try {
-      localStorage.setItem(LOCAL_CFG_KEY, JSON.stringify(cfg))
-    } catch {
-      // ignore
-    }
-    return cfg
-  } catch {
-    return local
-  }
-}
-
-export async function saveCloudinaryConfigAsync({ cloudName = '', uploadPreset = '', baseFolder = 's-cloud' }) {
-  const cfg = {
-    cloudName: String(cloudName || '').trim(),
-    uploadPreset: String(uploadPreset || '').trim(),
-    baseFolder: String(baseFolder || 's-cloud').trim() || 's-cloud',
-  }
-  try {
-    localStorage.setItem(LOCAL_CFG_KEY, JSON.stringify(cfg))
-  } catch {
-    // ignore
-  }
-  if (supabase) {
-    const { error } = await supabase.from('system_settings').upsert({
-      key: CLOUDINARY_CFG_KEY,
-      value: cfg,
-      updated_at: new Date().toISOString(),
-    })
-    if (error) throw error
-  }
-  return cfg
 }
 
 export function detectFileCategory(filename = '') {
@@ -128,22 +62,12 @@ export async function saveUserCloudFilesAsync(userId, files) {
   return list
 }
 
-export function uploadFileToCloudinaryAsync(
-  file,
-  { cloudName, uploadPreset, folder = 's-cloud', onProgress } = {}
-) {
+export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } = {}) {
   return new Promise((resolve, reject) => {
-    const cleanCloud = String(cloudName || '').trim()
-    const cleanPreset = String(uploadPreset || '').trim()
-    if (!cleanCloud || !cleanPreset) {
-      reject(new Error('กรุณาตั้งค่า Cloudinary (Cloud Name และ Upload Preset) ก่อนอัปโหลดไฟล์'))
-      return
-    }
-
-    const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cleanCloud)}/auto/upload`
+    const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CONFIG.cloudName)}/auto/upload`
     const formData = new FormData()
     formData.append('file', file)
-    formData.append('upload_preset', cleanPreset)
+    formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset)
     if (folder) formData.append('folder', folder)
 
     const xhr = new XMLHttpRequest()
@@ -179,7 +103,7 @@ export function uploadFileToCloudinaryAsync(
     }
 
     xhr.onerror = () => {
-      reject(new Error('เชื่อมต่อ Cloudinary ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตหรือ Cloud Name'))
+      reject(new Error('อัปโหลดไฟล์ไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต'))
     }
 
     xhr.send(formData)
