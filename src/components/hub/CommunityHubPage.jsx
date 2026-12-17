@@ -827,7 +827,6 @@ export default function CommunityHubPage({
                             const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
                             setSlideCtxMenu({ x, y, slide: sl, subject: item, creditUsername })
                           }}
-                          title="คลิกขวาเพื่อเลือก ดาวน์โหลด หรือเก็บเฉพาะไฟล์นี้เข้าคลัง"
                           className={`group relative flex flex-col items-center gap-2.5 rounded-2xl border p-3.5 text-center transition ${
                             isPicked
                               ? 'border-[#1B4332] bg-[#E6F0EA]/60 ring-2 ring-[#1B4332]/30'
@@ -1034,156 +1033,156 @@ export default function CommunityHubPage({
           document.body
         )}
 
-      {/* Fullscreen Shared Slide Viewer (Portal z-[220]) */}
+      {/* Popup Shared Slide Viewer (Portal z-[220]) */}
       {viewingSlide &&
         (() => {
           const sl = viewingSlide.slides?.[viewingSlide.idx]
           if (!sl) return null
           return createPortal(
-            <div className="fixed inset-0 z-[220] flex flex-col bg-[#0F172A] text-white">
-              <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-slate-950/95 px-4 py-2 text-xs">
-                <div className="flex min-w-0 items-center gap-2 font-bold">
-                  <span className="truncate">{viewingSlide.subjectTitle}</span>
-                  {viewingSlide.slides.length > 1 && (
-                    <div className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-1.5 py-0.5">
-                      <button
-                        type="button"
-                        disabled={viewingSlide.idx <= 0}
-                        onClick={() =>
-                          setViewingSlide((v) => ({ ...v, idx: Math.max(0, v.idx - 1) }))
-                        }
-                        className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30"
-                        title="สไลด์ก่อนหน้า"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="px-1 font-mono text-[11px]">
-                        {viewingSlide.idx + 1} / {viewingSlide.slides.length}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={viewingSlide.idx >= viewingSlide.slides.length - 1}
-                        onClick={() =>
-                          setViewingSlide((v) => ({
-                            ...v,
-                            idx: Math.min(v.slides.length - 1, v.idx + 1),
-                          }))
-                        }
-                        className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30"
-                        title="สไลด์ถัดไป"
-                      >
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
+            <div
+              onClick={() => setViewingSlide(null)}
+              className="fixed inset-0 z-[220] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs sm:p-6"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] text-[#1C1917] shadow-2xl"
+              >
+                <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE4] bg-[#F7F5F0] px-4 py-2.5 text-xs">
+                  <div className="flex min-w-0 items-center gap-2 font-extrabold">
+                    <span className="truncate text-[#1C1917]">
+                      {sl.title || sl.filename || viewingSlide.subjectTitle}
+                    </span>
+                    {viewingSlide.slides.length > 1 && (
+                      <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#D6D0C4] bg-white px-1.5 py-0.5">
+                        <button
+                          type="button"
+                          disabled={viewingSlide.idx <= 0}
+                          onClick={() =>
+                            setViewingSlide((v) => ({ ...v, idx: Math.max(0, v.idx - 1) }))
+                          }
+                          className="rounded-full p-0.5 text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-30"
+                          title="สไลด์ก่อนหน้า"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="px-1 font-mono text-[11px] font-bold text-[#1B4332]">
+                          {viewingSlide.idx + 1} / {viewingSlide.slides.length}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={viewingSlide.idx >= viewingSlide.slides.length - 1}
+                          onClick={() =>
+                            setViewingSlide((v) => ({
+                              ...v,
+                              idx: Math.min(v.slides.length - 1, v.idx + 1),
+                            }))
+                          }
+                          className="rounded-full p-0.5 text-[#57534E] hover:bg-[#EFECE4] disabled:opacity-30"
+                          title="สไลด์ถัดไป"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  {sl.kind === 'embed' && (
-                    <a
-                      href={sl.rawUrl || sl.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
-                    </a>
-                  )}
-                  {sl.kind === 'html' && (sl.htmlContent || previewHtmlCache[sl.id]) && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {sl.kind === 'embed' && (
+                      <a
+                        href={sl.rawUrl || sl.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1 font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> แท็บใหม่
+                      </a>
+                    )}
+                    {sl.kind === 'html' && (sl.htmlContent || previewHtmlCache[sl.id]) && (
+                      <button
+                        type="button"
+                        onClick={() => openSharedHtmlInNewTab(sl)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1 font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> แท็บใหม่
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => openSharedHtmlInNewTab(sl)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
+                      onClick={() => setViewingSlide(null)}
+                      className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+                      title="ปิด (Esc)"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
+                      <X className="h-4 w-4" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
-                      else document.exitFullscreen?.()
-                    }}
-                    className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
-                    title="เต็มจอ"
-                  >
-                    <Maximize className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewingSlide(null)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-bold hover:bg-rose-700"
-                  >
-                    <X className="h-3.5 w-3.5" /> ปิด (Esc)
-                  </button>
+                  </div>
                 </div>
-              </div>
 
-              <div
-                className={`relative flex flex-1 items-center justify-center overflow-hidden ${
-                  sl.kind === 'html' || sl.kind === 'embed' ? 'p-0' : 'p-4 sm:p-8'
-                }`}
-              >
-                {sl.kind === 'image' ? (
-                  <img
-                    src={sl.url}
-                    alt={sl.title}
-                    className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
-                  />
-                ) : sl.kind === 'html' ? (
-                  sl.htmlContent || previewHtmlCache[sl.id] ? (
+                <div
+                  className={`relative flex flex-1 items-center justify-center overflow-hidden bg-[#F7F5F0] ${
+                    sl.kind === 'html' || sl.kind === 'embed' ? 'p-0' : 'p-4 sm:p-6'
+                  }`}
+                >
+                  {sl.kind === 'image' ? (
+                    <img
+                      src={sl.url}
+                      alt={sl.title}
+                      className="max-h-full max-w-full rounded-xl object-contain shadow-lg"
+                    />
+                  ) : sl.kind === 'html' ? (
+                    sl.htmlContent || previewHtmlCache[sl.id] ? (
+                      <iframe
+                        key={sl.id}
+                        srcDoc={sl.htmlContent || previewHtmlCache[sl.id]}
+                        title={sl.title}
+                        sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                        className="h-full w-full border-0 bg-white"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <div className="text-xs font-bold text-[#78716C]">กำลังโหลดหน้า HTML...</div>
+                    )
+                  ) : sl.kind === 'file' ? (
+                    sl.embedUrl ? (
+                      <iframe
+                        key={sl.id}
+                        src={sl.embedUrl}
+                        title={sl.title}
+                        className="h-full w-full rounded-xl border border-[#D6D0C4] bg-white shadow-sm"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <div className="max-w-md space-y-4 rounded-2xl border border-[#E2DDD2] bg-white p-8 text-center shadow-sm">
+                        <FileText className="mx-auto h-12 w-12 text-[#1B4332]" />
+                        <div className="text-base font-extrabold text-[#1C1917]">{sl.filename || sl.title}</div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSharedSlide(sl)}
+                          className="inline-flex items-center gap-2 rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+                        >
+                          <Download className="h-4 w-4" />
+                          ดาวน์โหลดไฟล์สไลด์
+                        </button>
+                      </div>
+                    )
+                  ) : sl.kind === 'embed' ? (
                     <iframe
                       key={sl.id}
-                      srcDoc={sl.htmlContent || previewHtmlCache[sl.id]}
+                      src={sl.url}
                       title={sl.title}
-                      sandbox="allow-scripts allow-forms allow-popups allow-modals"
                       className="h-full w-full border-0 bg-white"
                       allowFullScreen
                     />
                   ) : (
-                    <div className="text-sm font-bold text-slate-300">กำลังโหลดหน้า HTML...</div>
-                  )
-                ) : sl.kind === 'file' ? (
-                  sl.embedUrl ? (
-                    <iframe
-                      key={sl.id}
-                      src={sl.embedUrl}
-                      title={sl.title}
-                      className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
-                      allowFullScreen
-                    />
-                  ) : (
-                    <div className="max-w-md space-y-4 rounded-2xl border border-white/15 bg-white/10 p-8 text-center backdrop-blur-md">
-                      <FileText className="mx-auto h-12 w-12 text-emerald-300" />
-                      <div className="text-lg font-extrabold">{sl.filename || sl.title}</div>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSharedSlide(sl)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-600"
-                      >
-                        <Download className="h-4 w-4" />
-                        ดาวน์โหลดไฟล์สไลด์
-                      </button>
+                    <div className="flex h-full max-h-[68vh] w-full max-w-3xl flex-col justify-center rounded-2xl bg-[#1B4332] p-8 text-[#FFFDF9] shadow-lg sm:p-12">
+                      <h2 className="text-2xl font-black leading-tight sm:text-4xl">{sl.title}</h2>
+                      {sl.body && (
+                        <p className="mt-4 whitespace-pre-line text-base leading-relaxed opacity-90 sm:text-xl">
+                          {sl.body}
+                        </p>
+                      )}
                     </div>
-                  )
-                ) : sl.kind === 'embed' ? (
-                  <iframe
-                    key={sl.id}
-                    src={sl.url}
-                    title={sl.title}
-                    className="h-full w-full border-0 bg-white"
-                    allowFullScreen
-                  />
-                ) : (
-                  <div className="flex h-full max-h-[82vh] w-full max-w-5xl flex-col justify-center rounded-3xl bg-[#1B4332] p-8 text-[#FFFDF9] shadow-2xl sm:p-16">
-                    <h2 className="text-3xl font-black leading-tight sm:text-5xl">{sl.title}</h2>
-                    {sl.body && (
-                      <p className="mt-6 whitespace-pre-line text-lg leading-relaxed opacity-90 sm:text-2xl">
-                        {sl.body}
-                      </p>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>,
             document.body
