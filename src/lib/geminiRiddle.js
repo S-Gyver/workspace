@@ -3,6 +3,8 @@ import { supabase } from './supabase'
 const API_KEY_STORAGE = 'gyver_gemini_api_key'
 const MODEL_STORAGE = 'gyver_gemini_model'
 const SETS_KEY = 'gyver_riddle_sets_v1'
+const QUOTA_STORAGE = 'gyver_gemini_quota_v1'
+export const GEMINI_QUOTA_EVENT = 'gyver-gemini-quota-updated'
 
 export const GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (แนะนำ • เร็วและใหม่ล่าสุด)' },
@@ -10,7 +12,142 @@ export const GEMINI_MODELS = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
 ]
 
+export const GEMINI_MODEL_QUOTAS = {
+  'gemini-3.5-flash-lite': { rpd: 1000, rpm: 15 },
+  'gemini-3.5-flash': { rpd: 250, rpm: 10 },
+  'gemini-2.5-flash': { rpd: 250, rpm: 10 },
+}
+
 const DEPRECATED_MODELS = new Set(['gemini-2.5-flash-lite', 'gemini-2.0-flash'])
+
+function getTodayKey() {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function readQuotaStore() {
+  try {
+    const raw = localStorage.getItem(QUOTA_STORAGE)
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeQuotaStore(store) {
+  try {
+    localStorage.setItem(QUOTA_STORAGE, JSON.stringify(store))
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(GEMINI_QUOTA_EVENT))
+  }
+}
+
+export function getGeminiQuotaStatus(model = 'gemini-3.5-flash-lite') {
+  const activeModel = DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite')
+  const limits = GEMINI_MODEL_QUOTAS[activeModel] || { rpd: 1000, rpm: 15 }
+  const today = getTodayKey()
+  const now = Date.now()
+  const store = readQuotaStore()
+  const entry = store[activeModel]
+
+  const isSameDay = entry && entry.date === today
+  const usedToday = isSameDay ? Number(entry.usedToday) || 0 : 0
+  const tokensToday = isSameDay ? Number(entry.tokensToday) || 0 : 0
+  const recentTimestamps = (isSameDay && Array.isArray(entry.recentTimestamps) ? entry.recentTimestamps : []).filter(
+    (ts) => now - ts < 60_000
+  )
+  const usedLastMinute = recentTimestamps.length
+  const exhaustedDaily = isSameDay ? Boolean(entry.exhaustedDaily) : false
+  const invalidKey = isSameDay ? Boolean(entry.invalidKey) : false
+  const retryAfterTs = isSameDay ? Number(entry.retryAfterTs) || 0 : 0
+  const isRateLimited = retryAfterTs > now
+  const lastError = isSameDay ? String(entry.lastError || '') : ''
+
+  const remainingToday = exhaustedDaily ? 0 : Math.max(0, limits.rpd - usedToday)
+  const rawPct = limits.rpd > 0 ? Math.round((remainingToday / limits.rpd) * 100) : 100
+  const remainingPercent = exhaustedDaily || invalidKey ? 0 : Math.min(100, Math.max(0, rawPct))
+
+  let status = 'ok'
+  if (invalidKey) status = 'invalid_key'
+  else if (exhaustedDaily || remainingToday === 0) status = 'exhausted'
+  else if (isRateLimited || usedLastMinute >= limits.rpm) status = 'rate_limited'
+  else if (remainingPercent <= 25) status = 'low'
+
+  return {
+    model: activeModel,
+    usedToday,
+    rpdLimit: limits.rpd,
+    remainingToday,
+    remainingPercent,
+    usedLastMinute,
+    rpmLimit: limits.rpm,
+    tokensToday,
+    status,
+    lastError,
+    cooldownSeconds: isRateLimited ? Math.ceil((retryAfterTs - now) / 1000) : 0,
+  }
+}
+
+export function recordGeminiCallResult(
+  model = 'gemini-3.5-flash-lite',
+  { ok = false, httpStatus = 0, errorMessage = '', totalTokens = 0 } = {}
+) {
+  const activeModel = DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite')
+  const today = getTodayKey()
+  const now = Date.now()
+  const store = readQuotaStore()
+  const prev = store[activeModel]?.date === today ? store[activeModel] : {}
+  const recentTimestamps = (Array.isArray(prev.recentTimestamps) ? prev.recentTimestamps : []).filter(
+    (ts) => now - ts < 60_000
+  )
+
+  if (ok) {
+    recentTimestamps.push(now)
+    store[activeModel] = {
+      date: today,
+      usedToday: (Number(prev.usedToday) || 0) + 1,
+      tokensToday: (Number(prev.tokensToday) || 0) + (Number(totalTokens) || 0),
+      recentTimestamps,
+      exhaustedDaily: false,
+      invalidKey: false,
+      retryAfterTs: 0,
+      lastError: '',
+    }
+    writeQuotaStore(store)
+    return
+  }
+
+  const lower = String(errorMessage || '').toLowerCase()
+  const isAuthErr = httpStatus === 401 || httpStatus === 403 || lower.includes('api_key_invalid') || lower.includes('api key not valid')
+  const isQuotaErr = httpStatus === 429 || lower.includes('quota') || lower.includes('resource_exhausted') || lower.includes('rate limit')
+  const isDailyErr = isQuotaErr && (lower.includes('perday') || lower.includes('daily') || lower.includes('per day') || lower.includes('rpd'))
+
+  store[activeModel] = {
+    date: today,
+    usedToday: Number(prev.usedToday) || 0,
+    tokensToday: Number(prev.tokensToday) || 0,
+    recentTimestamps,
+    exhaustedDaily: isDailyErr ? true : Boolean(prev.exhaustedDaily),
+    invalidKey: isAuthErr,
+    retryAfterTs: isQuotaErr && !isDailyErr ? now + 60_000 : Number(prev.retryAfterTs) || 0,
+    lastError: errorMessage || (httpStatus ? `HTTP ${httpStatus}` : ''),
+  }
+  writeQuotaStore(store)
+}
+
+export function resetGeminiQuotaStatus(model = 'gemini-3.5-flash-lite') {
+  const activeModel = DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite')
+  const store = readQuotaStore()
+  delete store[activeModel]
+  writeQuotaStore(store)
+}
 
 export const STARTER_RIDDLES = [
   {
@@ -571,10 +708,21 @@ export async function judgeRiddleWithGemini({ riddle, userAnswer, apiKey, model 
     })
 
     if (!resp.ok) {
+      const errBody = await resp.json().catch(() => ({}))
+      recordGeminiCallResult(activeModel, {
+        ok: false,
+        httpStatus: resp.status,
+        errorMessage: errBody?.error?.message || `HTTP ${resp.status}`,
+      })
       return localFallbackJudge(riddle, userAnswer)
     }
 
     const json = await resp.json()
+    recordGeminiCallResult(activeModel, {
+      ok: true,
+      httpStatus: resp.status,
+      totalTokens: json?.usageMetadata?.totalTokenCount || 0,
+    })
     const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
     const parsed = parseJsonFromGemini(text)
 
@@ -625,10 +773,20 @@ export async function generateRiddleWithGemini({ apiKey, model = 'gemini-3.5-fla
   if (!resp.ok) {
     const errBody = await resp.json().catch(() => ({}))
     const msg = errBody?.error?.message || `HTTP ${resp.status}`
+    recordGeminiCallResult(activeModel, {
+      ok: false,
+      httpStatus: resp.status,
+      errorMessage: msg,
+    })
     throw new Error(`สร้างโจทย์จาก AI ไม่สำเร็จ: ${msg}`)
   }
 
   const json = await resp.json()
+  recordGeminiCallResult(activeModel, {
+    ok: true,
+    httpStatus: resp.status,
+    totalTokens: json?.usageMetadata?.totalTokenCount || 0,
+  })
   const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
   const parsed = parseJsonFromGemini(text)
 
@@ -639,4 +797,210 @@ export async function generateRiddleWithGemini({ apiKey, model = 'gemini-3.5-fla
     keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
     hint: String(parsed.hint || '').trim(),
   }
+}
+
+export async function chatWithSlideGemini({
+  apiKey,
+  model = 'gemini-3.5-flash-lite',
+  deckTitle = '',
+  slideContext = '',
+  history = [],
+  userMessage = '',
+  imageDataUrl = '',
+}) {
+  const cleanKey = String(apiKey || '').trim()
+  if (!cleanKey) {
+    throw new Error('ยังไม่ได้ตั้งค่า Google AI Studio API Key (กรุณาใส่ Key ในหน้า คำถามกวนๆ AI หรือกดตั้งค่า Key)')
+  }
+  const activeModel = DEPRECATED_MODELS.has(model) ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite')
+
+  const systemText = `คุณคือ "แว่นใหญ่" ผู้ช่วยสอน AI เพศชายประจำคลาส "${deckTitle || 'ห้องเรียน'}"
+- พูดจาเป็นกันเอง สุภาพ ร่าเริง สไตล์ผู้ชาย ใช้คำแทนตัวว่า "ผม" ลงท้ายด้วย "ครับ" และเรียกผู้สอนว่า "ลูกพี่"
+- อ้างอิงข้อมูลจากเนื้อหาสไลด์ที่ให้ด้านล่างเป็นหลัก
+- สำคัญมาก: คำถามของลูกพี่มาจากการถอดเสียงพูดภาษาไทย (Speech-to-Text) ซึ่งมักสะกดคำศัพท์ภาษาอังกฤษเพี้ยนเป็นคำไทยตามเสียงอ่าน เช่น "ดี พลอย" หรือ "ดีพลอย" = Deploy, "เว็บแอฟ" = Web App, "เอชทีเอ็มแอล" = HTML, "ซีเอสเอส" = CSS, "เจเอส" = JS, "กิตฮับ" = GitHub ให้คุณเทียบเสียงอ่านกับคำศัพท์บนสไลด์เสมอแล้วตอบให้ตรงคำนั้นทันที!
+- หากลูกพี่ถามนอกเหนือจากสไลด์ สามารถช่วยอธิบายเสริมได้สั้นๆ พร้อมบอกว่าเป็นการอธิบายเพิ่มเติม
+- ตอบกระชับ ชัดเจน เป็นธรรมชาติ ประมาณ 2-4 ประโยคสั้นๆ ไม่เยิ่นเย้อ เพื่อให้สร้างเสียงพูดตอบกลับได้ไวและฟังง่าย
+- เขียนคำทับศัพท์เป็นภาษาไทย (เช่น เว็บไซต์, เว็บแอป, โค้ด, สไลด์) และหลีกเลี่ยงการใส่วงเล็บคำภาษาอังกฤษ เพื่อให้เสียงพูดออกเสียงเป็นสำเนียงคนไทยแท้ 100%
+
+เนื้อหาสไลด์อ้างอิง:
+${slideContext || '(สไลด์นี้เป็นสื่อภาพหรือลิงก์ภายนอกที่ไม่มีข้อความกำกับ ให้ตอบตามชื่อวิชาและคำถามของลูกพี่)'}`
+
+  const contents = []
+  const recentHistory = Array.isArray(history) ? history.slice(-8) : []
+  recentHistory.forEach((m) => {
+    if (!m?.text) return
+    contents.push({
+      role: m.role === 'model' ? 'model' : 'user',
+      parts: [{ text: String(m.text) }],
+    })
+  })
+
+  const userParts = [{ text: String(userMessage || '').trim() }]
+  if (imageDataUrl && imageDataUrl.startsWith('data:image/')) {
+    const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/)
+    if (match) {
+      userParts.push({
+        inlineData: {
+          mimeType: match[1],
+          data: match[2],
+        },
+      })
+    }
+  }
+  contents.push({ role: 'user', parts: userParts })
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    activeModel
+  )}:generateContent?key=${encodeURIComponent(cleanKey)}`
+
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents,
+      generationConfig: {
+        temperature: 0.5,
+      },
+    }),
+  })
+
+  if (!resp.ok) {
+    const errBody = await resp.json().catch(() => ({}))
+    const msg = errBody?.error?.message || `HTTP ${resp.status}`
+    recordGeminiCallResult(activeModel, {
+      ok: false,
+      httpStatus: resp.status,
+      errorMessage: msg,
+    })
+    throw new Error(`AI ตอบกลับไม่สำเร็จ: ${msg}`)
+  }
+
+  const json = await resp.json()
+  recordGeminiCallResult(activeModel, {
+    ok: true,
+    httpStatus: resp.status,
+    totalTokens: json?.usageMetadata?.totalTokenCount || 0,
+  })
+
+  const reply = json?.candidates?.[0]?.content?.parts?.[0]?.text || ''
+  if (!reply.trim()) {
+    throw new Error('AI ไม่ได้ส่งข้อความตอบกลับ')
+  }
+  return reply.trim()
+}
+
+function pcmBase64ToWavUrl(base64Pcm, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+  const binary = atob(base64Pcm)
+  const dataLen = binary.length
+  const buffer = new ArrayBuffer(44 + dataLen)
+  const view = new DataView(buffer)
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i))
+    }
+  }
+
+  writeStr(0, 'RIFF')
+  view.setUint32(4, 36 + dataLen, true)
+  writeStr(8, 'WAVE')
+  writeStr(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true) // PCM
+  view.setUint16(22, numChannels, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * numChannels * (bitsPerSample / 8), true)
+  view.setUint16(32, numChannels * (bitsPerSample / 8), true)
+  view.setUint16(34, bitsPerSample, true)
+  writeStr(36, 'data')
+  view.setUint32(40, dataLen, true)
+
+  const bytes = new Uint8Array(buffer, 44)
+  for (let i = 0; i < dataLen; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+
+  const blob = new Blob([buffer], { type: 'audio/wav' })
+  return URL.createObjectURL(blob)
+}
+
+const ttsAudioCache = new Map()
+
+export async function synthesizeThaiSpeechWithGemini({
+  apiKey,
+  text,
+  voiceName = 'Puck',
+}) {
+  const cleanKey = String(apiKey || '').trim()
+  if (!cleanKey) {
+    throw new Error('ยังไม่ได้ตั้งค่า Google AI Studio API Key')
+  }
+  const cleanText = String(text || '').trim().slice(0, 1200)
+  if (!cleanText) return ''
+
+  const cacheKey = `${voiceName}::${cleanText}`
+  if (ttsAudioCache.has(cacheKey)) {
+    return ttsAudioCache.get(cacheKey)
+  }
+
+  const ttsModel = 'gemini-2.5-flash-preview-tts'
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(
+    cleanKey
+  )}`
+
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            {
+              text: `อ่านข้อความต่อไปนี้เป็นภาษาไทยแท้ด้วยสำเนียงคนไทยเจ้าของภาษา 100% (ห้ามใช้สำเนียงฝรั่ง) น้ำเสียงผู้ชายไทยที่สุภาพ เป็นมิตร ชัดถ้อยชัดคำ:\n${cleanText}`,
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName },
+          },
+        },
+      },
+    }),
+  })
+
+  if (!resp.ok) {
+    const errBody = await resp.json().catch(() => ({}))
+    throw new Error(errBody?.error?.message || `TTS HTTP ${resp.status}`)
+  }
+
+  const json = await resp.json()
+  const part = json?.candidates?.[0]?.content?.parts?.find((p) => p?.inlineData?.data)
+  if (!part?.inlineData?.data) {
+    throw new Error('ไม่ได้รับไฟล์เสียงจาก Gemini TTS')
+  }
+
+  const mime = String(part.inlineData.mimeType || '')
+  let resultUrl = ''
+  if (mime.includes('wav') || mime.includes('mp3') || mime.includes('mpeg') || mime.includes('ogg')) {
+    resultUrl = `data:${mime};base64,${part.inlineData.data}`
+  } else {
+    const rateMatch = mime.match(/rate=(\d+)/i)
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000
+    resultUrl = pcmBase64ToWavUrl(part.inlineData.data, sampleRate)
+  }
+
+  if (resultUrl) {
+    ttsAudioCache.set(cacheKey, resultUrl)
+  }
+  return resultUrl
+}
+
+export function preloadThaiSpeechWithGemini({ apiKey, text, voiceName = 'Puck' }) {
+  if (!apiKey || !text) return
+  synthesizeThaiSpeechWithGemini({ apiKey, text, voiceName }).catch(() => {})
 }

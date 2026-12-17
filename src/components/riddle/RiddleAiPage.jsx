@@ -14,6 +14,7 @@ import {
   Lock,
   Play,
   Plus,
+  RotateCcw,
   Save,
   Search,
   Send,
@@ -31,18 +32,21 @@ import {
 import {
   AI_RIDDLE_PROMPT,
   GEMINI_MODELS,
+  GEMINI_QUOTA_EVENT,
   STARTER_RIDDLES,
   cloneRiddleSetAsync,
   createRiddleSetAsync,
   deleteRiddleSetAsync,
   generateRiddleShareCode,
   generateRiddleWithGemini,
+  getGeminiQuotaStatus,
   getSavedGeminiKey,
   getSavedGeminiModel,
   judgeRiddleWithGemini,
   loadRiddleSetsAsync,
   loadUserGeminiConfigAsync,
   parseBulkRiddleText,
+  resetGeminiQuotaStatus,
   saveGeminiKey,
   saveGeminiModel,
   saveUserGeminiConfigAsync,
@@ -93,6 +97,7 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
   // Google AI Studio config
   const [apiKey, setApiKey] = useState(() => getSavedGeminiKey())
   const [model, setModel] = useState(() => getSavedGeminiModel())
+  const [quotaInfo, setQuotaInfo] = useState(() => getGeminiQuotaStatus(getSavedGeminiModel()))
   const [showKeyModal, setShowKeyModal] = useState(false)
   const [draftKey, setDraftKey] = useState(() => getSavedGeminiKey())
   const [draftModel, setDraftModel] = useState(() => getSavedGeminiModel())
@@ -321,10 +326,15 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
   const handleSaveApiSettings = async (e) => {
     e.preventDefault()
     const cleanKey = draftKey.trim()
+    const keyChanged = cleanKey !== apiKey
     saveGeminiKey(cleanKey)
     saveGeminiModel(draftModel)
     setApiKey(cleanKey)
     setModel(draftModel)
+    if (keyChanged) {
+      resetGeminiQuotaStatus(draftModel)
+    }
+    setQuotaInfo(getGeminiQuotaStatus(draftModel))
     await saveUserGeminiConfigAsync(ownerId, {
       apiKey: cleanKey,
       model: draftModel,
@@ -333,6 +343,17 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
     setShowKeyModal(false)
     onToast?.(cleanKey ? 'บันทึก Google AI Studio API Key แล้ว (ซิงก์ข้ามอุปกรณ์อัตโนมัติ)' : 'ล้าง API Key แล้ว')
   }
+
+  useEffect(() => {
+    const syncQuota = () => setQuotaInfo(getGeminiQuotaStatus(model))
+    syncQuota()
+    window.addEventListener(GEMINI_QUOTA_EVENT, syncQuota)
+    const timer = window.setInterval(syncQuota, 5000)
+    return () => {
+      window.removeEventListener(GEMINI_QUOTA_EVENT, syncQuota)
+      window.clearInterval(timer)
+    }
+  }, [model])
 
   // Play Mode helpers (กรองเฉพาะข้อที่มีข้อความคำถามจริง)
   const activePlayItems = (isEditingOwn ? items : selectedPublicSet?.items || []).filter((r) =>
@@ -556,8 +577,85 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
           )}
         </div>
 
-        {/* Bottom AI Studio Key Button */}
-        <div className="border-t border-[#E2DDD2] p-3">
+        {/* Bottom AI Studio Quota Meter + Key Button */}
+        <div className="space-y-2 border-t border-[#E2DDD2] p-3">
+          {apiKey && (() => {
+            const isDanger = quotaInfo.status === 'exhausted' || quotaInfo.status === 'invalid_key'
+            const isWarn = quotaInfo.status === 'low' || quotaInfo.status === 'rate_limited'
+            const statusText =
+              quotaInfo.status === 'invalid_key'
+                ? 'API Key ไม่ถูกต้อง'
+                : quotaInfo.status === 'exhausted'
+                ? 'โควตา AI วันนี้หมดแล้ว'
+                : quotaInfo.status === 'rate_limited'
+                ? `ติดลิมิตชั่วคราว${quotaInfo.cooldownSeconds ? ` (${quotaInfo.cooldownSeconds}s)` : ''}`
+                : quotaInfo.status === 'low'
+                ? 'โควตา AI ใกล้หมด'
+                : 'โควตา AI คงเหลือ'
+            const barColor = isDanger
+              ? 'bg-[#DC2626]'
+              : isWarn
+              ? 'bg-[#D97706]'
+              : 'bg-[#1B4332]'
+            const dotColor = isDanger
+              ? 'bg-[#DC2626]'
+              : isWarn
+              ? 'bg-[#D97706]'
+              : 'bg-[#10B981]'
+            const pctColor = isDanger
+              ? 'text-[#B91C1C]'
+              : isWarn
+              ? 'text-[#B45309]'
+              : 'text-[#1B4332]'
+
+            return (
+              <div className="rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] p-2.5 shadow-2xs">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
+                    <span className="truncate text-[11px] font-extrabold text-[#1C1917]">
+                      {statusText}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className={`font-mono text-[11px] font-extrabold ${pctColor}`}>
+                      {quotaInfo.remainingPercent}%
+                    </span>
+                    <button
+                      type="button"
+                      title="รีเซ็ตตัวนับโควตาวันนี้"
+                      onClick={() => {
+                        resetGeminiQuotaStatus(model)
+                        setQuotaInfo(getGeminiQuotaStatus(model))
+                        onToast?.('รีเซ็ตตัวนับโควตา AI แล้ว')
+                      }}
+                      className="rounded p-0.5 text-[#78716C] transition hover:bg-[#EFECE4] hover:text-[#1C1917]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4]">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                    style={{ width: `${quotaInfo.remainingPercent}%` }}
+                  />
+                </div>
+
+                <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold text-[#78716C]">
+                  <span>
+                    วันนี้ {quotaInfo.usedToday.toLocaleString()} / {quotaInfo.rpdLimit.toLocaleString()} ครั้ง
+                  </span>
+                  <span>
+                    นาทีนี้ {quotaInfo.usedLastMinute}/{quotaInfo.rpmLimit}
+                  </span>
+                </div>
+              </div>
+            )
+          })()}
+
           <button
             type="button"
             onClick={() => {

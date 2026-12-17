@@ -18,11 +18,14 @@ import {
   Link2,
   Lock,
   Maximize,
+  Mic,
   Pencil,
   Play,
   Plus,
   Presentation,
+  RotateCcw,
   Save,
+  Sparkles,
   Tag,
   Trash2,
   Type,
@@ -41,6 +44,22 @@ import {
   loadMySlideSubjectsAsync,
   saveMySlideSubjectsAsync,
 } from '../../lib/slidesStore'
+import SlideAiChatPanel, { DEFAULT_VOICE_SLIDE_SETTINGS } from './SlideAiChatPanel'
+
+const VOICE_SLIDE_STORAGE_KEY = 'gyver_slide_voice_settings_v1'
+
+function loadVoiceSlideSettings() {
+  try {
+    const raw = localStorage.getItem(VOICE_SLIDE_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === 'object') {
+      return { ...DEFAULT_VOICE_SLIDE_SETTINGS, ...parsed }
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_VOICE_SLIDE_SETTINGS }
+}
 
 const SLIDE_THEMES = [
   { id: 'paper', label: 'กระดาษอุ่น', bg: 'bg-[#FFFDF9] text-[#1C1917]' },
@@ -191,7 +210,21 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   // Presenter mode
   const [presenting, setPresenting] = useState(false)
   const [presentIdx, setPresentIdx] = useState(0)
+  const [showAiChat, setShowAiChat] = useState(false)
+  const [showVoiceSettingsModal, setShowVoiceSettingsModal] = useState(false)
+  const [voiceSlideSettings, setVoiceSlideSettings] = useState(() => loadVoiceSlideSettings())
+  const [draftVoiceSettings, setDraftVoiceSettings] = useState(() => loadVoiceSlideSettings())
   const [remoteHtmlCache, setRemoteHtmlCache] = useState({})
+  const htmlIframeRef = useRef(null)
+
+  const saveVoiceSlideSettings = (next) => {
+    setVoiceSlideSettings(next)
+    try {
+      localStorage.setItem(VOICE_SLIDE_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -233,8 +266,18 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
     if (!presenting || !activeDeck) return
     const total = activeDeck.slides?.length || 0
     const onKey = (e) => {
-      if (e.key === 'Escape') setPresenting(false)
-      else if (e.key === 'ArrowRight' || e.key === ' ') {
+      const tag = String(e.target?.tagName || '').toUpperCase()
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+        return
+      }
+      if (e.key === 'Escape') {
+        if (showVoiceSettingsModal) {
+          setShowVoiceSettingsModal(false)
+          return
+        }
+        setShowAiChat(false)
+        setPresenting(false)
+      } else if (e.key === 'ArrowRight' || e.key === ' ') {
         e.preventDefault()
         setPresentIdx((i) => Math.min(total - 1, i + 1))
       } else if (e.key === 'ArrowLeft') {
@@ -539,6 +582,78 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   }
 
   const activeSlide = activeDeck?.slides?.[presentIdx] || null
+
+  const handleVoiceSlideCommand = (action, pageNum = null) => {
+    if (!activeDeck?.slides?.length) return
+    const total = activeDeck.slides.length
+
+    // ลองควบคุมสไลด์ย่อยภายใน HTML iframe ก่อน (เช่น ปุ่ม "ถัดไป", "ก่อนหน้า", เลขหน้า 1..10)
+    if (activeSlide?.kind === 'html' && htmlIframeRef.current) {
+      try {
+        const doc = htmlIframeRef.current.contentDocument
+        const win = htmlIframeRef.current.contentWindow
+        if (doc) {
+          const buttons = Array.from(doc.querySelectorAll('button, a, [role="button"]')).filter((el) => {
+            const style = win?.getComputedStyle?.(el)
+            return style && style.display !== 'none' && style.visibility !== 'hidden'
+          })
+
+          if (action === 'goto' && Number.isInteger(pageNum) && pageNum >= 1) {
+            const targetBtn = buttons.find((el) => el.textContent?.trim() === String(pageNum))
+            if (targetBtn && !targetBtn.disabled) {
+              targetBtn.click()
+              onToast?.(`📄 ไปที่สไลด์หน้า ${pageNum} แล้ว`)
+              return
+            }
+          } else if (action === 'next') {
+            const nextBtn = buttons.find((el) => /ถัดไป|ต่อไป|next/i.test(el.textContent || ''))
+            if (nextBtn) {
+              if (!nextBtn.disabled) {
+                nextBtn.click()
+                onToast?.('⏭️ เลื่อนไปหน้าถัดไปแล้ว')
+                return
+              }
+            }
+          } else if (action === 'prev') {
+            const prevBtn = buttons.find((el) => /ก่อนหน้า|ย้อนกลับ|prev|back/i.test(el.textContent || ''))
+            if (prevBtn) {
+              if (!prevBtn.disabled) {
+                prevBtn.click()
+                onToast?.('⏮️ ย้อนกลับหน้าก่อนหน้าแล้ว')
+                return
+              }
+            }
+          }
+        }
+      } catch {
+        // fallback ไปเลื่อนสไลด์หลักด้านนอก
+      }
+    }
+
+    // เลื่อนสไลด์หลักของชุด (1 / N)
+    if (action === 'next') {
+      if (presentIdx < total - 1) {
+        setPresentIdx((i) => Math.min(total - 1, i + 1))
+        onToast?.(`⏭️ ไปสไลด์ที่ ${presentIdx + 2} / ${total}`)
+      } else {
+        onToast?.('อยู่หน้าสุดท้ายแล้วครับ')
+      }
+    } else if (action === 'prev') {
+      if (presentIdx > 0) {
+        setPresentIdx((i) => Math.max(0, i - 1))
+        onToast?.(`⏮️ กลับไปสไลด์ที่ ${presentIdx} / ${total}`)
+      } else {
+        onToast?.('อยู่หน้าแรกแล้วครับ')
+      }
+    } else if (action === 'goto' && Number.isInteger(pageNum)) {
+      if (pageNum >= 1 && pageNum <= total) {
+        setPresentIdx(pageNum - 1)
+        onToast?.(`📄 ไปที่สไลด์ ${pageNum} / ${total}`)
+      } else {
+        onToast?.(`ไม่พบสไลด์หน้า ${pageNum} (มีทั้งหมด ${total} หน้า)`)
+      }
+    }
+  }
 
   // โหลดไฟล์ HTML ขนาดใหญ่จากคลาวด์เมื่อเปิดนำเสนอ
   useEffect(() => {
@@ -1360,6 +1475,39 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftVoiceSettings(voiceSlideSettings)
+                    setShowVoiceSettingsModal(true)
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
+                    voiceSlideSettings.enabled
+                      ? 'border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                      : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20'
+                  }`}
+                  title="ตั้งค่าคำสั่งเสียงสำหรับเปลี่ยนสไลด์"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  ตั้งค่าเสียงสไลด์
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      voiceSlideSettings.enabled ? 'bg-emerald-400' : 'bg-slate-500'
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAiChat((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
+                    showAiChat
+                      ? 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                      : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  }`}
+                  title='เปิด/ปิดแผงแชทแว่นใหญ่ AI (หรือพูด "สวัสดีแว่นใหญ่" ได้เลย)'
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> แว่นใหญ่ AI
+                </button>
                 {activeSlide.kind === 'embed' && (
                   <a
                     href={activeSlide.rawUrl || activeSlide.url}
@@ -1392,7 +1540,10 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPresenting(false)}
+                  onClick={() => {
+                    setShowAiChat(false)
+                    setPresenting(false)
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-bold hover:bg-rose-700"
                 >
                   <X className="h-3.5 w-3.5" /> ออก (Esc)
@@ -1400,8 +1551,9 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               </div>
             </div>
 
+            <div className="flex flex-1 overflow-hidden">
             <div
-              className={`relative flex flex-1 items-center justify-center overflow-hidden ${
+              className={`relative flex min-w-0 flex-1 items-center justify-center overflow-hidden ${
                 activeSlide.kind === 'html' || activeSlide.kind === 'embed' ? 'p-0' : 'p-4 sm:p-8'
               }`}
             >
@@ -1414,10 +1566,11 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               ) : activeSlide.kind === 'html' ? (
                 activeSlide.htmlContent || remoteHtmlCache[activeSlide.id] ? (
                   <iframe
+                    ref={htmlIframeRef}
                     key={activeSlide.id}
                     srcDoc={activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]}
                     title={activeSlide.title}
-                    sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
                     className="h-full w-full border-0 bg-white"
                     allowFullScreen
                   />
@@ -1477,6 +1630,161 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
               )}
 
             </div>
+
+            <SlideAiChatPanel
+              showChatPanel={showAiChat}
+              onOpenChatPanel={() => setShowAiChat(true)}
+              onClose={() => setShowAiChat(false)}
+              onVoiceSlideCommand={handleVoiceSlideCommand}
+              voiceSlideSettings={voiceSlideSettings}
+              currentUser={currentUser}
+              activeDeck={activeDeck}
+              activeSlide={activeSlide}
+              presentIdx={presentIdx}
+              remoteHtmlCache={remoteHtmlCache}
+              onToast={onToast}
+            />
+            </div>
+
+            {/* Modal ตั้งค่าคำสั่งเสียงเปลี่ยนสไลด์ */}
+            {showVoiceSettingsModal && (
+              <div
+                onClick={() => setShowVoiceSettingsModal(false)}
+                className="fixed inset-0 z-[240] flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+              >
+                <form
+                  onClick={(e) => e.stopPropagation()}
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    saveVoiceSlideSettings(draftVoiceSettings)
+                    setShowVoiceSettingsModal(false)
+                    onToast?.('บันทึกการตั้งค่าเสียงเปลี่ยนสไลด์แล้ว')
+                  }}
+                  className="w-full max-w-md space-y-4 rounded-2xl border border-white/15 bg-[#0F172A] p-5 text-white shadow-2xl"
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
+                        <Mic className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-extrabold text-white">ตั้งค่าเสียงเปลี่ยนสไลด์</h3>
+                        <p className="text-[11px] text-slate-400">กำหนดคำสั่งเสียงสำหรับเลื่อนสไลด์ (0 โควตา AI)</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowVoiceSettingsModal(false)}
+                      className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {/* Enable toggle */}
+                  <div className="space-y-2.5">
+                    <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5">
+                      <div>
+                        <div className="text-xs font-bold text-white">เปิดสั่งเลื่อนสไลด์ด้วยเสียง</div>
+                        <div className="text-[10px] text-slate-400">พูดคำสั่งด้านล่างเพื่อเปลี่ยนหน้าสไลด์ทันที</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={draftVoiceSettings.enabled}
+                        onChange={(e) =>
+                          setDraftVoiceSettings((prev) => ({ ...prev, enabled: e.target.checked }))
+                        }
+                        className="h-4 w-4 accent-emerald-500"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+                        <span className="text-[11px] font-bold text-slate-200">เสียงติ๊งยืนยัน</span>
+                        <input
+                          type="checkbox"
+                          checked={draftVoiceSettings.playChime}
+                          onChange={(e) =>
+                            setDraftVoiceSettings((prev) => ({ ...prev, playChime: e.target.checked }))
+                          }
+                          className="h-4 w-4 accent-emerald-500"
+                        />
+                      </label>
+                      <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+                        <span className="text-[11px] font-bold text-slate-200">สั่ง &quot;ไปหน้าที่ N&quot;</span>
+                        <input
+                          type="checkbox"
+                          checked={draftVoiceSettings.allowGotoPage}
+                          onChange={(e) =>
+                            setDraftVoiceSettings((prev) => ({ ...prev, allowGotoPage: e.target.checked }))
+                          }
+                          className="h-4 w-4 accent-emerald-500"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Custom Keywords */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-emerald-300">
+                        คำสั่งไปหน้าถัดไป (คั่นด้วยลูกน้ำ ,)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draftVoiceSettings.nextKeywords}
+                        onChange={(e) =>
+                          setDraftVoiceSettings((prev) => ({ ...prev, nextKeywords: e.target.value }))
+                        }
+                        placeholder="เช่น สไลด์ต่อไป, หน้าต่อไป, ถัดไป"
+                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-amber-300">
+                        คำสั่งย้อนกลับหน้าก่อน (คั่นด้วยลูกน้ำ ,)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draftVoiceSettings.prevKeywords}
+                        onChange={(e) =>
+                          setDraftVoiceSettings((prev) => ({ ...prev, prevKeywords: e.target.value }))
+                        }
+                        placeholder="เช่น สไลด์ก่อนหน้า, หน้าก่อนหน้า, ย้อนกลับ"
+                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Footer Actions */}
+                  <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setDraftVoiceSettings({ ...DEFAULT_VOICE_SLIDE_SETTINGS })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> ค่าเริ่มต้น
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowVoiceSettingsModal(false)}
+                        className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10"
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                      >
+                        <Save className="h-3.5 w-3.5" /> บันทึก
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>,
           document.body
         )}
