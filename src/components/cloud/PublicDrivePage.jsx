@@ -53,7 +53,7 @@ export default function PublicDrivePage() {
   const [downloadingId, setDownloadingId] = useState('')
   const [downloadPct, setDownloadPct] = useState(0)
   const [errorMsg, setErrorMsg] = useState('')
-  const [showSwitchPinModal, setShowSwitchPinModal] = useState(!pinParam && !uidParam)
+  const [showSwitchPinModal, setShowSwitchPinModal] = useState(false)
   const [switchPinInput, setSwitchPinInput] = useState('')
   const [switchPinError, setSwitchPinError] = useState('')
   const [switchingPin, setSwitchingPin] = useState(false)
@@ -67,7 +67,7 @@ export default function PublicDrivePage() {
       setErrorMsg('')
       setSwitchPinInput('')
       setSwitchPinError('')
-      setShowSwitchPinModal(true)
+      setShowSwitchPinModal(false)
       return
     }
     let active = true
