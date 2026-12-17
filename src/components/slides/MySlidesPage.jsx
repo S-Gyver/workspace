@@ -15,6 +15,7 @@ import {
   Link2,
   Lock,
   Maximize,
+  Pencil,
   Play,
   Plus,
   Presentation,
@@ -178,6 +179,11 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   const [showEmbedModal, setShowEmbedModal] = useState(false)
   const [embedUrl, setEmbedUrl] = useState('')
   const [embedLabel, setEmbedLabel] = useState('')
+
+  // Context menu & Rename modal
+  const [contextMenu, setContextMenu] = useState(null) // { x, y, slide, idx }
+  const [renameTarget, setRenameTarget] = useState(null) // slide
+  const [renameValue, setRenameValue] = useState('')
 
   // Presenter mode
   const [presenting, setPresenting] = useState(false)
@@ -387,6 +393,115 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
     ;[list[idx], list[target]] = [list[target], list[idx]]
     const next = decks.map((d) => (d.id === activeDeck.id ? { ...d, slides: list } : d))
     await persistDecks(next)
+  }
+
+  // Close context menu on outside click / Escape
+  useEffect(() => {
+    if (!contextMenu) return
+    const close = () => setContextMenu(null)
+    const onKey = (e) => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [contextMenu])
+
+  const handleOpenContextMenu = (e, slide, idx) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const menuW = 190
+    const menuH = 185
+    const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuW - 8)
+    const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
+    setContextMenu({ x, y, slide, idx })
+  }
+
+  const handleRenameSlideSubmit = async (e) => {
+    e.preventDefault()
+    if (!activeDeck || !renameTarget || !renameValue.trim()) return
+    const nextTitle = renameValue.trim()
+    const next = decks.map((d) =>
+      d.id === activeDeck.id
+        ? {
+            ...d,
+            slides: (d.slides || []).map((s) =>
+              s.id === renameTarget.id ? { ...s, title: nextTitle } : s
+            ),
+            updatedAt: new Date().toISOString(),
+          }
+        : d
+    )
+    await persistDecks(next, `เปลี่ยนชื่อเป็น "${nextTitle}" แล้ว`)
+    setRenameTarget(null)
+    setRenameValue('')
+  }
+
+  const handleDownloadSlide = async (sl) => {
+    if (!sl) return
+    try {
+      if (sl.kind === 'html') {
+        let html = sl.htmlContent || remoteHtmlCache[sl.id] || ''
+        if (!html && sl.isMultiPart && sl.parts?.length) {
+          const texts = []
+          for (const p of sl.parts) {
+            const r = await fetch(p.url)
+            texts.push(await r.text())
+          }
+          html = texts.join('')
+        } else if (!html && sl.url) {
+          const r = await fetch(sl.url)
+          html = await r.text()
+        }
+        if (!html) throw new Error('ไม่พบเนื้อหาไฟล์ HTML')
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = sl.filename || `${sl.title || 'slide'}.html`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        onToast?.(`ดาวน์โหลด ${a.download} แล้ว`)
+      } else if (sl.kind === 'file') {
+        await downloadAndReassembleFileAsync(sl)
+        onToast?.(`ดาวน์โหลด ${sl.filename || sl.title} แล้ว`)
+      } else if (sl.kind === 'image' && sl.url) {
+        const r = await fetch(sl.url)
+        const blob = await r.blob()
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = sl.filename || `${sl.title || 'slide'}.webp`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        onToast?.(`ดาวน์โหลด ${a.download} แล้ว`)
+      } else if (sl.kind === 'embed' && (sl.rawUrl || sl.url)) {
+        window.open(sl.rawUrl || sl.url, '_blank', 'noopener,noreferrer')
+      } else if (sl.kind === 'text') {
+        const txt = `${sl.title || ''}\n\n${sl.body || ''}`.trim()
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${sl.title || 'slide'}.txt`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        onToast?.(`ดาวน์โหลด ${a.download} แล้ว`)
+      }
+    } catch (err) {
+      onToast?.(err?.message || 'ดาวน์โหลดไฟล์ไม่สำเร็จ')
+    }
   }
 
   const startPresent = (idx = 0) => {
@@ -720,7 +835,8 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                   return (
                     <div
                       key={sl.id}
-                      className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs"
+                      onContextMenu={(e) => handleOpenContextMenu(e, sl, idx)}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] shadow-xs transition hover:border-[#1B4332]/50"
                     >
                       <button
                         type="button"
@@ -1016,6 +1132,119 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9]"
               >
                 เพิ่มสไลด์ฝัง
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Right-click Context Menu for Slide Card */}
+      {contextMenu &&
+        createPortal(
+          <div
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed z-[180] w-[190px] overflow-hidden rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] p-1.5 text-[#1C1917] shadow-2xl"
+          >
+            <div className="truncate border-b border-[#EFECE4] px-2.5 py-1.5 text-[11px] font-extrabold text-[#57534E]">
+              {contextMenu.slide.title || `หน้า ${contextMenu.idx + 1}`}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const targetIdx = contextMenu.idx
+                setContextMenu(null)
+                startPresent(targetIdx)
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1B4332] hover:bg-[#E6F0EA]"
+            >
+              <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
+              นำเสนอหน้านี้
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRenameTarget(contextMenu.slide)
+                setRenameValue(contextMenu.slide.title || '')
+                setContextMenu(null)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
+            >
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-[#57534E]" />
+              เปลี่ยนชื่อ
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const sl = contextMenu.slide
+                setContextMenu(null)
+                handleDownloadSlide(sl)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
+              ดาวน์โหลด
+            </button>
+            <div className="my-1 border-t border-[#EFECE4]" />
+            <button
+              type="button"
+              onClick={() => {
+                const id = contextMenu.slide.id
+                setContextMenu(null)
+                handleDeleteSlide(id)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#991B1B] hover:bg-[#FEE2E2]"
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              ลบสไลด์
+            </button>
+          </div>,
+          document.body
+        )}
+
+      {/* Modal: Rename Slide */}
+      {renameTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleRenameSlideSubmit}
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#1B4332]">เปลี่ยนชื่อสไลด์</h3>
+              <button
+                type="button"
+                onClick={() => setRenameTarget(null)}
+                className="text-[#78716C]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อใหม่ *</label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRenameTarget(null)}
+                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={saving || !renameValue.trim()}
+                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] disabled:opacity-50"
+              >
+                บันทึกชื่อใหม่
               </button>
             </div>
           </form>
