@@ -765,7 +765,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         onClick={() => setSelectedId(item.id)}
                         onDoubleClick={() => {
                           if (item.isDropbox) openDropboxViewer(item)
-                          else if (item.isLink && item.url) handleDownloadFile(item)
+                          else handleDownloadFile(item)
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault()
