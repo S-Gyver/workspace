@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
+  Code2,
   Download,
   Eye,
   FileText,
@@ -488,6 +489,13 @@ export default function CommunityHubPage({
                         <div className="relative aspect-video w-full overflow-hidden bg-[#1C1917]">
                           {sl.kind === 'image' ? (
                             <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
+                          ) : sl.kind === 'html' ? (
+                            <div className="flex h-full w-full flex-col items-center justify-center bg-[#DBEAFE]/70 p-3 text-center text-[#1E40AF]">
+                              <Code2 className="mb-1 h-6 w-6" />
+                              <div className="line-clamp-2 text-[11px] font-extrabold text-[#1C1917]">
+                                {sl.filename || sl.title}
+                              </div>
+                            </div>
                           ) : sl.kind === 'file' ? (
                             <div className="flex h-full w-full flex-col items-center justify-center bg-[#FEF3C7]/70 p-3 text-center text-[#92400E]">
                               <FileText className="mb-1 h-6 w-6" />

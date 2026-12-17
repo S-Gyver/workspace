@@ -4,6 +4,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Code2,
   Download,
   ExternalLink,
   FileText,
@@ -91,6 +92,37 @@ async function uploadAnySlideFileAsync(file, folder) {
     }
   }
 
+  const isHtml = file.type === 'text/html' || /\.html?$/i.test(name)
+  if (isHtml) {
+    const htmlText = await file.text()
+    // ถ้าไฟล์ HTML ไม่เกิน 400KB เก็บ inline เพื่อให้เปิดนำเสนอได้ทันทีและแชร์ได้เร็ว
+    if (htmlText.length <= 400 * 1024) {
+      return {
+        id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: 'html',
+        title: name.replace(/\.[^/.]+$/, ''),
+        filename: name,
+        htmlContent: htmlText,
+        bytes: file.size || htmlText.length,
+      }
+    }
+    // ถ้าไฟล์ใหญ่ (เช่น มีรูปฝังใน HTML) อัปโหลดเป็น .txt ขึ้นคลาวด์แล้วดึงมาแสดงใน iframe srcDoc
+    const txtBlob = new File([htmlText], `${name.replace(/\.[^/.]+$/, '')}.txt`, {
+      type: 'text/plain;charset=utf-8',
+    })
+    const uploaded = await uploadFileToCloudAsync(txtBlob, { folder })
+    return {
+      id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'html',
+      title: name.replace(/\.[^/.]+$/, ''),
+      filename: name,
+      url: uploaded.url,
+      isMultiPart: Boolean(uploaded.isMultiPart),
+      parts: uploaded.parts || [],
+      bytes: file.size || uploaded.bytes || 0,
+    }
+  }
+
   // PDF, PPTX, PPT หรือไฟล์นำเสนออื่นๆ
   const uploaded = await uploadFileToCloudAsync(file, { folder })
   const isPpt = /\.(pptx?|odp)$/i.test(name)
@@ -149,6 +181,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   // Presenter mode
   const [presenting, setPresenting] = useState(false)
   const [presentIdx, setPresentIdx] = useState(0)
+  const [remoteHtmlCache, setRemoteHtmlCache] = useState({})
 
   useEffect(() => {
     let active = true
@@ -365,6 +398,49 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   }
 
   const activeSlide = activeDeck?.slides?.[presentIdx] || null
+
+  // โหลดไฟล์ HTML ขนาดใหญ่จากคลาวด์เมื่อเปิดนำเสนอ
+  useEffect(() => {
+    if (!presenting || !activeSlide || activeSlide.kind !== 'html') return
+    if (activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]) return
+    if (!activeSlide.url && !activeSlide.parts?.length) return
+    let cancelled = false
+    const loadHtml = async () => {
+      try {
+        if (activeSlide.isMultiPart && activeSlide.parts?.length) {
+          const texts = []
+          for (const p of activeSlide.parts) {
+            const r = await fetch(p.url)
+            texts.push(await r.text())
+          }
+          if (!cancelled) {
+            setRemoteHtmlCache((prev) => ({ ...prev, [activeSlide.id]: texts.join('') }))
+          }
+        } else if (activeSlide.url) {
+          const r = await fetch(activeSlide.url)
+          const txt = await r.text()
+          if (!cancelled) {
+            setRemoteHtmlCache((prev) => ({ ...prev, [activeSlide.id]: txt }))
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadHtml()
+    return () => {
+      cancelled = true
+    }
+  }, [presenting, activeSlide, remoteHtmlCache])
+
+  const openHtmlInNewTab = (slide) => {
+    const html = slide?.htmlContent || remoteHtmlCache[slide?.id] || ''
+    if (!html) return
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+    const blobUrl = URL.createObjectURL(blob)
+    window.open(blobUrl, '_blank', 'noopener,noreferrer')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+  }
 
   return (
     <div className="fixed inset-0 top-14 z-30 flex bg-[#F7F5F0] text-[#1C1917] select-text">
@@ -586,12 +662,12 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
                 >
                   <ImagePlus className="h-3.5 w-3.5 text-[#1B4332]" />
-                  {uploadingImg ? 'กำลังอัปโหลด...' : 'เพิ่มไฟล์ / ภาพสไลด์'}
+                  {uploadingImg ? 'กำลังอัปโหลด...' : 'เพิ่มไฟล์ / HTML / ภาพสไลด์'}
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,.pdf,.ppt,.pptx,.odp"
+                  accept="image/*,.pdf,.ppt,.pptx,.odp,.html,.htm"
                   multiple
                   onChange={(e) => {
                     handleUploadImages(e.target.files)
@@ -653,6 +729,16 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                       >
                         {sl.kind === 'image' ? (
                           <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
+                        ) : sl.kind === 'html' ? (
+                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#DBEAFE]/70 p-4 text-center text-[#1E40AF]">
+                            <Code2 className="mb-1.5 h-8 w-8" />
+                            <div className="line-clamp-2 text-xs font-extrabold text-[#1C1917]">
+                              {sl.filename || sl.title}
+                            </div>
+                            <span className="mt-1 rounded-full bg-[#1E40AF] px-2 py-0.5 font-mono text-[9px] font-bold text-white">
+                              HTML INTERACTIVE
+                            </span>
+                          </div>
                         ) : sl.kind === 'file' ? (
                           <div className="flex h-full w-full flex-col items-center justify-center bg-[#FEF3C7]/60 p-4 text-center text-[#92400E]">
                             <FileText className="mb-1.5 h-8 w-8" />
@@ -956,6 +1042,15 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                   <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
                 </a>
               )}
+              {activeSlide.kind === 'html' && (activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]) && (
+                <button
+                  type="button"
+                  onClick={() => openHtmlInNewTab(activeSlide)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> เปิดแท็บใหม่
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -984,6 +1079,18 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 alt={activeSlide.title}
                 className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
               />
+            ) : activeSlide.kind === 'html' ? (
+              activeSlide.htmlContent || remoteHtmlCache[activeSlide.id] ? (
+                <iframe
+                  srcDoc={activeSlide.htmlContent || remoteHtmlCache[activeSlide.id]}
+                  title={activeSlide.title}
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+                  className="h-full w-full rounded-xl border border-white/15 bg-white shadow-2xl"
+                  allowFullScreen
+                />
+              ) : (
+                <div className="text-sm font-bold text-slate-300">กำลังโหลดหน้า HTML...</div>
+              )
             ) : activeSlide.kind === 'file' ? (
               activeSlide.embedUrl ? (
                 <iframe
