@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { uiConfirm } from '../../lib/uiDialog'
 import {
   ArrowLeft,
   CloudUpload,
@@ -336,7 +337,7 @@ export default function MyProgramsPage({ currentUser, onBackToBoard, onToast }) 
   }
 
   const handleDeleteProgram = async (prog) => {
-    if (!window.confirm(`ลบโปรแกรม "${prog.title}"?`)) return
+    if (!(await uiConfirm(`ลบโปรแกรม "${prog.title}"?`))) return
     const next = programs.filter((p) => p.id !== prog.id)
     await persistPrograms(next, `ลบโปรแกรม "${prog.title}" แล้ว`)
   }

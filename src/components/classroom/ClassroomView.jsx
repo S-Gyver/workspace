@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { uiConfirm } from '../../lib/uiDialog'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -337,7 +338,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
   }
 
   const handleDeleteRoomSession = async (session) => {
-    if (!window.confirm(`นำชุดคำถาม "${session.title}" ออกจากห้อง ${activeClass?.name}?`)) return
+    if (!(await uiConfirm(`นำชุดคำถาม "${session.title}" ออกจากห้อง ${activeClass?.name}?`))) return
     try {
       await deleteClassroomSessionAsync(session.id)
       setRoomSessions((prev) => prev.filter((s) => s.id !== session.id))
@@ -760,7 +761,7 @@ export default function ClassroomView({ currentUser, onBackToBoard, onToast }) {
 
   const handleDeleteColumn = async () => {
     if (!editingColId || !activeClass) return
-    if (!window.confirm(`ยืนยันการลบช่องคะแนน "${newColTitle}" และคะแนนในช่องนี้ทั้งหมด?`)) return
+    if (!(await uiConfirm(`ยืนยันการลบช่องคะแนน "${newColTitle}" และคะแนนในช่องนี้ทั้งหมด?`))) return
     try {
       await deleteGradebookColumnAsync(editingColId)
       const targetId = editingColId

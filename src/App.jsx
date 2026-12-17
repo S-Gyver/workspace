@@ -22,6 +22,7 @@ import SCloudDownloadPage from './components/cloud/SCloudDownloadPage'
 import PublicDrivePage from './components/cloud/PublicDrivePage'
 import MySlidesPage from './components/slides/MySlidesPage'
 import MyProgramsPage from './components/programs/MyProgramsPage'
+import GlobalDialogHost from './components/GlobalDialogHost'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -767,10 +768,14 @@ export default function App() {
         />
       )}
 
-      {/* Subtle Toast */}
+      {/* Global Custom Confirm / Alert Dialog */}
+      <GlobalDialogHost />
+
+      {/* Polished Toast */}
       {toastMsg && (
-        <div className="fixed left-1/2 top-16 z-[110] -translate-x-1/2 rounded-full border border-sky-400/40 bg-slate-900/95 px-4 py-2 text-xs font-bold text-sky-200 shadow-xl backdrop-blur">
-          {toastMsg}
+        <div className="fixed left-1/2 top-16 z-[270] flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-[#C6DDD0] bg-[#1B4332] px-4 py-2.5 text-xs font-bold text-[#FFFDF9] shadow-2xl">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+          <span>{toastMsg}</span>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { uiConfirm } from '../../lib/uiDialog'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -140,14 +141,14 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   }
 
   const handleDeleteClassroom = async (cls) => {
-    if (!window.confirm(`ยืนยันการลบห้องเรียน "${cls.name}" (${cls.roomCode}) ออกจากระบบ?`)) return
+    if (!(await uiConfirm(`ยืนยันการลบห้องเรียน "${cls.name}" (${cls.roomCode}) ออกจากระบบ?`))) return
     await deleteClassroomAsync(cls.id)
     setClassrooms((prev) => prev.filter((c) => c.id !== cls.id))
     onToast(`ลบห้องเรียน "${cls.name}" แล้ว`)
   }
 
   const handleClearRoomDevices = async (cls) => {
-    if (!window.confirm(`ล้างการผูกอุปกรณ์ทั้งหมดในห้อง "${cls.name}"?`)) return
+    if (!(await uiConfirm(`ล้างการผูกอุปกรณ์ทั้งหมดในห้อง "${cls.name}"?`))) return
     await clearClassroomDevicesAsync(cls.id)
     setClassrooms((prev) =>
       prev.map((c) =>
@@ -217,7 +218,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   }
 
   const handleResetAllFeaturePermissions = async () => {
-    if (!window.confirm('รีเซ็ตสิทธิ์ทุกฟังก์ชันกลับเป็นค่าเริ่มต้นทั้งหมด?')) return
+    if (!(await uiConfirm('รีเซ็ตสิทธิ์ทุกฟังก์ชันกลับเป็นค่าเริ่มต้นทั้งหมด?'))) return
     await handleUpdateSetting({ featurePermissions: {} })
   }
 
@@ -263,7 +264,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   }
 
   const handleResetAllClassrooms = async () => {
-    if (!window.confirm('ต้องการลบห้องเรียนทั้งหมดออกจากระบบใช่หรือไม่?')) return
+    if (!(await uiConfirm('ต้องการลบห้องเรียนทั้งหมดออกจากระบบใช่หรือไม่?'))) return
     for (const cls of classrooms) {
       await deleteClassroomAsync(cls.id)
     }
@@ -537,7 +538,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                                   type="button"
                                   disabled={isSelf}
                                   onClick={async () => {
-                                    if (!window.confirm(`ลบบัญชี "${u.name}" (${u.email})?`)) return
+                                    if (!(await uiConfirm(`ลบบัญชี "${u.name}" (${u.email})?`))) return
                                     setUsers(await deleteUserByAdminAsync(u.id))
                                     onToast(`ลบบัญชี "${u.name}" แล้ว`)
                                   }}

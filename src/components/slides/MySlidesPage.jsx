@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { uiConfirm } from '../../lib/uiDialog'
 import {
   ArrowLeft,
   BookOpen,
@@ -302,7 +303,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
   }
 
   const handleDeleteDeck = async (deck) => {
-    if (!window.confirm(`ลบรายวิชา "${deck.title}" และสไลด์ทั้งหมดในวิชานี้?`)) return
+    if (!(await uiConfirm(`ลบรายวิชา "${deck.title}" และสไลด์ทั้งหมดในวิชานี้?`))) return
     const next = decks.filter((d) => d.id !== deck.id)
     await persistDecks(next, `ลบรายวิชา "${deck.title}" แล้ว`)
     if (selectedId === deck.id) setSelectedId(next[0]?.id || '')

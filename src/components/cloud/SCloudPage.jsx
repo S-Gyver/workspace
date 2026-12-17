@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { uiConfirm } from '../../lib/uiDialog'
 import {
   ArrowLeft,
   Check,
@@ -276,7 +277,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleDeleteSubmission = async (sub) => {
     if (!viewingDropbox || !sub) return
-    if (!window.confirm(`ลบงานของ "${sub.studentName}"?`)) return
+    if (!(await uiConfirm(`ลบงานของ "${sub.studentName}"?`))) return
     try {
       await deleteDropboxSubmissionAsync(viewingDropbox.id, sub.id)
       setSubmissions((prev) => prev.filter((s) => s.id !== sub.id))
@@ -509,7 +510,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleDeleteFile = async (fileItem) => {
     if (!fileItem || !userId) return
-    if (!window.confirm(`ต้องการลบ "${fileItem.title}" ออกจากรายการพื้นที่ส่วนตัวของคุณ?`)) return
+    if (!(await uiConfirm(`ต้องการลบ "${fileItem.title}" ออกจากรายการพื้นที่ส่วนตัวของคุณ?`))) return
     try {
       const nextList = files.filter((f) => f.id !== fileItem.id)
       await saveUserCloudFilesAsync(userId, nextList)

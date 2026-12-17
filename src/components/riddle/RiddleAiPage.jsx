@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { uiConfirm } from '../../lib/uiDialog'
 import {
   ArrowLeft,
   CheckCircle2,
@@ -234,7 +235,7 @@ export default function RiddleAiPage({ currentUser, onBackToBoard, onToast }) {
   }
 
   const handleDeleteSet = async (target) => {
-    if (!window.confirm(`ยืนยันการลบชุดคำถาม "${target.title}"?`)) return
+    if (!(await uiConfirm(`ยืนยันการลบชุดคำถาม "${target.title}"?`))) return
     try {
       await deleteRiddleSetAsync(target.id)
       const next = allSets.filter((s) => s.id !== target.id)

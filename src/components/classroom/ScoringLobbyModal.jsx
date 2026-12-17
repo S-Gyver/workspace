@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { uiConfirm } from '../../lib/uiDialog'
 import {
   CheckCircle2,
   Clock,
@@ -119,7 +120,7 @@ export default function ScoringLobbyModal({
   }
 
   const handleResetRound = async () => {
-    if (!window.confirm('ล้างรายชื่อและคะแนนของรอบนี้เพื่อเริ่มทำรอบเดิมใหม่? (ถ้าต้องการเก็บคะแนนรอบนี้ไว้ ให้กด "เปิดเก็บคะแนนครั้งถัดไป" แทน)')) return
+    if (!(await uiConfirm('ล้างรายชื่อและคะแนนของรอบนี้เพื่อเริ่มทำรอบเดิมใหม่? (ถ้าต้องการเก็บคะแนนรอบนี้ไว้ ให้กด "เปิดเก็บคะแนนครั้งถัดไป" แทน)'))) return
     setBusy(true)
     try {
       await clearSessionAttemptsAsync(liveSession.id)

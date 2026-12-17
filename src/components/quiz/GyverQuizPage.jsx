@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { uiConfirm } from '../../lib/uiDialog'
 import {
   ArrowLeft,
   BookOpen,
@@ -221,7 +222,7 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
   }
 
   const handleDeleteQuiz = async (quiz) => {
-    if (!window.confirm(`ยืนยันการลบชุดคำถาม "${quiz.title}" ออกจากระบบ?`)) return
+    if (!(await uiConfirm(`ยืนยันการลบชุดคำถาม "${quiz.title}" ออกจากระบบ?`))) return
     try {
       await deleteQuizAsync(quiz.id)
       const remaining = myQuizzes.filter((q) => q.id !== quiz.id)
