@@ -17,6 +17,7 @@ import {
   Search,
   Sparkles,
   User,
+  X,
 } from 'lucide-react'
 import {
   downloadAndReassembleFileAsync,
@@ -53,6 +54,10 @@ export default function PublicDrivePage() {
   const [downloadingId, setDownloadingId] = useState('')
   const [downloadPct, setDownloadPct] = useState(0)
   const [errorMsg, setErrorMsg] = useState('')
+  const [showSwitchPinModal, setShowSwitchPinModal] = useState(false)
+  const [switchPinInput, setSwitchPinInput] = useState('')
+  const [switchPinError, setSwitchPinError] = useState('')
+  const [switchingPin, setSwitchingPin] = useState(false)
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -109,6 +114,27 @@ export default function PublicDrivePage() {
     const clean = pinInput.trim()
     if (!clean) return
     setSearchParams({ pin: clean })
+  }
+
+  const handleSwitchPinSubmit = async (digitsOverride) => {
+    const clean = String(digitsOverride ?? switchPinInput).trim()
+    if (clean.length < 4 || switchingPin) return
+    setSwitchingPin(true)
+    setSwitchPinError('')
+    try {
+      const targetUid = await resolveDrivePinAsync(clean)
+      if (!targetUid) {
+        setSwitchPinError(`ไม่พบไดร์รหัส "${clean}" กรุณาลองใหม่`)
+        return
+      }
+      setShowSwitchPinModal(false)
+      setSwitchPinInput('')
+      setSearchParams({ pin: clean })
+    } catch (err) {
+      setSwitchPinError(err?.message || 'ตรวจสอบรหัสไม่สำเร็จ')
+    } finally {
+      setSwitchingPin(false)
+    }
   }
 
   const countsByCategory = useMemo(() => {
@@ -302,11 +328,12 @@ export default function PublicDrivePage() {
             <button
               type="button"
               onClick={() => {
-                setPinInput('')
-                setSearchParams({})
+                setSwitchPinInput('')
+                setSwitchPinError('')
+                setShowSwitchPinModal(true)
               }}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#1B4332] transition hover:border-[#1B4332] hover:bg-[#E6F0EA]"
-              title="กลับไปหน้ากรอกรหัสไดร์ 4 หลัก"
+              title="กรอกรหัสไดร์ 4 หลักใหม่"
             >
               <KeyRound className="h-3.5 w-3.5" />
               เปลี่ยนรหัส
@@ -429,6 +456,70 @@ export default function PublicDrivePage() {
           </div>
         )}
       </div>
+
+      {/* Switch Drive PIN Popup Modal */}
+      {showSwitchPinModal && (
+        <div
+          onClick={() => !switchingPin && setShowSwitchPinModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleSwitchPinSubmit()
+            }}
+            className="w-full max-w-xs space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
+                <KeyRound className="h-4 w-4" />
+                เปลี่ยนรหัสไดร์ (4 หลัก)
+              </h3>
+              <button
+                type="button"
+                disabled={switchingPin}
+                onClick={() => setShowSwitchPinModal(false)}
+                className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <input
+              type="text"
+              inputMode="numeric"
+              autoFocus
+              maxLength={4}
+              value={switchPinInput}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '').slice(0, 4)
+                setSwitchPinInput(digits)
+                setSwitchPinError('')
+                if (digits.length === 4) {
+                  handleSwitchPinSubmit(digits)
+                }
+              }}
+              placeholder="• • • •"
+              className="w-full rounded-xl border-2 border-[#D6D0C4] bg-[#F7F5F0] py-3 text-center font-mono text-3xl font-black tracking-[0.4em] text-[#1B4332] outline-none focus:border-[#1B4332] focus:bg-white"
+            />
+
+            {switchPinError && (
+              <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#991B1B]">
+                {switchPinError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={switchingPin || switchPinInput.trim().length < 4}
+              className="w-full rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-45"
+            >
+              {switchingPin ? 'กำลังตรวจสอบ...' : 'เปิดหน้าไดร์'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
