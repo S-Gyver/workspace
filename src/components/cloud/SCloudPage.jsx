@@ -524,7 +524,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-2 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                หน้าไดร์สาธารณะ ({publicCount})
+                <span>หน้าไดร์สาธารณะ</span>
+                {drivePin && (
+                  <span className="rounded-md bg-[#E6F0EA] px-1.5 py-0.5 font-mono text-[11px] font-black tracking-wider text-[#1B4332]">
+                    {drivePin}
+                  </span>
+                )}
               </button>
             )}
             <button
