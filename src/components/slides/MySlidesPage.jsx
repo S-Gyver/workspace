@@ -8,6 +8,8 @@ import {
   Code2,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Globe,
   Hash,
@@ -420,6 +422,28 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
     const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuW - 8)
     const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
     setContextMenu({ x, y, slide, idx })
+  }
+
+  const handleToggleSlideHideFromShare = async (slide) => {
+    if (!activeDeck || !slide) return
+    const nextHidden = !slide.hiddenFromShare
+    const next = decks.map((d) =>
+      d.id === activeDeck.id
+        ? {
+            ...d,
+            slides: (d.slides || []).map((s) =>
+              s.id === slide.id ? { ...s, hiddenFromShare: nextHidden } : s
+            ),
+            updatedAt: new Date().toISOString(),
+          }
+        : d
+    )
+    await persistDecks(
+      next,
+      nextHidden
+        ? `ซ่อน "${slide.title || slide.filename}" จากการแชร์สาธารณะแล้ว`
+        : `แสดง "${slide.title || slide.filename}" ในการแชร์สาธารณะแล้ว`
+    )
   }
 
   const handleRenameSlideSubmit = async (e) => {
@@ -853,14 +877,29 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                         <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
                           #{idx + 1}
                         </span>
+                        {sl.hiddenFromShare && (
+                          <span
+                            className="absolute right-2.5 top-2.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-[#E2DDD2] px-1.5 py-0.5 text-[9px] font-extrabold text-[#57534E] shadow"
+                            title="สไลด์นี้ถูกซ่อนจากการแชร์สาธารณะ"
+                          >
+                            <EyeOff className="h-2.5 w-2.5" />
+                            ซ่อนแชร์
+                          </span>
+                        )}
 
                         {sl.kind === 'image' ? (
-                          <div className="h-18 w-18 overflow-hidden rounded-2xl border border-white/60 bg-[#1C1917] shadow-[0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105">
+                          <div
+                            className={`h-18 w-18 overflow-hidden rounded-2xl border border-white/60 bg-[#1C1917] shadow-[0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                              sl.hiddenFromShare ? 'opacity-55' : ''
+                            }`}
+                          >
                             <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                           </div>
                         ) : (
                           <div
-                            className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${iconBg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                            className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${iconBg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                              sl.hiddenFromShare ? 'opacity-55' : ''
+                            }`}
                           >
                             {sl.kind === 'html' ? (
                               <Code2 className="h-8 w-8 text-white drop-shadow" />
@@ -1165,6 +1204,27 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 </button>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                const sl = contextMenu.slide
+                setContextMenu(null)
+                handleToggleSlideHideFromShare(sl)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-[#1C1917] hover:bg-[#F7F5F0]"
+            >
+              {contextMenu.slide.hiddenFromShare ? (
+                <>
+                  <Eye className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
+                  แสดงในแชร์สาธารณะ
+                </>
+              ) : (
+                <>
+                  <EyeOff className="h-3.5 w-3.5 shrink-0 text-[#57534E]" />
+                  ซ่อนจากการแชร์
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {

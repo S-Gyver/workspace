@@ -59,10 +59,13 @@ export async function fetchPublicSlideSubjectsAsync() {
     const list = Array.isArray(row.value) ? row.value : []
     list.forEach((item) => {
       if (item && item.isPublic) {
+        const visibleSlides = (Array.isArray(item.slides) ? item.slides : []).filter(
+          (s) => s && !s.hiddenFromShare
+        )
         allPublic.push({
           ...item,
           ownerId: item.ownerId || uidFromKey,
-          slides: Array.isArray(item.slides) ? item.slides : [],
+          slides: visibleSlides,
           cloneCount: Number(item.cloneCount) || 0,
         })
       }
@@ -89,7 +92,7 @@ export async function cloneSlideSubjectToMyBankAsync(source, { ownerId, authorNa
     isPublic: false,
     shareCode: generateSlideShareCode(),
     cloneCount: 0,
-    slides: Array.isArray(source.slides) ? source.slides : [],
+    slides: (Array.isArray(source.slides) ? source.slides : []).filter((s) => s && !s.hiddenFromShare),
     updatedAt: new Date().toISOString(),
   }
   await saveMySlideSubjectsAsync(ownerId, [cloned, ...myList])
