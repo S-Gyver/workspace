@@ -229,12 +229,13 @@ function uploadSingleBlobToCloudinary(blob, { filename, folder, resourceEndpoint
   })
 }
 
-const CLOUDINARY_BLOCKED_EXT = /\.(exe|msi|msix|bin|bat|cmd|com|scr|dll|vbs|ps1|sh|apk|dmg|pkg|iso)$/i
+const CLOUDINARY_BLOCKED_EXT =
+  /\.(exe|msi|msix|bin|bat|cmd|com|scr|dll|vbs|ps1|sh|apk|dmg|pkg|iso|lnk|url|reg|inf|sys|jar|html?|php|js|py)$/i
 
 /**
  * อัปโหลดไฟล์อัตโนมัติ:
- * - ไฟล์รูป/วิดีโอ/เอกสารปกติ (<= 9 MB): อัปโหลดชิ้นเดียวตรงๆ
- * - ไฟล์ใหญ่กว่า 9 MB หรือไฟล์นามสกุลที่ปลายทางจำกัด (.exe, .bin, .msi, .bat ฯลฯ):
+ * - ไฟล์รูป/วิดีโอ/เอกสารปกติ (<= 9 MB): อัปโหลดชิ้นเดียวตรงๆ (หากติดข้อจำกัดนามสกุลจะสลับไปห่อ .txt อัตโนมัติ)
+ * - ไฟล์ใหญ่กว่า 9 MB หรือไฟล์นามสกุลที่ปลายทางจำกัด (.exe, .lnk, .bin, .msi, .bat ฯลฯ):
  *   แบ่ง/ห่อเป็นชิ้น .txt ชิ้นละ 9 MB อัตโนมัติ แล้วรวมกลับเป็นไฟล์ชื่อเดิมตอนดาวน์โหลด
  */
 export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress, signal } = {}) {
@@ -243,23 +244,30 @@ export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgr
 
   // Single-part direct upload (<= 9 MB and safe extension)
   if (!needsSafeChunking) {
-    const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
-    const res = await uploadSingleBlobToCloudinary(file, {
-      filename: file.name,
-      folder,
-      resourceEndpoint: isImageOrVideo ? 'auto' : 'raw',
-      onProgress: (loaded, total) => {
-        const pct = total ? Math.min(99, Math.round((loaded / total) * 100)) : 50
-        onProgress?.({ pct, currentPart: 1, totalParts: 1 })
-      },
-    })
-    onProgress?.({ pct: 100, currentPart: 1, totalParts: 1 })
-    return {
-      isMultiPart: false,
-      url: res.url,
-      publicId: res.publicId,
-      bytes: res.bytes || totalBytes,
-      parts: [],
+    try {
+      const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
+      const res = await uploadSingleBlobToCloudinary(file, {
+        filename: file.name,
+        folder,
+        resourceEndpoint: isImageOrVideo ? 'auto' : 'raw',
+        onProgress: (loaded, total) => {
+          const pct = total ? Math.min(99, Math.round((loaded / total) * 100)) : 50
+          onProgress?.({ pct, currentPart: 1, totalParts: 1 })
+        },
+      })
+      onProgress?.({ pct: 100, currentPart: 1, totalParts: 1 })
+      return {
+        isMultiPart: false,
+        url: res.url,
+        publicId: res.publicId,
+        bytes: res.bytes || totalBytes,
+        parts: [],
+      }
+    } catch (err) {
+      // ถ้านามสกุลไหนถูกปลายทางบล็อก ให้สลับไปใช้โหมดห่อ .txt อัตโนมัติทันที
+      if (!/not allowed|extension|unsupported/i.test(String(err?.message || ''))) {
+        throw err
+      }
     }
   }
 
