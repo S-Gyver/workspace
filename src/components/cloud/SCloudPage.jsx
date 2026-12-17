@@ -1027,8 +1027,25 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               />
             </div>
 
-            <div className="truncate rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 font-mono text-[11px] text-[#57534E]">
-              {publicDriveUrl}
+            <div className="space-y-1.5 text-left">
+              <div className="text-[10px] font-bold text-[#78716C]">ลิงก์สำหรับทำ Shortcut หน้าจอ (เปิดมาให้กรอกรหัส 4 หลัก)</div>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 truncate rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 font-mono text-[11px] text-[#1B4332]">
+                  {`${window.location.origin}${window.location.pathname}#/drive`}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleCopyText(
+                      `${window.location.origin}${window.location.pathname}#/drive`,
+                      'portal-shortcut-url'
+                    )
+                  }
+                  className="shrink-0 rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] px-3 py-2 text-[11px] font-bold text-[#1C1917] hover:border-[#1B4332]"
+                >
+                  {copiedId === 'portal-shortcut-url' ? 'คัดลอกแล้ว' : 'คัดลอก'}
+                </button>
+              </div>
             </div>
 
             <div className="flex gap-2">
