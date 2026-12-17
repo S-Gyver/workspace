@@ -230,26 +230,27 @@ function uploadSingleBlobToCloudinary(blob, { filename, folder, resourceEndpoint
 }
 
 const CLOUDINARY_BLOCKED_EXT =
-  /\.(exe|msi|msix|bin|bat|cmd|com|scr|dll|vbs|ps1|sh|apk|dmg|pkg|iso|lnk|url|reg|inf|sys|jar|html?|php|js|py)$/i
+  /\.(exe|msi|msix|bin|bat|cmd|com|scr|dll|vbs|ps1|sh|apk|dmg|pkg|iso|lnk|url|reg|inf|sys|jar|html?|php|js|py|zip|rar|7z|tar|gz|bz2|xz|pdf)$/i
 
 /**
  * อัปโหลดไฟล์อัตโนมัติ:
- * - ไฟล์รูป/วิดีโอ/เอกสารปกติ (<= 9 MB): อัปโหลดชิ้นเดียวตรงๆ (หากติดข้อจำกัดนามสกุลจะสลับไปห่อ .txt อัตโนมัติ)
- * - ไฟล์ใหญ่กว่า 9 MB หรือไฟล์นามสกุลที่ปลายทางจำกัด (.exe, .lnk, .bin, .msi, .bat ฯลฯ):
- *   แบ่ง/ห่อเป็นชิ้น .txt ชิ้นละ 9 MB อัตโนมัติ แล้วรวมกลับเป็นไฟล์ชื่อเดิมตอนดาวน์โหลด
+ * - ไฟล์รูป/วิดีโอปกติ (<= 9 MB): อัปโหลดชิ้นเดียวตรงๆ (เพื่อเปิดดูพรีวิวได้ทันที)
+ * - ไฟล์เอกสาร/บีบอัด/โปรแกรม (.zip, .rar, .7z, .pdf, .exe, .lnk, .bat ฯลฯ) หรือไฟล์ใหญ่กว่า 9 MB:
+ *   ห่อ/แบ่งเป็นชิ้น .txt ชิ้นละ 9 MB อัตโนมัติ (ไม่ติดบล็อก HTTP 401 ของ .zip/.pdf) แล้วรวมกลับเป็นไฟล์ชื่อเดิมตอนดาวน์โหลด
  */
 export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress, signal } = {}) {
   const totalBytes = file.size || 0
-  const needsSafeChunking = totalBytes > CHUNK_SIZE_BYTES || CLOUDINARY_BLOCKED_EXT.test(file.name || '')
+  const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
+  const needsSafeChunking =
+    !isImageOrVideo || totalBytes > CHUNK_SIZE_BYTES || CLOUDINARY_BLOCKED_EXT.test(file.name || '')
 
-  // Single-part direct upload (<= 9 MB and safe extension)
+  // Single-part direct upload (เฉพาะรูปภาพ/วิดีโอ <= 9 MB)
   if (!needsSafeChunking) {
     try {
-      const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
       const res = await uploadSingleBlobToCloudinary(file, {
         filename: file.name,
         folder,
-        resourceEndpoint: isImageOrVideo ? 'auto' : 'raw',
+        resourceEndpoint: 'auto',
         onProgress: (loaded, total) => {
           const pct = total ? Math.min(99, Math.round((loaded / total) * 100)) : 50
           onProgress?.({ pct, currentPart: 1, totalParts: 1 })
@@ -264,7 +265,6 @@ export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgr
         parts: [],
       }
     } catch (err) {
-      // ถ้านามสกุลไหนถูกปลายทางบล็อก ให้สลับไปใช้โหมดห่อ .txt อัตโนมัติทันที
       if (!/not allowed|extension|unsupported/i.test(String(err?.message || ''))) {
         throw err
       }
