@@ -26,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$sc = $ws.CreateShortcut($lnkPath);" ^
   "$chrome = @(\"$env:ProgramFiles\Google\Chrome\Application\chrome.exe\", \"${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe\", \"$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe\") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1;" ^
   "$edge = @(\"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe\", \"$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe\") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1;" ^
-  "if ($chrome) { $sc.TargetPath = $chrome; $sc.Arguments = \"--app=$url\" } elseif ($edge) { $sc.TargetPath = $edge; $sc.Arguments = \"--app=$url\" } else { $sc.TargetPath = $url }" ^
+  "if ($chrome) { $sc.TargetPath = $chrome; $sc.Arguments = $url } elseif ($edge) { $sc.TargetPath = $edge; $sc.Arguments = $url } else { $sc.TargetPath = $url }" ^
   "if (Test-Path $ico) { $sc.IconLocation = \"$ico,0\" }" ^
   "$sc.Description = 'S-Cloud Drive Portal';" ^
   "$sc.Save();"
