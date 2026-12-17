@@ -6,6 +6,9 @@ export const CLOUDINARY_CONFIG = {
   baseFolder: 's-cloud',
 }
 
+// แบ่งพาร์ทชิ้นละ 9 MB เพื่อให้ผ่านข้อจำกัด 10 MB/ไฟล์ ของ Cloudinary แผนฟรีได้อัตโนมัติ
+export const CHUNK_SIZE_BYTES = 9 * 1024 * 1024
+
 export function detectFileCategory(filename = '') {
   const lower = String(filename || '').toLowerCase()
   if (/\.(exe|msi|msix|dmg|pkg|apk|deb|rpm|appimage|iso)$/.test(lower)) return 'installer'
@@ -40,6 +43,20 @@ export function getUserFolderSlug(user) {
     .replace(/^-+|-+$/g, '') || 'user'
 }
 
+export function normalizeExternalDownloadUrl(rawUrl = '') {
+  const url = String(rawUrl || '').trim()
+  if (!url) return ''
+  const gdMatch = url.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)
+  if (gdMatch) {
+    return `https://drive.google.com/uc?export=download&id=${gdMatch[1]}`
+  }
+  const gdOpenMatch = url.match(/drive\.google\.com\/open\?id=([^&#]+)/i)
+  if (gdOpenMatch) {
+    return `https://drive.google.com/uc?export=download&id=${gdOpenMatch[1]}`
+  }
+  return url
+}
+
 function userFilesKey(userId) {
   return `scloud_files_${userId}`
 }
@@ -55,6 +72,11 @@ export async function loadUserCloudFilesAsync(userId) {
   return data.value
 }
 
+export async function findUserCloudFileAsync(userId, fileId) {
+  const list = await loadUserCloudFilesAsync(userId)
+  return list.find((f) => f.id === fileId) || null
+}
+
 export async function saveUserCloudFilesAsync(userId, files) {
   if (!supabase || !userId) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้งานพื้นที่เก็บไฟล์ส่วนตัว')
   const list = Array.isArray(files) ? files : []
@@ -67,42 +89,14 @@ export async function saveUserCloudFilesAsync(userId, files) {
   return list
 }
 
-export const MAX_DIRECT_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB (ข้อจำกัดไฟล์ต่อชิ้นของ Cloudinary แผนฟรี)
-
-export function normalizeExternalDownloadUrl(rawUrl = '') {
-  const url = String(rawUrl || '').trim()
-  if (!url) return ''
-  // แปลงลิงก์แชร์ Google Drive ให้เป็นลิงก์ดาวน์โหลดตรงอัตโนมัติ
-  const gdMatch = url.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)
-  if (gdMatch) {
-    return `https://drive.google.com/uc?export=download&id=${gdMatch[1]}`
-  }
-  const gdOpenMatch = url.match(/drive\.google\.com\/open\?id=([^&#]+)/i)
-  if (gdOpenMatch) {
-    return `https://drive.google.com/uc?export=download&id=${gdOpenMatch[1]}`
-  }
-  return url
-}
-
-export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } = {}) {
+function uploadSingleBlobToCloudinary(blob, { filename, folder, resourceEndpoint = 'raw', onProgress }) {
   return new Promise((resolve, reject) => {
-    if (file.size > MAX_DIRECT_UPLOAD_BYTES) {
-      reject(
-        new Error(
-          `ไฟล์มีขนาด ${formatBytes(file.size)} เกินขีดจำกัดอัปโหลดตรง (สูงสุด 10 MB) — กรุณาใช้แท็บ "วางลิงก์ไฟล์ใหญ่" แทนครับ`
-        )
-      )
-      return
-    }
-
-    const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
-    const resourceEndpoint = isImageOrVideo ? 'auto' : 'raw'
     const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(
       CLOUDINARY_CONFIG.cloudName
     )}/${resourceEndpoint}/upload`
 
     const formData = new FormData()
-    formData.append('file', file)
+    formData.append('file', blob, filename)
     formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset)
     if (folder) formData.append('folder', folder)
 
@@ -111,8 +105,7 @@ export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } 
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && typeof onProgress === 'function') {
-        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100))
-        onProgress(pct)
+        onProgress(ev.loaded, ev.total)
       }
     }
 
@@ -120,14 +113,10 @@ export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } 
       try {
         const res = JSON.parse(xhr.responseText || '{}')
         if (xhr.status >= 200 && xhr.status < 300 && res.secure_url) {
-          onProgress?.(100)
           resolve({
             url: res.secure_url,
             publicId: res.public_id || '',
-            resourceType: res.resource_type || resourceEndpoint,
-            bytes: Number(res.bytes) || file.size || 0,
-            format: res.format || '',
-            originalFilename: res.original_filename || file.name,
+            bytes: Number(res.bytes) || blob.size || 0,
           })
         } else {
           const msg = res?.error?.message || `อัปโหลดไม่สำเร็จ (HTTP ${xhr.status})`
@@ -139,9 +128,171 @@ export function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress } 
     }
 
     xhr.onerror = () => {
-      reject(new Error('อัปโหลดไฟล์ไม่สำเร็จ (ไฟล์อาจใหญ่เกิน 10 MB หรือการเชื่อมต่อถูกตัด)'))
+      reject(new Error('เชื่อมต่อเซิร์ฟเวอร์อัปโหลดไม่สำเร็จ'))
     }
 
     xhr.send(formData)
   })
+}
+
+/**
+ * อัปโหลดไฟล์อัตโนมัติ:
+ * - ถ้าไฟล์ <= 9 MB: อัปโหลดชิ้นเดียวตรงๆ
+ * - ถ้าไฟล์ > 9 MB: แบ่งเป็นพาร์ทละ 9 MB อัตโนมัติ (รองรับไฟล์ใหญ่หลายร้อย MB) พร้อมรีไทร์หากสะดุด
+ */
+export async function uploadFileToCloudAsync(file, { folder = 's-cloud', onProgress, signal } = {}) {
+  const totalBytes = file.size || 0
+
+  // Single-part upload (<= 9 MB)
+  if (totalBytes <= CHUNK_SIZE_BYTES) {
+    const isImageOrVideo = /^(image|video)\//i.test(file.type || '')
+    const res = await uploadSingleBlobToCloudinary(file, {
+      filename: file.name,
+      folder,
+      resourceEndpoint: isImageOrVideo ? 'auto' : 'raw',
+      onProgress: (loaded, total) => {
+        const pct = total ? Math.min(99, Math.round((loaded / total) * 100)) : 50
+        onProgress?.({ pct, currentPart: 1, totalParts: 1 })
+      },
+    })
+    onProgress?.({ pct: 100, currentPart: 1, totalParts: 1 })
+    return {
+      isMultiPart: false,
+      url: res.url,
+      publicId: res.publicId,
+      bytes: res.bytes || totalBytes,
+      parts: [],
+    }
+  }
+
+  // Multi-part split upload (> 9 MB)
+  const totalParts = Math.ceil(totalBytes / CHUNK_SIZE_BYTES)
+  const batchId = `mp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+  const partFolder = `${folder}/${batchId}`
+  const parts = new Array(totalParts)
+  const loadedPerPart = new Array(totalParts).fill(0)
+  let completedParts = 0
+
+  const emitProgress = () => {
+    const totalLoaded = loadedPerPart.reduce((sum, n) => sum + n, 0)
+    const pct = Math.min(99, Math.round((totalLoaded / Math.max(1, totalBytes)) * 100))
+    onProgress?.({
+      pct,
+      currentPart: Math.min(totalParts, completedParts + 1),
+      totalParts,
+    })
+  }
+
+  const uploadOnePart = async (partIndex) => {
+    if (signal?.aborted) throw new Error('ยกเลิกการอัปโหลดแล้ว')
+    const start = partIndex * CHUNK_SIZE_BYTES
+    const end = Math.min(totalBytes, start + CHUNK_SIZE_BYTES)
+    const slice = file.slice(start, end)
+    const partName = `part_${String(partIndex + 1).padStart(3, '0')}.bin`
+
+    let lastErr = null
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (signal?.aborted) throw new Error('ยกเลิกการอัปโหลดแล้ว')
+      try {
+        const res = await uploadSingleBlobToCloudinary(slice, {
+          filename: partName,
+          folder: partFolder,
+          resourceEndpoint: 'raw',
+          onProgress: (loaded) => {
+            loadedPerPart[partIndex] = Math.min(slice.size, loaded)
+            emitProgress()
+          },
+        })
+        loadedPerPart[partIndex] = slice.size
+        completedParts += 1
+        parts[partIndex] = {
+          index: partIndex + 1,
+          url: res.url,
+          bytes: slice.size,
+        }
+        emitProgress()
+        return
+      } catch (err) {
+        lastErr = err
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)))
+      }
+    }
+    throw lastErr || new Error(`อัปโหลดพาร์ทที่ ${partIndex + 1} ไม่สำเร็จ`)
+  }
+
+  // อัปโหลดพร้อมกันทีละ 2 พาร์ท เพื่อให้เร็วและเสถียร
+  let nextIdx = 0
+  const concurrency = Math.min(2, totalParts)
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (nextIdx < totalParts) {
+      const idx = nextIdx
+      nextIdx += 1
+      await uploadOnePart(idx)
+    }
+  })
+
+  await Promise.all(workers)
+  onProgress?.({ pct: 100, currentPart: totalParts, totalParts })
+
+  return {
+    isMultiPart: true,
+    url: parts[0]?.url || '',
+    publicId: batchId,
+    bytes: totalBytes,
+    parts,
+  }
+}
+
+/**
+ * ดาวน์โหลดไฟล์แบบรวมพาร์ทอัตโนมัติในเบราว์เซอร์ แล้วเซฟเป็นไฟล์ต้นฉบับชื่อเดิมเป๊ะ
+ */
+export async function downloadAndReassembleFileAsync(fileItem, { onProgress } = {}) {
+  if (!fileItem) throw new Error('ไม่พบข้อมูลไฟล์')
+
+  if (!fileItem.isMultiPart || !Array.isArray(fileItem.parts) || fileItem.parts.length === 0) {
+    if (fileItem.url) {
+      window.open(fileItem.url, '_blank', 'noopener,noreferrer')
+    }
+    return
+  }
+
+  const orderedParts = [...fileItem.parts].sort((a, b) => (a.index || 0) - (b.index || 0))
+  const totalParts = orderedParts.length
+  const buffers = new Array(totalParts)
+  let doneCount = 0
+
+  onProgress?.({ pct: 1, currentPart: 1, totalParts })
+
+  let nextIdx = 0
+  const concurrency = Math.min(3, totalParts)
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (nextIdx < totalParts) {
+      const idx = nextIdx
+      nextIdx += 1
+      const part = orderedParts[idx]
+      const resp = await fetch(part.url)
+      if (!resp.ok) {
+        throw new Error(`ดาวน์โหลดพาร์ทที่ ${idx + 1}/${totalParts} ไม่สำเร็จ (HTTP ${resp.status})`)
+      }
+      buffers[idx] = await resp.arrayBuffer()
+      doneCount += 1
+      onProgress?.({
+        pct: Math.round((doneCount / totalParts) * 100),
+        currentPart: doneCount,
+        totalParts,
+      })
+    }
+  })
+
+  await Promise.all(workers)
+
+  const mergedBlob = new Blob(buffers, { type: 'application/octet-stream' })
+  const blobUrl = URL.createObjectURL(mergedBlob)
+  const a = document.createElement('a')
+  a.href = blobUrl
+  a.download = fileItem.filename || `${fileItem.title || 'download'}`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 15000)
 }

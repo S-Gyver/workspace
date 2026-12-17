@@ -22,10 +22,11 @@ import {
   X,
 } from 'lucide-react'
 import {
+  CHUNK_SIZE_BYTES,
   CLOUDINARY_CONFIG,
-  MAX_DIRECT_UPLOAD_BYTES,
   detectFileCategory,
   detectFileVersion,
+  downloadAndReassembleFileAsync,
   formatBytes,
   getUserFolderSlug,
   loadUserCloudFilesAsync,
@@ -69,7 +70,10 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [uploadVersion, setUploadVersion] = useState('')
   const [uploadCategory, setUploadCategory] = useState('document')
   const [uploading, setUploading] = useState(false)
-  const [uploadPct, setUploadPct] = useState(0)
+  const [uploadProgress, setUploadProgress] = useState({ pct: 0, currentPart: 0, totalParts: 0 })
+  const [downloadingId, setDownloadingId] = useState('')
+  const [downloadProgress, setDownloadProgress] = useState({ pct: 0, currentPart: 0, totalParts: 0 })
+  const uploadAbortRef = useRef(null)
   const [isDragging, setIsDragging] = useState(false)
   const [isPageDragging, setIsPageDragging] = useState(false)
   const [copiedId, setCopiedId] = useState('')
@@ -143,7 +147,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     setUploadDesc('')
     setUploadVersion('')
     setUploadCategory('document')
-    setUploadPct(0)
+    setUploadProgress({ pct: 0, currentPart: 0, totalParts: 0 })
     setShowUploadModal(true)
   }
 
@@ -171,7 +175,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     }
     if (!showUploadModal) {
       setUploadDesc('')
-      setUploadPct(0)
+      setUploadProgress({ pct: 0, currentPart: 0, totalParts: 0 })
       setShowUploadModal(true)
     }
     handleFileChange(dropped)
@@ -218,12 +222,16 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     }
 
     if (!pickedFile) return
+    const abortCtrl = new AbortController()
+    uploadAbortRef.current = abortCtrl
+    const estParts = Math.max(1, Math.ceil((pickedFile.size || 1) / CHUNK_SIZE_BYTES))
     setUploading(true)
-    setUploadPct(5)
+    setUploadProgress({ pct: 1, currentPart: 1, totalParts: estParts })
     try {
       const uploaded = await uploadFileToCloudAsync(pickedFile, {
         folder: personalFolder,
-        onProgress: setUploadPct,
+        signal: abortCtrl.signal,
+        onProgress: setUploadProgress,
       })
 
       const newEntry = {
@@ -237,6 +245,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
         category: uploadCategory,
         url: uploaded.url,
         publicId: uploaded.publicId,
+        isMultiPart: Boolean(uploaded.isMultiPart),
+        parts: uploaded.parts || [],
         folder: personalFolder,
         bytes: uploaded.bytes || pickedFile.size || 0,
         downloads: 0,
@@ -248,10 +258,15 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       setFiles(nextList)
       setSelectedId(newEntry.id)
       setShowUploadModal(false)
-      onToast?.(`อัปโหลด "${newEntry.title}" เรียบร้อยแล้ว!`)
+      onToast?.(
+        newEntry.isMultiPart
+          ? `อัปโหลด "${newEntry.title}" (${newEntry.parts.length} พาร์ท) เรียบร้อยแล้ว!`
+          : `อัปโหลด "${newEntry.title}" เรียบร้อยแล้ว!`
+      )
     } catch (err) {
       onToast?.(err?.message || 'อัปโหลดไฟล์ไม่สำเร็จ')
     } finally {
+      uploadAbortRef.current = null
       setUploading(false)
     }
   }
@@ -272,9 +287,33 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     }
   }
 
+  const getShareDownloadUrl = (fileItem) => {
+    if (!fileItem) return ''
+    if (fileItem.isMultiPart && fileItem.parts?.length) {
+      return `${window.location.origin}${window.location.pathname}#/scloud-dl?uid=${encodeURIComponent(
+        userId
+      )}&fid=${encodeURIComponent(fileItem.id)}`
+    }
+    return fileItem.url || ''
+  }
+
   const handleDownloadFile = async (fileItem) => {
-    if (!fileItem?.url) return
-    window.open(fileItem.url, '_blank', 'noopener,noreferrer')
+    if (!fileItem) return
+    if (fileItem.isMultiPart && fileItem.parts?.length) {
+      setDownloadingId(fileItem.id)
+      setDownloadProgress({ pct: 1, currentPart: 1, totalParts: fileItem.parts.length })
+      try {
+        await downloadAndReassembleFileAsync(fileItem, { onProgress: setDownloadProgress })
+        onToast?.(`รวมไฟล์และดาวน์โหลด "${fileItem.filename}" เรียบร้อยแล้ว!`)
+      } catch (err) {
+        onToast?.(err?.message || 'ดาวน์โหลดและรวมไฟล์ไม่สำเร็จ')
+        return
+      } finally {
+        setDownloadingId('')
+      }
+    } else if (fileItem.url) {
+      window.open(fileItem.url, '_blank', 'noopener,noreferrer')
+    }
     if (!userId) return
     const nextList = files.map((f) =>
       f.id === fileItem.id ? { ...f, downloads: (Number(f.downloads) || 0) + 1 } : f
@@ -470,6 +509,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         <div className="mt-0.5 truncate font-mono text-[11px] text-[#78716C]">
                           {item.filename}
                           {item.bytes > 0 ? ` • ${formatBytes(item.bytes)}` : ''}
+                          {item.isMultiPart && item.parts?.length ? ` • ${item.parts.length} พาร์ท` : ''}
                         </div>
                       </div>
                       <div className="hidden shrink-0 text-right sm:block">
@@ -544,7 +584,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   <div className="mx-auto inline-block rounded-xl border border-[#E2DDD2] bg-white p-2">
                     <img
                       src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
-                        selectedFile.url
+                        getShareDownloadUrl(selectedFile)
                       )}`}
                       alt="Download QR"
                       className="h-36 w-36 rounded"
@@ -552,20 +592,42 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   </div>
                 </div>
 
+                {downloadingId === selectedFile.id && (
+                  <div className="space-y-1 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-3">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1B4332]">
+                      <span>
+                        กำลังรวมไฟล์พาร์ท {downloadProgress.currentPart}/{downloadProgress.totalParts}...
+                      </span>
+                      <span className="font-mono">{downloadProgress.pct}%</span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-white">
+                      <div
+                        className="h-full rounded-full bg-[#1B4332] transition-all"
+                        style={{ width: `${downloadProgress.pct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <button
                     type="button"
+                    disabled={downloadingId === selectedFile.id}
                     onClick={() => handleDownloadFile(selectedFile)}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
                   >
                     <Download className="h-4 w-4" />
-                    ดาวน์โหลดไฟล์ทันที
+                    {downloadingId === selectedFile.id
+                      ? `กำลังรวมไฟล์ ${downloadProgress.pct}%...`
+                      : selectedFile.isMultiPart
+                      ? `ดาวน์โหลดและรวมไฟล์ (${selectedFile.parts?.length || 0} พาร์ท)`
+                      : 'ดาวน์โหลดไฟล์ทันที'}
                   </button>
 
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => handleCopyText(selectedFile.url, selectedFile.id)}
+                      onClick={() => handleCopyText(getShareDownloadUrl(selectedFile), selectedFile.id)}
                       className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
                     >
                       {copiedId === selectedFile.id ? (
@@ -576,7 +638,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                       {copiedId === selectedFile.id ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}
                     </button>
                     <a
-                      href={selectedFile.url}
+                      href={getShareDownloadUrl(selectedFile)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center justify-center rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] px-3 py-2 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
@@ -633,7 +695,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 }`}
               >
                 <CloudUpload className="h-3.5 w-3.5" />
-                อัปโหลดไฟล์ (≤ 10 MB)
+                อัปโหลดไฟล์ (แยกพาร์ทอัตโนมัติ)
               </button>
               <button
                 type="button"
@@ -697,30 +759,20 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                     <div>
                       <div className="text-xs font-extrabold text-[#1C1917]">ลากไฟล์มาวาง หรือคลิกเพื่อเลือกไฟล์</div>
                       <div className="mt-0.5 text-[11px] text-[#78716C]">
-                        อัปโหลดตรงได้สูงสุด 10 MB/ไฟล์ • เลือกหมวดหมู่ให้อัตโนมัติ
+                        ไฟล์ใหญ่กว่า 9 MB ระบบจะแยกพาร์ทอัปโหลดให้อัตโนมัติ • เลือกหมวดหมู่อัตโนมัติ
                       </div>
                     </div>
                   )}
                 </div>
 
-                {pickedFile && pickedFile.size > MAX_DIRECT_UPLOAD_BYTES && (
-                  <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] p-3 text-xs text-[#991B1B]">
+                {pickedFile && pickedFile.size > CHUNK_SIZE_BYTES && (
+                  <div className="rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/70 p-3 text-xs text-[#1B4332]">
                     <div className="font-extrabold">
-                      ไฟล์ขนาด {formatBytes(pickedFile.size)} ใหญ่เกินโควตาอัปโหลดตรง (สูงสุด 10 MB)
+                      โหมดแยกพาร์ทอัตโนมัติ: จะแบ่งไฟล์ {formatBytes(pickedFile.size)} เป็น{' '}
+                      {Math.ceil(pickedFile.size / CHUNK_SIZE_BYTES)} พาร์ท (พาร์ทละ 9 MB)
                     </div>
-                    <div className="mt-1">
-                      แนะนำให้อัปไฟล์นี้ขึ้น Google Drive / OneDrive / MediaFire แล้วกดสลับไปแท็บ{' '}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExternalSizeText(formatBytes(pickedFile.size))
-                          setUploadMode('link')
-                        }}
-                        className="font-extrabold underline"
-                      >
-                        วางลิงก์ไฟล์ใหญ่
-                      </button>{' '}
-                      เพื่อสร้าง QR Code ดาวน์โหลดได้ไม่จำกัดขนาดครับ
+                    <div className="mt-0.5 text-[11px] opacity-85">
+                      ตอนดาวน์โหลด ระบบจะรวมพาร์ทกลับเป็นไฟล์เดิมให้อัตโนมัติ
                     </div>
                   </div>
                 )}
@@ -805,13 +857,17 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             {uploading && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-bold text-[#1B4332]">
-                  <span>กำลังอัปโหลดไฟล์...</span>
-                  <span className="font-mono">{uploadPct}%</span>
+                  <span>
+                    {uploadProgress.totalParts > 1
+                      ? `กำลังอัปโหลดพาร์ท ${uploadProgress.currentPart} / ${uploadProgress.totalParts}...`
+                      : 'กำลังอัปโหลดไฟล์...'}
+                  </span>
+                  <span className="font-mono">{uploadProgress.pct}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4]">
                   <div
                     className="h-full rounded-full bg-[#1B4332] transition-all"
-                    style={{ width: `${uploadPct}%` }}
+                    style={{ width: `${uploadProgress.pct}%` }}
                   />
                 </div>
               </div>
@@ -820,19 +876,22 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                disabled={uploading}
-                onClick={() => setShowUploadModal(false)}
+                onClick={() => {
+                  if (uploading) {
+                    uploadAbortRef.current?.abort()
+                  } else {
+                    setShowUploadModal(false)
+                  }
+                }}
                 className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
               >
-                ยกเลิก
+                {uploading ? 'ยกเลิกการอัปโหลด' : 'ยกเลิก'}
               </button>
               <button
                 type="submit"
                 disabled={
                   uploading ||
-                  (uploadMode === 'file'
-                    ? !pickedFile || pickedFile.size > MAX_DIRECT_UPLOAD_BYTES
-                    : !externalUrl.trim() || !uploadTitle.trim())
+                  (uploadMode === 'file' ? !pickedFile : !externalUrl.trim() || !uploadTitle.trim())
                 }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
               >
@@ -840,7 +899,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 {uploading
                   ? uploadMode === 'link'
                     ? 'กำลังบันทึก...'
-                    : `กำลังอัปโหลด ${uploadPct}%`
+                    : `กำลังอัปโหลด ${uploadProgress.pct}%`
                   : uploadMode === 'link'
                   ? 'บันทึกลิงก์ไฟล์'
                   : 'เริ่มอัปโหลด'}
