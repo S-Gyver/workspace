@@ -19,6 +19,7 @@ import RiddlePlayerPage from './components/riddle/RiddlePlayerPage'
 import CommunityHubPage from './components/hub/CommunityHubPage'
 import SCloudPage from './components/cloud/SCloudPage'
 import SCloudDownloadPage from './components/cloud/SCloudDownloadPage'
+import PublicDrivePage from './components/cloud/PublicDrivePage'
 import {
   DEFAULT_SYSTEM_SETTINGS,
   getCurrentUser,
@@ -113,6 +114,7 @@ export default function App() {
   const isStudentExamRoute = location.pathname.startsWith('/exam')
   const isRiddlePlayerRoute = location.pathname.startsWith('/riddle-play')
   const isSCloudDownloadRoute = location.pathname.startsWith('/scloud-dl')
+  const isPublicDriveRoute = location.pathname.startsWith('/drive')
   const activeView = location.pathname.startsWith('/admin')
     ? 'admin'
     : location.pathname.startsWith('/profile')
@@ -450,6 +452,10 @@ export default function App() {
 
   if (isSCloudDownloadRoute) {
     return <SCloudDownloadPage />
+  }
+
+  if (isPublicDriveRoute) {
+    return <PublicDrivePage />
   }
 
   return (

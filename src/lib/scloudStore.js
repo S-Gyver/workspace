@@ -77,6 +77,30 @@ export async function findUserCloudFileAsync(userId, fileId) {
   return list.find((f) => f.id === fileId) || null
 }
 
+export async function loadPublicDriveAsync(userId) {
+  if (!supabase || !userId) return { owner: null, files: [] }
+  const [files, profileRes] = await Promise.all([
+    loadUserCloudFilesAsync(userId),
+    supabase
+      .from('profiles')
+      .select('id, email, display_name, avatar_url')
+      .eq('id', userId)
+      .maybeSingle(),
+  ])
+  const p = profileRes?.data || null
+  const owner = p
+    ? {
+        id: p.id,
+        name: p.display_name || p.email?.split('@')[0] || 'ผู้ใช้งาน',
+        username: p.email?.includes('@') ? p.email.split('@')[0] : p.email || 'user',
+        avatar: p.avatar_url || '',
+      }
+    : null
+  // แสดงเฉพาะรายการที่เจ้าของเปิดให้แสดง (isPublic !== false)
+  const visibleFiles = files.filter((f) => f.isPublic === true)
+  return { owner, files: visibleFiles }
+}
+
 export async function saveUserCloudFilesAsync(userId, files) {
   if (!supabase || !userId) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้งานพื้นที่เก็บไฟล์ส่วนตัว')
   const list = Array.isArray(files) ? files : []

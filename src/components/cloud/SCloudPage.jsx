@@ -7,6 +7,8 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileArchive,
   FileCode2,
   FileText,
@@ -19,6 +21,7 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  Share2,
   Trash2,
   User,
   X,
@@ -85,6 +88,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [uploadDesc, setUploadDesc] = useState('')
   const [uploadVersion, setUploadVersion] = useState('')
   const [uploadCategory, setUploadCategory] = useState('document')
+  const [uploadIsPublic, setUploadIsPublic] = useState(true)
+  const [showShareDriveModal, setShowShareDriveModal] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState({ pct: 0, currentPart: 0, totalParts: 0 })
   const [downloadingId, setDownloadingId] = useState('')
@@ -180,6 +185,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     setUploadDesc('')
     setUploadVersion('')
     setUploadCategory('document')
+    setUploadIsPublic(true)
     setUploadProgress({ pct: 0, currentPart: 0, totalParts: 0 })
     setShowUploadModal(true)
   }
@@ -249,6 +255,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
           description: uploadDesc.trim(),
           version: uploadVersion.trim(),
           category: uploadCategory || 'link',
+          isPublic: Boolean(uploadIsPublic),
           isLink: true,
           faviconUrl: getFaviconUrl(normalizedUrl),
           url: normalizedUrl,
@@ -296,6 +303,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
         description: uploadDesc.trim(),
         version: uploadVersion.trim(),
         category: uploadCategory,
+        isPublic: Boolean(uploadIsPublic),
         url: uploaded.url,
         publicId: uploaded.publicId,
         isMultiPart: Boolean(uploaded.isMultiPart),
@@ -344,6 +352,30 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       onToast?.(err?.message || 'เปลี่ยนชื่อไม่สำเร็จ')
     } finally {
       setRenaming(false)
+    }
+  }
+
+  const publicDriveUrl = userId
+    ? `${window.location.origin}${window.location.pathname}#/drive?u=${encodeURIComponent(userId)}`
+    : ''
+  const publicCount = useMemo(() => files.filter((f) => f.isPublic === true).length, [files])
+
+  const handleTogglePublic = async (fileItem) => {
+    if (!fileItem || !userId) return
+    const nextPublic = !fileItem.isPublic
+    try {
+      const nextList = files.map((f) =>
+        f.id === fileItem.id ? { ...f, isPublic: nextPublic } : f
+      )
+      await saveUserCloudFilesAsync(userId, nextList)
+      setFiles(nextList)
+      onToast?.(
+        nextPublic
+          ? `เปิดแสดง "${fileItem.title}" ในหน้าไดร์สาธารณะแล้ว`
+          : `ซ่อน "${fileItem.title}" เป็นส่วนตัวแล้ว`
+      )
+    } catch (err) {
+      onToast?.(err?.message || 'อัปเดตสถานะการแสดงผลไม่สำเร็จ')
     }
   }
 
@@ -461,13 +493,23 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
           {/* Action Toolbar */}
           <div className="flex flex-wrap items-center gap-2">
+            {userId && (
+              <button
+                type="button"
+                onClick={() => setShowShareDriveModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] px-3.5 py-2 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                หน้าไดร์สาธารณะ ({publicCount})
+              </button>
+            )}
             <button
               type="button"
               onClick={openUpload}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-extrabold text-[#FFFDF9] shadow-xs transition hover:bg-[#143326]"
             >
               <CloudUpload className="h-3.5 w-3.5" />
-              อัปโหลดไฟล์
+              อัปโหลด / เพิ่มลิงก์
             </button>
             <button
               type="button"
@@ -580,6 +622,17 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                             : 'border-transparent bg-transparent hover:border-[#E2DDD2] hover:bg-[#F7F5F0]'
                         }`}
                       >
+                        <span
+                          className={`absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold shadow ${
+                            item.isPublic
+                              ? 'bg-[#1B4332] text-[#FFFDF9]'
+                              : 'bg-[#E2DDD2] text-[#57534E]'
+                          }`}
+                          title={item.isPublic ? 'กำลังแสดงในหน้าไดร์สาธารณะ' : 'ซ่อนอยู่ (เห็นเฉพาะคุณ)'}
+                        >
+                          {item.isPublic ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
+                          {item.isPublic ? 'โชว์' : 'ซ่อน'}
+                        </span>
                         {item.version && (
                           <span className="absolute right-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
                             v{item.version}
@@ -646,6 +699,28 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                       {selectedFile.description}
                     </p>
                   )}
+                </div>
+
+                {/* Toggle Show / Hide in Public Drive */}
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-[#1C1917]">แสดงในหน้าไดร์สาธารณะ</div>
+                    <div className="text-[10px] text-[#78716C]">
+                      {selectedFile.isPublic ? 'ผู้เข้าชมลิงก์ไดร์ของคุณจะเห็นไอคอนนี้' : 'ซ่อนอยู่ — เห็นเฉพาะคุณคนเดียว'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePublic(selectedFile)}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold transition ${
+                      selectedFile.isPublic
+                        ? 'bg-[#1B4332] text-[#FFFDF9] hover:bg-[#143326]'
+                        : 'border border-[#D6D0C4] bg-white text-[#57534E] hover:border-[#1B4332]'
+                    }`}
+                  >
+                    {selectedFile.isPublic ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                    {selectedFile.isPublic ? 'กำลังโชว์' : 'ซ่อนอยู่'}
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -762,8 +837,20 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
           </div>
           <button
             type="button"
-            onClick={() => openRenameModal(contextMenu.item)}
+            onClick={() => {
+              const target = contextMenu.item
+              setContextMenu(null)
+              handleTogglePublic(target)
+            }}
             className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
+          >
+            {contextMenu.item.isPublic ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            {contextMenu.item.isPublic ? 'ซ่อนจากหน้าไดร์' : 'โชว์ในหน้าไดร์'}
+          </button>
+          <button
+            type="button"
+            onClick={() => openRenameModal(contextMenu.item)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
           >
             <Pencil className="h-3.5 w-3.5" />
             เปลี่ยนชื่อ
@@ -860,6 +947,70 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Share My Public Drive Modal */}
+      {showShareDriveModal && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center text-[#1C1917] shadow-2xl">
+            <div className="flex items-center justify-between text-left">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
+                  <Share2 className="h-4 w-4" />
+                  หน้าไดร์สาธารณะของ @{userSlug}
+                </h3>
+                <p className="text-[11px] text-[#78716C]">
+                  กำลังเปิดโชว์ {publicCount} จากทั้งหมด {files.length} รายการ (ไม่ต้องล็อกอินก็เข้าดูได้)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShareDriveModal(false)}
+                className="text-[#78716C] hover:text-[#1C1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mx-auto inline-block rounded-2xl border border-[#E2DDD2] bg-white p-3 shadow-xs">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
+                  publicDriveUrl
+                )}`}
+                alt="Public Drive QR"
+                className="h-48 w-48 rounded-lg"
+              />
+            </div>
+
+            <div className="truncate rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 font-mono text-[11px] text-[#57534E]">
+              {publicDriveUrl}
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyText(publicDriveUrl, 'public-drive-url')}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2.5 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+              >
+                {copiedId === 'public-drive-url' ? (
+                  <Check className="h-3.5 w-3.5 text-[#1B4332]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedId === 'public-drive-url' ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์ไดร์'}
+              </button>
+              <a
+                href={publicDriveUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                เปิดดูหน้าไดร์
+              </a>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1001,6 +1152,19 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
               />
             </div>
+
+            <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2.5 text-xs">
+              <div>
+                <div className="font-extrabold text-[#1C1917]">แสดงในหน้าไดร์สาธารณะทันที</div>
+                <div className="text-[10px] text-[#78716C]">ปิดไว้ได้ถ้าต้องการเก็บเป็นส่วนตัวก่อน</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={uploadIsPublic}
+                onChange={(e) => setUploadIsPublic(e.target.checked)}
+                className="h-4 w-4 accent-[#1B4332]"
+              />
+            </label>
 
             {uploading && (
               <div className="space-y-1">

@@ -1,0 +1,279 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  Cloud,
+  Download,
+  ExternalLink,
+  FileArchive,
+  FileCode2,
+  FileText,
+  FolderOpen,
+  Globe,
+  HardDrive,
+  Package,
+  Search,
+  User,
+} from 'lucide-react'
+import {
+  downloadAndReassembleFileAsync,
+  formatBytes,
+  loadPublicDriveAsync,
+} from '../../lib/scloudStore'
+
+const CATEGORIES = [
+  { id: 'all', label: 'ทั้งหมด', icon: FolderOpen, bg: 'from-slate-500 to-slate-700' },
+  { id: 'link', label: 'ลิงก์ / เว็บ', icon: Globe, bg: 'from-sky-400 to-cyan-600' },
+  { id: 'installer', label: 'ตัวติดตั้ง', icon: Package, bg: 'from-blue-500 to-indigo-600' },
+  { id: 'archive', label: 'ไฟล์บีบอัด', icon: FileArchive, bg: 'from-amber-400 to-orange-600' },
+  { id: 'script', label: 'สคริปต์', icon: FileCode2, bg: 'from-emerald-400 to-teal-600' },
+  { id: 'document', label: 'คู่มือ', icon: FileText, bg: 'from-rose-400 to-pink-600' },
+]
+
+function getCategoryMeta(catId) {
+  return CATEGORIES.find((c) => c.id === catId) || CATEGORIES[5]
+}
+
+export default function PublicDrivePage() {
+  const [searchParams] = useSearchParams()
+  const uid = (searchParams.get('u') || '').trim()
+
+  const [owner, setOwner] = useState(null)
+  const [files, setFiles] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [activeCategory, setActiveCategory] = useState('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [downloadingId, setDownloadingId] = useState('')
+  const [downloadPct, setDownloadPct] = useState(0)
+  const [errorMsg, setErrorMsg] = useState('')
+
+  useEffect(() => {
+    if (!uid) {
+      setLoading(false)
+      setErrorMsg('ลิงก์หน้าไดร์ไม่ถูกต้อง')
+      return
+    }
+    let active = true
+    setLoading(true)
+    loadPublicDriveAsync(uid)
+      .then((res) => {
+        if (!active) return
+        setOwner(res.owner)
+        setFiles(res.files || [])
+      })
+      .catch((err) => {
+        if (active) setErrorMsg(err?.message || 'โหลดหน้าไดร์ไม่สำเร็จ')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [uid])
+
+  const countsByCategory = useMemo(() => {
+    const map = { all: files.length, link: 0, installer: 0, archive: 0, script: 0, document: 0 }
+    files.forEach((f) => {
+      if (map[f.category] !== undefined) map[f.category] += 1
+      else map.document += 1
+    })
+    return map
+  }, [files])
+
+  const filteredFiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return files.filter((f) => {
+      if (activeCategory !== 'all' && f.category !== activeCategory) return false
+      if (!q) return true
+      return (
+        (f.title || '').toLowerCase().includes(q) ||
+        (f.filename || '').toLowerCase().includes(q) ||
+        (f.description || '').toLowerCase().includes(q)
+      )
+    })
+  }, [files, activeCategory, searchQuery])
+
+  const handleOpenOrDownload = async (item) => {
+    if (!item || downloadingId) return
+    if (item.isLink || !item.isMultiPart) {
+      if (item.url) window.open(item.url, '_blank', 'noopener,noreferrer')
+      return
+    }
+    setDownloadingId(item.id)
+    setDownloadPct(1)
+    setErrorMsg('')
+    try {
+      await downloadAndReassembleFileAsync(item, {
+        onProgress: ({ pct }) => setDownloadPct(pct),
+      })
+    } catch (err) {
+      setErrorMsg(err?.message || 'ดาวน์โหลดไฟล์ไม่สำเร็จ กรุณาลองอีกครั้ง')
+    } finally {
+      setDownloadingId('')
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F7F5F0] px-4 py-6 text-[#1C1917] sm:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* Owner Header Banner */}
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-5 shadow-xs">
+          <div className="flex items-center gap-3.5">
+            {owner?.avatar ? (
+              <img
+                src={owner.avatar}
+                alt={owner.name}
+                className="h-14 w-14 rounded-2xl border-2 border-[#1B4332] object-cover shadow-xs"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1B4332] text-[#FFFDF9] shadow-xs">
+                <Cloud className="h-7 w-7" />
+              </div>
+            )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-extrabold text-[#1C1917] sm:text-xl">
+                  {owner ? `ไดร์ของ ${owner.name}` : 'S-Cloud ไดร์สาธารณะ'}
+                </h1>
+                {owner?.username && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#1B4332]">
+                    <User className="h-3 w-3" />@{owner.username}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-[#78716C]">
+                คลิกที่ไอคอนเพื่อเปิดเว็บหรือดาวน์โหลดไฟล์ได้ทันที ({files.length} รายการ)
+              </p>
+            </div>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ค้นหาเว็บหรือไฟล์..."
+              className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 pl-9 pr-3 text-xs font-semibold outline-none focus:border-[#1B4332] focus:bg-white"
+            />
+          </div>
+        </header>
+
+        {/* Category Filter Tabs */}
+        {files.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#EFECE4] p-1">
+            {CATEGORIES.filter((c) => c.id === 'all' || (countsByCategory[c.id] || 0) > 0).map((cat) => {
+              const Icon = cat.icon
+              const active = activeCategory === cat.id
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
+                    active
+                      ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {cat.label} ({countsByCategory[cat.id] || 0})
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-4 py-3 text-xs font-bold text-[#991B1B]">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Public App Icons Grid */}
+        {loading ? (
+          <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] py-16 text-center text-xs font-bold text-[#78716C]">
+            กำลังโหลดรายการ...
+          </div>
+        ) : filteredFiles.length === 0 ? (
+          <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-12 text-center shadow-xs">
+            <HardDrive className="mx-auto mb-3 h-10 w-10 text-[#A8A29E]" />
+            <div className="text-sm font-extrabold text-[#1C1917]">
+              ยังไม่มีไฟล์หรือเว็บที่เปิดแสดงในหน้านี้
+            </div>
+            <p className="mt-1 text-xs text-[#78716C]">
+              เจ้าของไดร์สามารถเปิดสวิตช์ "แสดงในหน้าไดร์" ในหน้า S-Cloud เพื่อให้รายการโผล่ตรงนี้ได้ทันที
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs sm:p-6">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {filteredFiles.map((item) => {
+                const cat = getCategoryMeta(item.category)
+                const CatIcon = cat.icon
+                const isBusy = downloadingId === item.id
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={Boolean(downloadingId)}
+                    onClick={() => handleOpenOrDownload(item)}
+                    title={item.description || item.filename}
+                    className="group relative flex flex-col items-center gap-2.5 rounded-2xl border border-transparent p-3.5 text-center transition hover:border-[#D6D0C4] hover:bg-[#F7F5F0] disabled:opacity-70"
+                  >
+                    {item.version && (
+                      <span className="absolute right-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
+                        v{item.version}
+                      </span>
+                    )}
+
+                    <div
+                      className={`relative flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br ${cat.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                    >
+                      {item.isLink && item.faviconUrl ? (
+                        <img
+                          src={item.faviconUrl}
+                          alt={item.title}
+                          className="h-11 w-11 rounded-xl bg-white/95 p-1 object-contain shadow"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none'
+                          }}
+                        />
+                      ) : (
+                        <CatIcon className="h-9 w-9 text-white drop-shadow" />
+                      )}
+
+                      <span className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-[#D6D0C4] bg-white text-[#1B4332] shadow">
+                        {item.isLink ? (
+                          <ExternalLink className="h-3 w-3" />
+                        ) : (
+                          <Download className="h-3 w-3" />
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="w-full min-w-0">
+                      <div className="line-clamp-2 text-xs font-extrabold leading-snug text-[#1C1917]">
+                        {item.title}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[10px] font-semibold text-[#78716C]">
+                        {isBusy
+                          ? `กำลังโหลด ${downloadPct}%...`
+                          : item.bytes > 0
+                          ? formatBytes(item.bytes)
+                          : item.isLink
+                          ? item.filename
+                          : cat.label}
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
