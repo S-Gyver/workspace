@@ -14,6 +14,7 @@ import {
   HardDrive,
   Link2,
   Package,
+  Pencil,
   QrCode,
   RefreshCw,
   Search,
@@ -77,6 +78,10 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [isDragging, setIsDragging] = useState(false)
   const [isPageDragging, setIsPageDragging] = useState(false)
   const [copiedId, setCopiedId] = useState('')
+  const [contextMenu, setContextMenu] = useState(null) // { x, y, item }
+  const [renameTarget, setRenameTarget] = useState(null) // file item
+  const [renameValue, setRenameValue] = useState('')
+  const [renaming, setRenaming] = useState(false)
 
   const personalFolder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}`
 
@@ -100,6 +105,21 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   useEffect(() => {
     loadAll(false)
   }, [userId])
+
+  // ปิดเมนูคลิกขวาเมื่อคลิกที่อื่นหรือกด Esc
+  useEffect(() => {
+    if (!contextMenu) return
+    const close = () => setContextMenu(null)
+    const onKey = (e) => {
+      if (e.key === 'Escape') setContextMenu(null)
+    }
+    window.addEventListener('click', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [contextMenu])
 
   const countsByCategory = useMemo(() => {
     const map = { all: files.length, installer: 0, archive: 0, script: 0, document: 0 }
@@ -264,6 +284,33 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     } finally {
       uploadAbortRef.current = null
       setUploading(false)
+    }
+  }
+
+  const openRenameModal = (fileItem) => {
+    if (!fileItem) return
+    setContextMenu(null)
+    setRenameTarget(fileItem)
+    setRenameValue(fileItem.title || '')
+  }
+
+  const handleRenameSubmit = async (e) => {
+    e.preventDefault()
+    const cleanTitle = renameValue.trim()
+    if (!renameTarget || !cleanTitle || !userId) return
+    setRenaming(true)
+    try {
+      const nextList = files.map((f) =>
+        f.id === renameTarget.id ? { ...f, title: cleanTitle } : f
+      )
+      await saveUserCloudFilesAsync(userId, nextList)
+      setFiles(nextList)
+      setRenameTarget(null)
+      onToast?.(`เปลี่ยนชื่อเป็น "${cleanTitle}" เรียบร้อยแล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'เปลี่ยนชื่อไม่สำเร็จ')
+    } finally {
+      setRenaming(false)
     }
   }
 
@@ -481,7 +528,16 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         key={item.id}
                         type="button"
                         onClick={() => setSelectedId(item.id)}
-                        title={item.filename}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          setSelectedId(item.id)
+                          const menuW = 190
+                          const menuH = 175
+                          const x = Math.min(e.clientX, window.innerWidth - menuW - 12)
+                          const y = Math.min(e.clientY, window.innerHeight - menuH - 12)
+                          setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), item })
+                        }}
+                        title={`${item.filename} (คลิกขวาเพื่อเปลี่ยนชื่อหรือลบ)`}
                         className={`group relative flex flex-col items-center gap-2.5 rounded-2xl border p-3.5 text-center transition ${
                           isSelected
                             ? 'border-[#1B4332] bg-[#E6F0EA]/60 ring-2 ring-[#1B4332]/25'
@@ -644,6 +700,119 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
           </aside>
         </div>
       </div>
+
+      {/* Right-Click Context Menu */}
+      {contextMenu && (
+        <div
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-[70] w-48 overflow-hidden rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] p-1.5 text-xs font-bold text-[#1C1917] shadow-xl"
+        >
+          <div className="truncate border-b border-[#EFECE4] px-2.5 py-1.5 text-[11px] font-extrabold text-[#78716C]">
+            {contextMenu.item.title}
+          </div>
+          <button
+            type="button"
+            onClick={() => openRenameModal(contextMenu.item)}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            เปลี่ยนชื่อ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.item
+              setContextMenu(null)
+              handleDownloadFile(target)
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F7F5F0]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            ดาวน์โหลด
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.item
+              setContextMenu(null)
+              handleCopyText(getShareDownloadUrl(target), target.id)
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F7F5F0]"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            คัดลอกลิงก์
+          </button>
+          <div className="my-1 border-t border-[#EFECE4]" />
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.item
+              setContextMenu(null)
+              handleDeleteFile(target)
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#991B1B] transition hover:bg-[#FEE2E2]"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            ลบไฟล์
+          </button>
+        </div>
+      )}
+
+      {/* Rename Modal */}
+      {renameTarget && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleRenameSubmit}
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-5 text-[#1C1917] shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#1B4332]">
+                <Pencil className="h-4 w-4" />
+                เปลี่ยนชื่อไฟล์
+              </h3>
+              <button
+                type="button"
+                disabled={renaming}
+                onClick={() => setRenameTarget(null)}
+                className="text-[#78716C] hover:text-[#1C1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อไฟล์ใหม่ *</label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={renaming}
+                onClick={() => setRenameTarget(null)}
+                className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={renaming || !renameValue.trim()}
+                className="rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+              >
+                {renaming ? 'กำลังบันทึก...' : 'บันทึกชื่อใหม่'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Upload File Modal */}
       {showUploadModal && (
