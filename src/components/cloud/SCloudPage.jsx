@@ -258,11 +258,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       setFiles(nextList)
       setSelectedId(newEntry.id)
       setShowUploadModal(false)
-      onToast?.(
-        newEntry.isMultiPart
-          ? `อัปโหลด "${newEntry.title}" (${newEntry.parts.length} พาร์ท) เรียบร้อยแล้ว!`
-          : `อัปโหลด "${newEntry.title}" เรียบร้อยแล้ว!`
-      )
+      onToast?.(`อัปโหลด "${newEntry.title}" เรียบร้อยแล้ว!`)
     } catch (err) {
       onToast?.(err?.message || 'อัปโหลดไฟล์ไม่สำเร็จ')
     } finally {
@@ -304,7 +300,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
       setDownloadProgress({ pct: 1, currentPart: 1, totalParts: fileItem.parts.length })
       try {
         await downloadAndReassembleFileAsync(fileItem, { onProgress: setDownloadProgress })
-        onToast?.(`รวมไฟล์และดาวน์โหลด "${fileItem.filename}" เรียบร้อยแล้ว!`)
+        onToast?.(`ดาวน์โหลด "${fileItem.filename}" เรียบร้อยแล้ว!`)
       } catch (err) {
         onToast?.(err?.message || 'ดาวน์โหลดและรวมไฟล์ไม่สำเร็จ')
         return
@@ -509,7 +505,6 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         <div className="mt-0.5 truncate font-mono text-[11px] text-[#78716C]">
                           {item.filename}
                           {item.bytes > 0 ? ` • ${formatBytes(item.bytes)}` : ''}
-                          {item.isMultiPart && item.parts?.length ? ` • ${item.parts.length} พาร์ท` : ''}
                         </div>
                       </div>
                       <div className="hidden shrink-0 text-right sm:block">
@@ -595,9 +590,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 {downloadingId === selectedFile.id && (
                   <div className="space-y-1 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-3">
                     <div className="flex justify-between text-[11px] font-bold text-[#1B4332]">
-                      <span>
-                        กำลังรวมไฟล์พาร์ท {downloadProgress.currentPart}/{downloadProgress.totalParts}...
-                      </span>
+                      <span>กำลังเตรียมไฟล์ดาวน์โหลด...</span>
                       <span className="font-mono">{downloadProgress.pct}%</span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-white">
@@ -618,9 +611,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   >
                     <Download className="h-4 w-4" />
                     {downloadingId === selectedFile.id
-                      ? `กำลังรวมไฟล์ ${downloadProgress.pct}%...`
-                      : selectedFile.isMultiPart
-                      ? `ดาวน์โหลดและรวมไฟล์ (${selectedFile.parts?.length || 0} พาร์ท)`
+                      ? `กำลังดาวน์โหลด ${downloadProgress.pct}%...`
                       : 'ดาวน์โหลดไฟล์ทันที'}
                   </button>
 
@@ -695,7 +686,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                 }`}
               >
                 <CloudUpload className="h-3.5 w-3.5" />
-                อัปโหลดไฟล์ (แยกพาร์ทอัตโนมัติ)
+                อัปโหลดไฟล์
               </button>
               <button
                 type="button"
@@ -759,23 +750,11 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                     <div>
                       <div className="text-xs font-extrabold text-[#1C1917]">ลากไฟล์มาวาง หรือคลิกเพื่อเลือกไฟล์</div>
                       <div className="mt-0.5 text-[11px] text-[#78716C]">
-                        ไฟล์ใหญ่กว่า 9 MB ระบบจะแยกพาร์ทอัปโหลดให้อัตโนมัติ • เลือกหมวดหมู่อัตโนมัติ
+                        รองรับ .exe, .zip, .pdf, สคริปต์, รูปภาพ • เลือกหมวดหมู่อัตโนมัติ
                       </div>
                     </div>
                   )}
                 </div>
-
-                {pickedFile && pickedFile.size > CHUNK_SIZE_BYTES && (
-                  <div className="rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/70 p-3 text-xs text-[#1B4332]">
-                    <div className="font-extrabold">
-                      โหมดแยกพาร์ทอัตโนมัติ: จะแบ่งไฟล์ {formatBytes(pickedFile.size)} เป็น{' '}
-                      {Math.ceil(pickedFile.size / CHUNK_SIZE_BYTES)} พาร์ท (พาร์ทละ 9 MB)
-                    </div>
-                    <div className="mt-0.5 text-[11px] opacity-85">
-                      ตอนดาวน์โหลด ระบบจะรวมพาร์ทกลับเป็นไฟล์เดิมให้อัตโนมัติ
-                    </div>
-                  </div>
-                )}
               </>
             ) : (
               <div className="space-y-3">
@@ -857,11 +836,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
             {uploading && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-bold text-[#1B4332]">
-                  <span>
-                    {uploadProgress.totalParts > 1
-                      ? `กำลังอัปโหลดพาร์ท ${uploadProgress.currentPart} / ${uploadProgress.totalParts}...`
-                      : 'กำลังอัปโหลดไฟล์...'}
-                  </span>
+                  <span>กำลังอัปโหลดไฟล์...</span>
                   <span className="font-mono">{uploadProgress.pct}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4]">

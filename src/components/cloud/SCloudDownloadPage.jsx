@@ -68,7 +68,7 @@ export default function SCloudDownloadPage() {
           </div>
           <div>
             <div className="text-sm font-extrabold text-[#1B4332]">S-Cloud ดาวน์โหลดไฟล์</div>
-            <div className="text-[11px] text-[#78716C]">ระบบรวมไฟล์อัตโนมัติพร้อมใช้งาน</div>
+            <div className="text-[11px] text-[#78716C]">พร้อมดาวน์โหลดไฟล์ทันที</div>
           </div>
         </div>
 
@@ -95,11 +95,6 @@ export default function SCloudDownloadPage() {
                     <span className="rounded-full bg-white px-2 py-0.5 text-[#1B4332]">
                       {formatBytes(fileItem.bytes)}
                     </span>
-                    {fileItem.isMultiPart && fileItem.parts?.length > 0 && (
-                      <span className="rounded-full bg-[#E6F0EA] px-2 py-0.5 text-[#1B4332]">
-                        {fileItem.parts.length} พาร์ท (รวมอัตโนมัติ)
-                      </span>
-                    )}
                     {fileItem.version && (
                       <span className="rounded-full bg-[#EFECE4] px-2 py-0.5 text-[#57534E]">
                         v{fileItem.version}
@@ -118,9 +113,7 @@ export default function SCloudDownloadPage() {
             {downloading && (
               <div className="space-y-1.5 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-3.5">
                 <div className="flex justify-between text-xs font-bold text-[#1B4332]">
-                  <span>
-                    กำลังดาวน์โหลดและรวมพาร์ท {progress.currentPart} / {progress.totalParts}...
-                  </span>
+                  <span>กำลังเตรียมไฟล์ดาวน์โหลด...</span>
                   <span className="font-mono">{progress.pct}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white">
@@ -135,7 +128,7 @@ export default function SCloudDownloadPage() {
             {done && (
               <div className="flex items-center gap-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] p-3 text-xs font-bold text-[#1B4332]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                รวมไฟล์และเริ่มดาวน์โหลดเรียบร้อยแล้ว!
+                เริ่มดาวน์โหลดไฟล์เรียบร้อยแล้ว!
               </div>
             )}
 
@@ -152,7 +145,7 @@ export default function SCloudDownloadPage() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3 text-sm font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
-              {downloading ? `กำลังรวมไฟล์ ${progress.pct}%...` : 'ดาวน์โหลดไฟล์ทันที'}
+              {downloading ? `กำลังดาวน์โหลด ${progress.pct}%...` : 'ดาวน์โหลดไฟล์ทันที'}
             </button>
           </div>
         )}
