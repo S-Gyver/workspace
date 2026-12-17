@@ -18,6 +18,7 @@ import {
   downloadAndReassembleFileAsync,
   formatBytes,
   loadPublicDriveAsync,
+  resolveDrivePinAsync,
 } from '../../lib/scloudStore'
 
 const CATEGORIES = [
@@ -34,12 +35,15 @@ function getCategoryMeta(catId) {
 }
 
 export default function PublicDrivePage() {
-  const [searchParams] = useSearchParams()
-  const uid = (searchParams.get('u') || '').trim()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pinParam = (searchParams.get('pin') || '').trim()
+  const uidParam = (searchParams.get('u') || '').trim()
 
+  const [pinInput, setPinInput] = useState(pinParam)
+  const [resolvedUid, setResolvedUid] = useState('')
   const [owner, setOwner] = useState(null)
   const [files, setFiles] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(pinParam || uidParam))
   const [activeCategory, setActiveCategory] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [downloadingId, setDownloadingId] = useState('')
@@ -47,29 +51,55 @@ export default function PublicDrivePage() {
   const [errorMsg, setErrorMsg] = useState('')
 
   useEffect(() => {
-    if (!uid) {
+    setPinInput(pinParam)
+    if (!pinParam && !uidParam) {
+      setResolvedUid('')
+      setOwner(null)
+      setFiles([])
       setLoading(false)
-      setErrorMsg('ลิงก์หน้าไดร์ไม่ถูกต้อง')
+      setErrorMsg('')
       return
     }
     let active = true
     setLoading(true)
-    loadPublicDriveAsync(uid)
-      .then((res) => {
+    setErrorMsg('')
+    ;(async () => {
+      try {
+        let targetUid = uidParam
+        if (pinParam) {
+          targetUid = await resolveDrivePinAsync(pinParam)
+          if (!targetUid) {
+            if (active) {
+              setResolvedUid('')
+              setOwner(null)
+              setFiles([])
+              setErrorMsg(`ไม่พบไดร์รหัส "${pinParam}" กรุณาตรวจสอบรหัส 4 หลักอีกครั้ง`)
+            }
+            return
+          }
+        }
+        const res = await loadPublicDriveAsync(targetUid)
         if (!active) return
+        setResolvedUid(targetUid)
         setOwner(res.owner)
         setFiles(res.files || [])
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) setErrorMsg(err?.message || 'โหลดหน้าไดร์ไม่สำเร็จ')
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false)
-      })
+      }
+    })()
     return () => {
       active = false
     }
-  }, [uid])
+  }, [pinParam, uidParam])
+
+  const handlePinSubmit = (e) => {
+    e.preventDefault()
+    const clean = pinInput.trim()
+    if (!clean) return
+    setSearchParams({ pin: clean })
+  }
 
   const countsByCategory = useMemo(() => {
     const map = { all: files.length, link: 0, installer: 0, archive: 0, script: 0, document: 0 }
@@ -113,6 +143,42 @@ export default function PublicDrivePage() {
     }
   }
 
+  if (!loading && !resolvedUid) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] px-4 py-8 text-[#1C1917]">
+        <form
+          onSubmit={handlePinSubmit}
+          className="w-full max-w-sm space-y-4 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center shadow-sm"
+        >
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E6F0EA] text-[#1B4332]">
+            <Cloud className="h-7 w-7" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold text-[#1B4332]">เข้าสู่หน้าไดร์สาธารณะ</h1>
+            <p className="mt-1 text-xs text-[#78716C]">กรอกรหัสไดร์ 4 หลักของเจ้าของเพื่อดูเว็บและไฟล์</p>
+          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={4}
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+            placeholder="เช่น 4829"
+            className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-3 text-center font-mono text-3xl font-black tracking-[0.3em] outline-none focus:border-[#1B4332] focus:bg-white"
+          />
+          {errorMsg && <p className="text-xs font-bold text-[#991B1B]">{errorMsg}</p>}
+          <button
+            type="submit"
+            disabled={pinInput.trim().length < 4}
+            className="w-full rounded-xl bg-[#1B4332] py-3 text-sm font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-45"
+          >
+            เปิดหน้าไดร์
+          </button>
+        </form>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F5F0] px-4 py-6 text-[#1C1917] sm:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -138,6 +204,11 @@ export default function PublicDrivePage() {
                 {owner?.username && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#1B4332]">
                     <User className="h-3 w-3" />@{owner.username}
+                  </span>
+                )}
+                {pinParam && (
+                  <span className="rounded-full border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-[#57534E]">
+                    PIN {pinParam}
                   </span>
                 )}
               </div>

@@ -33,9 +33,11 @@ import {
   detectFileVersion,
   downloadAndReassembleFileAsync,
   formatBytes,
+  getOrCreateDrivePinAsync,
   getUserFolderSlug,
   loadUserCloudFilesAsync,
   normalizeExternalDownloadUrl,
+  regenerateDrivePinAsync,
   saveUserCloudFilesAsync,
   uploadFileToCloudAsync,
 } from '../../lib/scloudStore'
@@ -90,6 +92,8 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [uploadCategory, setUploadCategory] = useState('document')
   const [uploadIsPublic, setUploadIsPublic] = useState(true)
   const [showShareDriveModal, setShowShareDriveModal] = useState(false)
+  const [drivePin, setDrivePin] = useState('')
+  const [rotatingPin, setRotatingPin] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState({ pct: 0, currentPart: 0, totalParts: 0 })
   const [downloadingId, setDownloadingId] = useState('')
@@ -109,8 +113,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     if (!silent) setLoading(true)
     else setSyncing(true)
     try {
-      const userFiles = userId ? await loadUserCloudFilesAsync(userId) : []
+      const [userFiles, pin] = await Promise.all([
+        userId ? loadUserCloudFilesAsync(userId) : Promise.resolve([]),
+        userId ? getOrCreateDrivePinAsync(userId).catch(() => '') : Promise.resolve(''),
+      ])
       setFiles(userFiles)
+      if (pin) setDrivePin(pin)
       if (userFiles.length > 0 && !selectedId) {
         setSelectedId(userFiles[0].id)
       }
@@ -355,10 +363,26 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
     }
   }
 
-  const publicDriveUrl = userId
+  const publicDriveUrl = drivePin
+    ? `${window.location.origin}${window.location.pathname}#/drive?pin=${encodeURIComponent(drivePin)}`
+    : userId
     ? `${window.location.origin}${window.location.pathname}#/drive?u=${encodeURIComponent(userId)}`
     : ''
   const publicCount = useMemo(() => files.filter((f) => f.isPublic === true).length, [files])
+
+  const handleRegenerateDrivePin = async () => {
+    if (!userId || rotatingPin) return
+    setRotatingPin(true)
+    try {
+      const nextPin = await regenerateDrivePinAsync(userId)
+      setDrivePin(nextPin)
+      onToast?.(`เปลี่ยนรหัสไดร์ใหม่เป็น ${nextPin} แล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'เปลี่ยนรหัสไดร์ไม่สำเร็จ')
+    } finally {
+      setRotatingPin(false)
+    }
+  }
 
   const handleTogglePublic = async (fileItem) => {
     if (!fileItem || !userId) return
@@ -971,6 +995,26 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               >
                 <X className="h-4 w-4" />
               </button>
+            </div>
+
+            <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
+                รหัสเข้าไดร์ 4 หลัก (DRIVE PIN)
+              </div>
+              <div className="mt-0.5 flex items-center justify-center gap-2">
+                <span className="font-mono text-3xl font-black tracking-[0.25em] text-[#1B4332]">
+                  {drivePin || '----'}
+                </span>
+                <button
+                  type="button"
+                  disabled={rotatingPin}
+                  onClick={handleRegenerateDrivePin}
+                  className="rounded-lg border border-[#D6D0C4] bg-white p-1.5 text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332] disabled:opacity-50"
+                  title="สุ่มรหัส 4 หลักใหม่"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${rotatingPin ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
             <div className="mx-auto inline-block rounded-2xl border border-[#E2DDD2] bg-white p-3 shadow-xs">

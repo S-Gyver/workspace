@@ -77,6 +77,76 @@ export async function findUserCloudFileAsync(userId, fileId) {
   return list.find((f) => f.id === fileId) || null
 }
 
+const DRIVE_PINS_KEY = 'scloud_drive_pins'
+
+async function loadDrivePinsMapAsync() {
+  if (!supabase) return {}
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', DRIVE_PINS_KEY)
+    .maybeSingle()
+  if (error || !data?.value || typeof data.value !== 'object') return {}
+  return data.value // { "4829": "user-uuid", ... }
+}
+
+async function saveDrivePinsMapAsync(map) {
+  if (!supabase) return
+  await supabase.from('system_settings').upsert({
+    key: DRIVE_PINS_KEY,
+    value: map,
+    updated_at: new Date().toISOString(),
+  })
+}
+
+export async function getOrCreateDrivePinAsync(userId) {
+  if (!supabase || !userId) return ''
+  const map = await loadDrivePinsMapAsync()
+  const existing = Object.entries(map).find(([, uid]) => uid === userId)
+  if (existing) return existing[0]
+
+  let pin = ''
+  for (let i = 0; i < 30; i += 1) {
+    const candidate = String(Math.floor(1000 + Math.random() * 9000))
+    if (!map[candidate]) {
+      pin = candidate
+      break
+    }
+  }
+  if (!pin) pin = String(Math.floor(1000 + Math.random() * 9000))
+  const next = { ...map, [pin]: userId }
+  await saveDrivePinsMapAsync(next)
+  return pin
+}
+
+export async function regenerateDrivePinAsync(userId) {
+  if (!supabase || !userId) return ''
+  const map = await loadDrivePinsMapAsync()
+  const cleaned = {}
+  Object.entries(map).forEach(([k, uid]) => {
+    if (uid !== userId) cleaned[k] = uid
+  })
+  let pin = ''
+  for (let i = 0; i < 30; i += 1) {
+    const candidate = String(Math.floor(1000 + Math.random() * 9000))
+    if (!cleaned[candidate]) {
+      pin = candidate
+      break
+    }
+  }
+  if (!pin) pin = String(Math.floor(1000 + Math.random() * 9000))
+  cleaned[pin] = userId
+  await saveDrivePinsMapAsync(cleaned)
+  return pin
+}
+
+export async function resolveDrivePinAsync(pin) {
+  const clean = String(pin || '').trim()
+  if (!clean) return null
+  const map = await loadDrivePinsMapAsync()
+  return map[clean] || null
+}
+
 export async function loadPublicDriveAsync(userId) {
   if (!supabase || !userId) return { owner: null, files: [] }
   const [files, profileRes] = await Promise.all([
