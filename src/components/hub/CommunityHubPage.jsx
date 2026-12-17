@@ -727,80 +727,88 @@ export default function CommunityHubPage({
                     {kind === 'slides' ? 'ยังไม่มีสไลด์ในรายวิชานี้' : 'ยังไม่มีรายการคำถามในชุดนี้'}
                   </div>
                 ) : kind === 'slides' ? (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                     {list.map((sl, idx) => {
                       const isPicked = selectedSlideIds.includes(sl.id)
+                      const iconBg =
+                        sl.kind === 'html'
+                          ? 'from-orange-400 to-red-600'
+                          : sl.kind === 'file'
+                          ? 'from-amber-400 to-orange-600'
+                          : sl.kind === 'embed'
+                          ? 'from-emerald-400 to-teal-600'
+                          : 'from-indigo-400 to-violet-600'
+
                       return (
-                      <div
-                        key={sl.id || idx}
-                        onClick={() => {
-                          if (selectedSlideIds.length > 0) toggleSelectSlide(sl.id)
-                        }}
-                        onContextMenu={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          const menuW = 205
-                          const menuH = 160
-                          const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuW - 8)
-                          const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
-                          setSlideCtxMenu({ x, y, slide: sl, subject: item, creditUsername })
-                        }}
-                        title="คลิกขวาเพื่อเลือก ดาวน์โหลด หรือเก็บเฉพาะไฟล์นี้เข้าคลัง"
-                        className={`cursor-pointer overflow-hidden rounded-xl border bg-[#F7F5F0] transition ${
-                          isPicked
-                            ? 'border-[#1B4332] ring-2 ring-[#1B4332]'
-                            : 'border-[#E2DDD2] hover:border-[#1B4332]/50'
-                        }`}
-                      >
-                        <div className="relative aspect-video w-full overflow-hidden bg-[#1C1917]">
+                        <button
+                          key={sl.id || idx}
+                          type="button"
+                          onClick={() => {
+                            if (selectedSlideIds.length > 0) toggleSelectSlide(sl.id)
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            const menuW = 205
+                            const menuH = 160
+                            const x = Math.min(Math.max(8, e.clientX), window.innerWidth - menuW - 8)
+                            const y = Math.min(Math.max(8, e.clientY), window.innerHeight - menuH - 8)
+                            setSlideCtxMenu({ x, y, slide: sl, subject: item, creditUsername })
+                          }}
+                          title="คลิกขวาเพื่อเลือก ดาวน์โหลด หรือเก็บเฉพาะไฟล์นี้เข้าคลัง"
+                          className={`group relative flex flex-col items-center gap-2.5 rounded-2xl border p-3.5 text-center transition ${
+                            isPicked
+                              ? 'border-[#1B4332] bg-[#E6F0EA]/60 ring-2 ring-[#1B4332]/30'
+                              : 'border-transparent bg-transparent hover:border-[#E2DDD2] hover:bg-[#F7F5F0]'
+                          }`}
+                        >
+                          <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
+                            #{idx + 1}
+                          </span>
                           {isPicked && (
-                            <span className="absolute right-2 top-2 z-10 inline-flex items-center gap-0.5 rounded-full bg-[#1B4332] px-2 py-0.5 text-[10px] font-extrabold text-[#FFFDF9] shadow">
-                              <Check className="h-3 w-3" />
-                              เลือกแล้ว
+                            <span className="absolute right-2 top-2 z-10 inline-flex items-center gap-0.5 rounded-full bg-[#1B4332] px-1.5 py-0.5 text-[9px] font-extrabold text-[#FFFDF9] shadow">
+                              <Check className="h-2.5 w-2.5" />
+                              เลือก
                             </span>
                           )}
+
                           {sl.kind === 'image' ? (
-                            <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
-                          ) : sl.kind === 'html' ? (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-[#FEE2E2]/80 p-3 text-center">
-                              <div className="mb-1.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-red-600 shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_8px_16px_rgba(0,0,0,0.18)]">
-                                <Code2 className="h-6 w-6 text-white drop-shadow" />
-                              </div>
-                              <div className="line-clamp-1 text-[11px] font-extrabold text-[#1C1917]">
-                                {sl.filename || sl.title}
-                              </div>
-                            </div>
-                          ) : sl.kind === 'file' ? (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-[#FEF3C7]/70 p-3 text-center text-[#92400E]">
-                              <FileText className="mb-1 h-6 w-6" />
-                              <div className="line-clamp-2 text-[11px] font-extrabold text-[#1C1917]">
-                                {sl.filename || sl.title}
-                              </div>
-                            </div>
-                          ) : sl.kind === 'embed' ? (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-[#E6F0EA] p-3 text-center text-[#1B4332]">
-                              <Link2 className="mb-1 h-6 w-6" />
-                              <div className="line-clamp-1 text-[11px] font-extrabold">{sl.title}</div>
+                            <div className="h-18 w-18 overflow-hidden rounded-2xl border border-white/60 bg-[#1C1917] shadow-[0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105">
+                              <img src={sl.url} alt={sl.title} className="h-full w-full object-cover" />
                             </div>
                           ) : (
-                            <div className="flex h-full w-full flex-col justify-center bg-[#1B4332] p-3 text-[#FFFDF9]">
-                              <div className="flex items-center gap-1 text-[11px] font-extrabold">
-                                <Type className="h-3.5 w-3.5 shrink-0" />
-                                <span className="truncate">{sl.title}</span>
-                              </div>
-                              {sl.body && (
-                                <div className="mt-1 line-clamp-2 text-[10px] opacity-85">{sl.body}</div>
+                            <div
+                              className={`flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br ${iconBg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.38),0_10px_20px_rgba(0,0,0,0.18)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105`}
+                            >
+                              {sl.kind === 'html' ? (
+                                <Code2 className="h-8 w-8 text-white drop-shadow" />
+                              ) : sl.kind === 'file' ? (
+                                <FileText className="h-8 w-8 text-white drop-shadow" />
+                              ) : sl.kind === 'embed' ? (
+                                <Link2 className="h-8 w-8 text-white drop-shadow" />
+                              ) : (
+                                <Type className="h-8 w-8 text-white drop-shadow" />
                               )}
                             </div>
                           )}
-                          <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                            #{idx + 1}
-                          </span>
-                        </div>
-                        <div className="truncate px-3 py-1.5 text-[11px] font-bold text-[#57534E]">
-                          {sl.title || `สไลด์ ${idx + 1}`}
-                        </div>
-                      </div>
+
+                          <div className="w-full min-w-0">
+                            <div className="line-clamp-2 text-xs font-extrabold leading-snug text-[#1C1917]">
+                              {sl.title || sl.filename || `สไลด์ ${idx + 1}`}
+                            </div>
+                            <div className="mt-0.5 truncate font-mono text-[10px] text-[#78716C]">
+                              {sl.kind === 'html'
+                                ? 'HTML'
+                                : sl.kind === 'file'
+                                ? 'ไฟล์'
+                                : sl.kind === 'embed'
+                                ? 'ลิงก์ฝัง'
+                                : sl.kind === 'image'
+                                ? 'รูปภาพ'
+                                : 'ข้อความ'}
+                            </div>
+                          </div>
+                        </button>
                       )
                     })}
                   </div>
