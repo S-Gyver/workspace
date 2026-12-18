@@ -566,11 +566,7 @@ export default function UpgradePage({
           const qrUrl = payload
             ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(payload)}`
             : ''
-          const isAutoMode =
-            (paymentConfig.slipApiProvider === 'slipok' &&
-              paymentConfig.slipApiUrl &&
-              paymentConfig.slipApiKey) ||
-            (paymentConfig.slipApiProvider === 'easyslip' && paymentConfig.slipApiKey)
+          const isAutoMode = paymentConfig.verifyMode !== 'manual'
 
           return (
             <div

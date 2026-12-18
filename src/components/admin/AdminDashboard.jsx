@@ -919,10 +919,10 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
                   <div>
                     <h2 className="text-base font-extrabold text-[#1C1917]">
-                      ตั้งค่า PromptPay QR &amp; ระบบตรวจสลิปอัตโนมัติ
+                      ตั้งค่า PromptPay QR &amp; ระบบตรวจสลิปอัตโนมัติ (ฟรี 0 บาท)
                     </h2>
                     <p className="text-xs text-[#78716C]">
-                      ตั้งเบอร์พร้อมเพย์, ราคาแต่ละระดับยศ และคีย์ API ตรวจสลิป (SlipOK / EasySlip) เพื่อปลดล็อกยศอัตโนมัติทันที
+                      ตั้งเบอร์พร้อมเพย์, ชื่อบัญชี และราคาแต่ละระดับยศ — ระบบจะตรวจสลิปด้วย AI + อ่าน QR กันซ้ำ แล้วปลดล็อกยศให้อัตโนมัติทันที
                     </p>
                   </div>
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1.5 text-xs font-extrabold text-[#1B4332]">
@@ -1011,83 +1011,49 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                   </div>
                 </div>
 
-                {/* Slip API Verification Settings */}
+                {/* Slip Verification Mode (AI + QR ฟรี 0 บาท / แอดมินตรวจเอง) */}
                 <div className="space-y-3 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-4">
                   <div className="text-xs font-extrabold text-[#1C1917]">
-                    โหมดตรวจสอบสลิปการโอนเงิน
+                    โหมดตรวจสอบสลิปการโอนเงิน (ฟรี 0 บาท)
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {[
-                      { id: 'slipok', label: 'SlipOK API (ปลดล็อกอัตโนมัติ)' },
-                      { id: 'easyslip', label: 'EasySlip API (ปลดล็อกอัตโนมัติ)' },
-                      { id: 'manual', label: 'แอดมินตรวจสลิปเอง (1 คลิก)' },
+                      {
+                        id: 'ai_auto',
+                        label: 'ตรวจสลิปอัตโนมัติด้วย AI + อ่าน QR กันซ้ำ (แนะนำ • ฟรี)',
+                        sub: 'เช็กสลิปจริง + ยอดโอน + ชื่อผู้รับ + กันสลิปซ้ำ แล้วปลดล็อกยศทันที',
+                      },
+                      {
+                        id: 'manual',
+                        label: 'แอดมินตรวจสลิปเอง (อนุมัติ 1 คลิก)',
+                        sub: 'ผู้ใช้แนบสลิปส่งเข้าคิวด้านล่าง ให้แอดมินกดอนุมัติเอง',
+                      },
                     ].map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() =>
-                          setPaymentConfig((prev) => ({ ...prev, slipApiProvider: opt.id }))
+                          setPaymentConfig((prev) => ({ ...prev, verifyMode: opt.id }))
                         }
-                        className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
-                          paymentConfig.slipApiProvider === opt.id
+                        className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                          (paymentConfig.verifyMode || 'ai_auto') === opt.id
                             ? 'border-[#1B4332] bg-[#1B4332] text-[#FFFDF9]'
-                            : 'border-[#D6D0C4] bg-white text-[#57534E] hover:border-[#1B4332]'
+                            : 'border-[#D6D0C4] bg-white text-[#1C1917] hover:border-[#1B4332]'
                         }`}
                       >
-                        {opt.label}
+                        <div className="text-xs font-extrabold">{opt.label}</div>
+                        <div
+                          className={`mt-0.5 text-[10px] ${
+                            (paymentConfig.verifyMode || 'ai_auto') === opt.id
+                              ? 'text-emerald-100'
+                              : 'text-[#78716C]'
+                          }`}
+                        >
+                          {opt.sub}
+                        </div>
                       </button>
                     ))}
                   </div>
-
-                  {paymentConfig.slipApiProvider === 'slipok' && (
-                    <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
-                          SlipOK Branch API URL
-                        </label>
-                        <input
-                          type="text"
-                          value={paymentConfig.slipApiUrl || ''}
-                          onChange={(e) =>
-                            setPaymentConfig((prev) => ({ ...prev, slipApiUrl: e.target.value }))
-                          }
-                          placeholder="https://api.slipok.com/api/line/apikey/XXXXX"
-                          className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
-                          SlipOK API Key (x-authorization)
-                        </label>
-                        <input
-                          type="password"
-                          value={paymentConfig.slipApiKey || ''}
-                          onChange={(e) =>
-                            setPaymentConfig((prev) => ({ ...prev, slipApiKey: e.target.value }))
-                          }
-                          placeholder="SLIPOK..."
-                          className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {paymentConfig.slipApiProvider === 'easyslip' && (
-                    <div className="pt-1">
-                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
-                        EasySlip Access Token (Bearer)
-                      </label>
-                      <input
-                        type="password"
-                        value={paymentConfig.slipApiKey || ''}
-                        onChange={(e) =>
-                          setPaymentConfig((prev) => ({ ...prev, slipApiKey: e.target.value }))
-                        }
-                        placeholder="วาง Access Token จาก developer.easyslip.com"
-                        className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
-                      />
-                    </div>
-                  )}
                 </div>
 
                 {/* Live QR Preview + Save */}
