@@ -9,6 +9,8 @@ const PAYMENT_ORDER_PREFIX = 'payment_order_'
 
 export const DEFAULT_PAYMENT_CONFIG = {
   enabled: true,
+  bankName: 'กสิกรไทย (KBank)',
+  bankAccountNo: '',
   promptpayId: '',
   accountName: '',
   prices: {
@@ -45,6 +47,8 @@ export async function savePaymentConfigAsync(nextConfig) {
   if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
   const merged = {
     enabled: nextConfig?.enabled !== false,
+    bankName: String(nextConfig?.bankName || '').trim(),
+    bankAccountNo: String(nextConfig?.bankAccountNo || '').trim(),
     promptpayId: String(nextConfig?.promptpayId || '').trim(),
     accountName: String(nextConfig?.accountName || '').trim(),
     verifyMode: nextConfig?.verifyMode === 'manual' ? 'manual' : 'ai_auto',
