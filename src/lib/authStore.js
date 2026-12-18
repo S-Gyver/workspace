@@ -184,9 +184,11 @@ export async function signUpTeacher({ name, email, password }) {
     return { ok: false, error: 'ชื่อผู้ใช้หรืออีเมลนี้มีอยู่ในระบบแล้ว กรุณาเข้าสู่ระบบแทน' }
   }
 
-  // คนแรกที่สมัครในระบบจะได้สิทธิ์ Admin อัตโนมัติ
+  // คนแรกที่สมัครในระบบจะได้สิทธิ์ Admin อัตโนมัติ ส่วนผู้ใช้ใหม่ที่สมัครครั้งแรกจะได้สิทธิ์ Standard (Lv.1)
   const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true })
-  const role = (count || 0) === 0 ? 'admin' : 'teacher'
+  const isFirstAdmin = (count || 0) === 0
+  const dbRole = isFirstAdmin ? 'admin' : 'member'
+  const resolvedTier = isFirstAdmin ? 'admin' : 'standard'
   const pwHash = await hashPassword(password)
   const newId = generateUuid()
 
@@ -198,7 +200,7 @@ export async function signUpTeacher({ name, email, password }) {
       password_hash: pwHash,
       display_name: cleanName,
       avatar_url: '',
-      role,
+      role: dbRole,
       status: 'active',
     })
     .select('id, email, display_name, avatar_url, role, status')
@@ -208,8 +210,9 @@ export async function signUpTeacher({ name, email, password }) {
     return { ok: false, error: formatSchemaError(error) }
   }
 
+  await saveUserTierOverrideAsync(data.id, resolvedTier)
   saveSessionUid(data.id)
-  return { ok: true, user: mapProfileRow(data) }
+  return { ok: true, user: { ...mapProfileRow(data), role: resolvedTier } }
 }
 
 export async function signUpMemberFromJoinAsync({ username, email, password, avatar = '' }) {
@@ -255,8 +258,9 @@ export async function signUpMemberFromJoinAsync({ username, email, password, ava
     return { ok: false, error: formatSchemaError(error) }
   }
 
+  await saveUserTierOverrideAsync(data.id, 'standard')
   saveSessionUid(data.id)
-  return { ok: true, user: mapProfileRow(data) }
+  return { ok: true, user: { ...mapProfileRow(data), role: 'standard' } }
 }
 
 export async function signInTeacher({ email, password }) {
