@@ -37,6 +37,7 @@ export const DEFAULT_VOICE_SLIDE_SETTINGS = {
   allowGotoPage: true,
   nextKeywords: 'สไลด์ต่อไป, สไลด์ถัดไป, หน้าต่อไป, หน้าถัดไป, เลื่อนสไลด์, next slide',
   prevKeywords: 'สไลด์ก่อนหน้า, หน้าก่อนหน้า, สไลด์ก่อน, ย้อนกลับสไลด์, กลับไปหน้าก่อน, prev slide',
+  gotoKeywords: 'หน้าที่, หน้า, สไลด์ที่, สไลด์, ไปหน้าที่, ไปหน้า, เปิดหน้า, slide, page',
 }
 
 const THAI_NUM_WORDS =
@@ -92,7 +93,23 @@ function parseSlideVoiceCommand(text, settings = DEFAULT_VOICE_SLIDE_SETTINGS) {
   const lower = clean.toLowerCase()
 
   if (settings.allowGotoPage !== false) {
-    const gotoMatch = clean.match(SLIDE_GOTO_REGEX)
+    const customGotoList = splitKeywordList(
+      settings.gotoKeywords ?? DEFAULT_VOICE_SLIDE_SETTINGS.gotoKeywords
+    ).sort((a, b) => b.length - a.length)
+    let gotoMatch = null
+    if (customGotoList.length > 0) {
+      const escapedPrefixes = customGotoList
+        .map((kw) => kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('|')
+      const dynamicRe = new RegExp(
+        `(?:${escapedPrefixes})\\s*(\\d+|[๐-๙]+|${THAI_NUM_WORDS})`,
+        'i'
+      )
+      gotoMatch = clean.match(dynamicRe)
+    }
+    if (!gotoMatch) {
+      gotoMatch = clean.match(SLIDE_GOTO_REGEX)
+    }
     if (gotoMatch) {
       const num = parseSpokenPageNumber(gotoMatch[1])
       if (Number.isInteger(num) && num >= 1) {

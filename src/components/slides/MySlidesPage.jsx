@@ -1755,6 +1755,21 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                         className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-400"
                       />
                     </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-sky-300">
+                        คำสั่งกระโดดไปหน้าที่ N (คั่นด้วยลูกน้ำ ,) — ตามด้วยเลขหน้า เช่น หน้าที่ 8
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draftVoiceSettings.gotoKeywords ?? DEFAULT_VOICE_SLIDE_SETTINGS.gotoKeywords}
+                        onChange={(e) =>
+                          setDraftVoiceSettings((prev) => ({ ...prev, gotoKeywords: e.target.value }))
+                        }
+                        placeholder="เช่น หน้าที่, หน้า, สไลด์ที่, สไลด์, ไปหน้าที่, เปิดหน้า"
+                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400"
+                      />
+                    </div>
                   </div>
 
                   {/* Footer Actions */}
