@@ -39,8 +39,13 @@ export const DEFAULT_VOICE_SLIDE_SETTINGS = {
   prevKeywords: 'สไลด์ก่อนหน้า, หน้าก่อนหน้า, สไลด์ก่อน, ย้อนกลับสไลด์, กลับไปหน้าก่อน, prev slide',
 }
 
-const SLIDE_GOTO_REGEX =
-  /ไป(?:ที่)?(?:สไลด์|หน้า)(?:ที่)?\s*(\d+|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ)/i
+const THAI_NUM_WORDS =
+  'ยี่สิบ|สิบเก้า|สิบแปด|สิบเจ็ด|สิบหก|สิบห้า|สิบสี่|สิบสาม|สิบสอง|สิบเอ็ด|สิบ|เก้า|แปด|เจ็ด|หก|ห้า|สี่|สาม|สอง|หนึ่ง'
+
+const SLIDE_GOTO_REGEX = new RegExp(
+  `(?:(?:ไป|เปิด|เลื่อนไป|ข้ามไป|กลับไป)\\s*)?(?:ที่\\s*)?(?:สไลด์|หน้า|slide|page)(?:\\s*ที่)?\\s*(\\d+|[๐-๙]+|${THAI_NUM_WORDS})`,
+  'i'
+)
 
 const THAI_NUM_MAP = {
   หนึ่ง: 1,
@@ -53,6 +58,24 @@ const THAI_NUM_MAP = {
   แปด: 8,
   เก้า: 9,
   สิบ: 10,
+  สิบเอ็ด: 11,
+  สิบสอง: 12,
+  สิบสาม: 13,
+  สิบสี่: 14,
+  สิบห้า: 15,
+  สิบหก: 16,
+  สิบเจ็ด: 17,
+  สิบแปด: 18,
+  สิบเก้า: 19,
+  ยี่สิบ: 20,
+}
+
+function parseSpokenPageNumber(rawNum) {
+  if (!rawNum) return NaN
+  const normalizedThaiDigits = String(rawNum).replace(/[๐-๙]/g, (ch) =>
+    String('๐๑๒๓๔๕๖๗๘๙'.indexOf(ch))
+  )
+  return THAI_NUM_MAP[normalizedThaiDigits] || Number.parseInt(normalizedThaiDigits, 10)
 }
 
 function splitKeywordList(raw) {
@@ -71,8 +94,7 @@ function parseSlideVoiceCommand(text, settings = DEFAULT_VOICE_SLIDE_SETTINGS) {
   if (settings.allowGotoPage !== false) {
     const gotoMatch = clean.match(SLIDE_GOTO_REGEX)
     if (gotoMatch) {
-      const rawNum = gotoMatch[1]
-      const num = THAI_NUM_MAP[rawNum] || Number.parseInt(rawNum, 10)
+      const num = parseSpokenPageNumber(gotoMatch[1])
       if (Number.isInteger(num) && num >= 1) {
         return { action: 'goto', pageNum: num }
       }

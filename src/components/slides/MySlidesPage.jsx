@@ -1711,7 +1711,7 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                         />
                       </label>
                       <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                        <span className="text-[11px] font-bold text-slate-200">สั่ง &quot;ไปหน้าที่ N&quot;</span>
+                        <span className="text-[11px] font-bold text-slate-200">สั่ง &quot;หน้าที่ N&quot; / &quot;ไปหน้าที่ N&quot;</span>
                         <input
                           type="checkbox"
                           checked={draftVoiceSettings.allowGotoPage}
