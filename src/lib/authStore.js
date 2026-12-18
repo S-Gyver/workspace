@@ -381,6 +381,117 @@ const UPGRADE_CODES = {
   'GYVER-ADMIN': 'admin',
 }
 
+const UPGRADE_CODES_STORE_KEY = 'upgrade_codes'
+
+function randomCodePart(len = 4) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let out = ''
+  for (let i = 0; i < len; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return out
+}
+
+export async function listUpgradeCodesAsync() {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', UPGRADE_CODES_STORE_KEY)
+    .maybeSingle()
+  if (error || !Array.isArray(data?.value)) return []
+  return data.value
+}
+
+async function saveUpgradeCodesAsync(list) {
+  if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล')
+  const { error } = await supabase.from('system_settings').upsert({
+    key: UPGRADE_CODES_STORE_KEY,
+    value: Array.isArray(list) ? list : [],
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+  return list
+}
+
+export async function generateUpgradeCodesAsync({
+  targetRole = 'pro',
+  maxUses = 1,
+  count = 1,
+  customCode = '',
+  note = '',
+}) {
+  const existing = await listUpgradeCodesAsync()
+  const existingSet = new Set(existing.map((c) => String(c.code || '').toUpperCase()))
+  const cleanRole = normalizeTierRole(targetRole)
+  const cleanMaxUses = Math.max(1, Number(maxUses) || 1)
+  const cleanNote = String(note || '').trim()
+  const prefix =
+    cleanRole === 'standard'
+      ? 'STD'
+      : cleanRole === 'pro'
+      ? 'PRO'
+      : cleanRole === 'premium'
+      ? 'PRM'
+      : cleanRole === 'super'
+      ? 'SUP'
+      : 'GYV'
+
+  const created = []
+  const customClean = String(customCode || '').trim().toUpperCase().replace(/\s+/g, '-')
+
+  if (customClean) {
+    if (existingSet.has(customClean)) {
+      throw new Error(`โค้ด "${customClean}" มีอยู่ในระบบแล้ว`)
+    }
+    created.push({
+      id: `uc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      code: customClean,
+      targetRole: cleanRole,
+      maxUses: cleanMaxUses,
+      usedCount: 0,
+      usedBy: [],
+      note: cleanNote,
+      createdAt: new Date().toISOString(),
+    })
+  } else {
+    const qty = Math.min(30, Math.max(1, Number(count) || 1))
+    for (let i = 0; i < qty; i += 1) {
+      let code = ''
+      for (let tries = 0; tries < 20; tries += 1) {
+        const candidate = `GYV-${prefix}-${randomCodePart(4)}`
+        if (!existingSet.has(candidate)) {
+          code = candidate
+          existingSet.add(candidate)
+          break
+        }
+      }
+      if (!code) continue
+      created.push({
+        id: `uc_${Date.now() + i}_${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        targetRole: cleanRole,
+        maxUses: cleanMaxUses,
+        usedCount: 0,
+        usedBy: [],
+        note: cleanNote,
+        createdAt: new Date().toISOString(),
+      })
+    }
+  }
+
+  const next = [...created, ...existing]
+  await saveUpgradeCodesAsync(next)
+  return { created, all: next }
+}
+
+export async function deleteUpgradeCodeAsync(codeId) {
+  const existing = await listUpgradeCodesAsync()
+  const next = existing.filter((c) => c.id !== codeId)
+  await saveUpgradeCodesAsync(next)
+  return next
+}
+
 export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
   const sb = ensureSupabase()
   const current = await getCurrentUser()
@@ -388,13 +499,33 @@ export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
 
   let resolvedRole = normalizeTierRole(targetRole || '')
   const cleanCode = String(code || '').trim().toUpperCase()
+  let matchedGeneratedCode = null
+  let allGeneratedCodes = null
 
   if (cleanCode) {
-    const matched = UPGRADE_CODES[cleanCode]
-    if (!matched) {
-      return { ok: false, error: 'โค้ดเลื่อนยศไม่ถูกต้อง กรุณาตรวจสอบโค้ดอีกครั้ง' }
+    allGeneratedCodes = await listUpgradeCodesAsync()
+    matchedGeneratedCode = allGeneratedCodes.find(
+      (c) => String(c.code || '').trim().toUpperCase() === cleanCode
+    )
+
+    if (matchedGeneratedCode) {
+      const usedCount = Number(matchedGeneratedCode.usedCount) || 0
+      const maxUses = Math.max(1, Number(matchedGeneratedCode.maxUses) || 1)
+      const usedBy = Array.isArray(matchedGeneratedCode.usedBy) ? matchedGeneratedCode.usedBy : []
+      if (usedCount >= maxUses) {
+        return { ok: false, error: 'โค้ดนี้ถูกใช้งานครบจำนวนสิทธิ์แล้ว' }
+      }
+      if (usedBy.some((u) => u.userId === current.id)) {
+        return { ok: false, error: 'บัญชีของคุณใช้โค้ดนี้ไปแล้ว' }
+      }
+      resolvedRole = normalizeTierRole(matchedGeneratedCode.targetRole)
+    } else {
+      const matched = UPGRADE_CODES[cleanCode]
+      if (!matched) {
+        return { ok: false, error: 'โค้ดเลื่อนยศไม่ถูกต้อง กรุณาตรวจสอบโค้ดอีกครั้ง' }
+      }
+      resolvedRole = matched
     }
-    resolvedRole = matched
   }
 
   if (!VALID_ROLES.includes(resolvedRole)) {
@@ -407,6 +538,28 @@ export async function upgradeCurrentUserRoleAsync({ targetRole, code = '' }) {
 
   const err = await persistProfileRoleAsync(sb, current.id, resolvedRole)
   if (err) return { ok: false, error: err.message }
+
+  // บันทึกประวัติการใช้โค้ดที่แอดมินเจนไว้
+  if (matchedGeneratedCode && Array.isArray(allGeneratedCodes)) {
+    const nextCodes = allGeneratedCodes.map((c) =>
+      c.id === matchedGeneratedCode.id
+        ? {
+            ...c,
+            usedCount: (Number(c.usedCount) || 0) + 1,
+            usedBy: [
+              ...(Array.isArray(c.usedBy) ? c.usedBy : []),
+              {
+                userId: current.id,
+                userName: current.name || current.email || 'สมาชิก',
+                usedAt: new Date().toISOString(),
+              },
+            ],
+          }
+        : c
+    )
+    await saveUpgradeCodesAsync(nextCodes).catch(() => {})
+  }
+
   return { ok: true, user: { ...current, role: resolvedRole } }
 }
 

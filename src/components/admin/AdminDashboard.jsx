@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  KeyRound,
   LayoutDashboard,
   LayoutGrid,
   Lock,
@@ -34,8 +35,11 @@ import {
 import {
   DEFAULT_SYSTEM_SETTINGS,
   createUserByAdminAsync,
+  deleteUpgradeCodeAsync,
   deleteUserByAdminAsync,
+  generateUpgradeCodesAsync,
   listAllUsersAsync,
+  listUpgradeCodesAsync,
   loadSystemSettingsAsync,
   saveSystemSettingsAsync,
   toggleUserStatusByAdminAsync,
@@ -93,13 +97,62 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   const [processingOrderId, setProcessingOrderId] = useState('')
   const [previewSlipUrl, setPreviewSlipUrl] = useState('')
 
+  // Upgrade Codes Generator state
+  const [upgradeCodes, setUpgradeCodes] = useState([])
+  const [genRole, setGenRole] = useState('pro')
+  const [genMaxUses, setGenMaxUses] = useState(1)
+  const [genCount, setGenCount] = useState(1)
+  const [genCustomCode, setGenCustomCode] = useState('')
+  const [genNote, setGenNote] = useState('')
+  const [generatingCodes, setGeneratingCodes] = useState(false)
+
   useEffect(() => {
     listAllUsersAsync().then(setUsers)
     fetchClassroomsAsync().then(setClassrooms).catch(() => {})
     loadSystemSettingsAsync().then(setSettings)
     loadPaymentConfigAsync().then(setPaymentConfig).catch(() => {})
     listPaymentOrdersAsync().then(setPaymentOrders).catch(() => {})
+    listUpgradeCodesAsync().then(setUpgradeCodes).catch(() => {})
   }, [])
+
+  const handleGenerateUpgradeCodes = async (e) => {
+    e.preventDefault()
+    if (generatingCodes) return
+    setGeneratingCodes(true)
+    try {
+      const { created, all } = await generateUpgradeCodesAsync({
+        targetRole: genRole,
+        maxUses: genMaxUses,
+        count: genCount,
+        customCode: genCustomCode,
+        note: genNote,
+      })
+      setUpgradeCodes(all)
+      setGenCustomCode('')
+      setGenNote('')
+      if (created.length === 1) {
+        navigator.clipboard?.writeText(created[0].code).catch(() => {})
+        onToast(`สร้างโค้ด ${created[0].code} และคัดลอกลงคลิปบอร์ดแล้ว!`)
+      } else {
+        onToast(`สร้างโค้ดอัพเกรดใหม่ ${created.length} โค้ดเรียบร้อยแล้ว`)
+      }
+    } catch (err) {
+      onToast(err?.message || 'สร้างโค้ดไม่สำเร็จ')
+    } finally {
+      setGeneratingCodes(false)
+    }
+  }
+
+  const handleDeleteUpgradeCode = async (item) => {
+    if (!(await uiConfirm(`ลบโค้ด "${item.code}" ออกจากระบบ?`))) return
+    try {
+      const next = await deleteUpgradeCodeAsync(item.id)
+      setUpgradeCodes(next)
+      onToast(`ลบโค้ด "${item.code}" แล้ว`)
+    } catch (err) {
+      onToast(err?.message || 'ลบโค้ดไม่สำเร็จ')
+    }
+  }
 
   const pendingOrdersCount = useMemo(
     () => paymentOrders.filter((o) => o.status === 'PENDING').length,
@@ -368,7 +421,10 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
             { id: 'features', label: `ฟังก์ชัน & สิทธิ์ (${ALL_FEATURES.length})`, icon: LayoutGrid },
             {
               id: 'payments',
-              label: pendingOrdersCount > 0 ? `ชำระเงิน & สลิป (${pendingOrdersCount} รอตรวจ)` : 'ชำระเงิน & สลิป',
+              label:
+                pendingOrdersCount > 0
+                  ? `ชำระเงิน & โค้ด (${pendingOrdersCount} รอตรวจ)`
+                  : 'ชำระเงิน & โค้ดอัพเกรด',
               icon: QrCode,
             },
             { id: 'classrooms', label: `ห้องเรียนทั้งหมด (${stats.classrooms})`, icon: School },
@@ -450,7 +506,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
               <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1C1917] sm:text-3xl">
                 {activeTab === 'overview' && 'ภาพรวมระบบ'}
                 {activeTab === 'users' && 'จัดการผู้ใช้งานและสิทธิ์'}
-                {activeTab === 'payments' && 'ระบบรับชำระเงิน PromptPay & ตรวจสลิป'}
+                {activeTab === 'payments' && 'ชำระเงิน PromptPay, ตรวจสลิป & สร้างโค้ดอัพเกรด'}
                 {activeTab === 'classrooms' && 'จัดการห้องเรียนทั้งหมด'}
                 {activeTab === 'settings' && 'ตั้งค่าระบบและสำรองข้อมูล'}
               </h1>
@@ -1091,6 +1147,178 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                   </button>
                 </div>
               </form>
+
+              {/* Upgrade Codes Generator Section */}
+              <div className="space-y-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
+                  <div>
+                    <h2 className="flex items-center gap-1.5 text-base font-extrabold text-[#1C1917]">
+                      <KeyRound className="h-4 w-4 text-[#1B4332]" />
+                      สร้างโค้ดอัพเกรด (Upgrade Codes)
+                    </h2>
+                    <p className="text-xs text-[#78716C]">
+                      เจนโค้ดสำหรับให้ผู้ใช้กรอกในช่อง &quot;กรอกโค้ดเลื่อนยศ&quot; เพื่อปลดล็อกระดับสิทธิ์ได้ทันที
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#E6F0EA] px-3 py-1 font-mono text-[11px] font-extrabold text-[#1B4332]">
+                    ทั้งหมด {upgradeCodes.length} โค้ด
+                  </span>
+                </div>
+
+                <form onSubmit={handleGenerateUpgradeCodes} className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        ระดับสิทธิ์ที่ได้
+                      </label>
+                      <select
+                        value={genRole}
+                        onChange={(e) => setGenRole(e.target.value)}
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+                      >
+                        <option value="standard">Standard (Lv.1)</option>
+                        <option value="pro">Pro (Lv.2)</option>
+                        <option value="premium">Premium (Lv.3)</option>
+                        <option value="super">Super (Lv.4)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        ใช้ได้กี่ครั้ง / โค้ด
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="1000"
+                        value={genMaxUses}
+                        onChange={(e) => setGenMaxUses(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        จำนวนโค้ดที่จะเจน
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="30"
+                        disabled={Boolean(genCustomCode.trim())}
+                        value={genCount}
+                        onChange={(e) => setGenCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white disabled:opacity-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        ตั้งชื่อโค้ดเอง (ไม่บังคับ)
+                      </label>
+                      <input
+                        type="text"
+                        value={genCustomCode}
+                        onChange={(e) => setGenCustomCode(e.target.value)}
+                        placeholder="เว้นว่าง = สุ่มอัตโนมัติ"
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs uppercase outline-none focus:border-[#1B4332] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={genNote}
+                      onChange={(e) => setGenNote(e.target.value)}
+                      placeholder="หมายเหตุ (ไม่บังคับ) เช่น แจกห้อง ม.1/1 หรือ โค้ดโปรโมชัน"
+                      className="flex-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs outline-none focus:border-[#1B4332] focus:bg-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={generatingCodes}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {generatingCodes ? 'กำลังสร้าง...' : 'เจนโค้ดอัพเกรด'}
+                    </button>
+                  </div>
+                </form>
+
+                {upgradeCodes.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#D6D0C4] bg-[#F7F5F0] py-8 text-center text-xs text-[#78716C]">
+                    ยังไม่มีโค้ดที่สร้างไว้ กด &quot;+ เจนโค้ดอัพเกรด&quot; ด้านบนได้เลย
+                  </div>
+                ) : (
+                  <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {upgradeCodes.map((item) => {
+                      const isExhausted = (Number(item.usedCount) || 0) >= (Number(item.maxUses) || 1)
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                            isExhausted
+                              ? 'border-[#E2DDD2] bg-[#F7F5F0] opacity-70'
+                              : 'border-[#C6DDD0] bg-[#FFFDF9]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(item.code)
+                                onToast(`คัดลอกโค้ด ${item.code} แล้ว`)
+                              }}
+                              title="คลิกเพื่อคัดลอกโค้ด"
+                              className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 font-mono text-xs font-black tracking-wide text-[#1B4332] hover:border-[#1B4332]"
+                            >
+                              {item.code}
+                            </button>
+                            <span className="rounded-full bg-[#E6F0EA] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#1B4332]">
+                              {getRoleLabel(item.targetRole)}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                                isExhausted
+                                  ? 'bg-[#E2DDD2] text-[#57534E]'
+                                  : 'bg-[#FEF3C7] text-[#92400E]'
+                              }`}
+                            >
+                              ใช้แล้ว {item.usedCount || 0} / {item.maxUses || 1}
+                            </span>
+                            {item.note && (
+                              <span className="text-[11px] text-[#78716C]">• {item.note}</span>
+                            )}
+                            {Array.isArray(item.usedBy) && item.usedBy.length > 0 && (
+                              <span className="text-[10px] text-[#57534E]">
+                                (ใช้โดย: {item.usedBy.map((u) => u.userName).join(', ')})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(item.code)
+                                onToast(`คัดลอกโค้ด ${item.code} แล้ว`)
+                              }}
+                              className="rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-bold text-[#1C1917] hover:border-[#1B4332]"
+                            >
+                              คัดลอก
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUpgradeCode(item)}
+                              className="rounded-lg p-1.5 text-[#991B1B] hover:bg-[#FEE2E2]"
+                              title="ลบโค้ด"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
 
               {/* Orders & Slips History */}
               <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">

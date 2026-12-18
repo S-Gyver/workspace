@@ -482,7 +482,7 @@ export default function UpgradePage({
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] shadow-xs transition hover:bg-[#143326]"
                     >
                       <QrCode className="h-4 w-4" />
-                      อัพเกรดเป็น {tier.name} (฿{getTierPrice(tier.id)})
+                      อัพเกรด (฿{getTierPrice(tier.id)})
                     </button>
                   ) : tier.id === 'standard' ? (
                     <button
@@ -492,7 +492,7 @@ export default function UpgradePage({
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-50"
                     >
                       <ArrowUpCircle className="h-4 w-4" />
-                      {loadingRole === tier.id ? 'กำลังเลื่อนยศ...' : `เลื่อนยศเป็น ${tier.name}`}
+                      {loadingRole === tier.id ? 'กำลังอัพเกรด...' : 'อัพเกรด'}
                     </button>
                   ) : (
                     <button
@@ -501,10 +501,10 @@ export default function UpgradePage({
                         const input = document.getElementById('upgrade-code-input')
                         input?.focus()
                       }}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2.5 text-xs font-bold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2.5 text-xs font-extrabold text-[#1B4332] transition hover:bg-[#1B4332] hover:text-[#FFFDF9]"
                     >
-                      <KeyRound className="h-4 w-4" />
-                      กรอกโค้ดเลื่อนยศ
+                      <ArrowUpCircle className="h-4 w-4" />
+                      อัพเกรด
                     </button>
                   )}
                 </div>
