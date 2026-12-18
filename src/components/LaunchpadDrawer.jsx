@@ -220,7 +220,7 @@ export default function LaunchpadDrawer({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-6 overflow-y-auto px-4 pb-6">
+        <div className="scrollbar-dark flex-1 space-y-6 overflow-y-auto px-4 pb-6">
           {/* Section 1: Quick Tools */}
           {filteredTools.length > 0 && (
             <section>
