@@ -248,11 +248,7 @@ export default function UpgradePage({
   }
 
   const canPayTierWithQr = (tierId) => {
-    if (!paymentConfig?.enabled) return false
-    const hasDestination =
-      Boolean(String(paymentConfig?.bankAccountNo || '').trim()) ||
-      Boolean(String(paymentConfig?.promptpayId || '').trim())
-    if (!hasDestination) return false
+    if (!paymentConfig?.enabled || !String(paymentConfig?.promptpayId || '').trim()) return false
     return getTierPrice(tierId) > 0
   }
 
@@ -442,7 +438,7 @@ export default function UpgradePage({
                     <div className="text-xs font-semibold text-[#78716C]">{tier.thName}</div>
                     <div className="mt-2 text-xs font-extrabold text-[#1B4332]">
                       {canPayTierWithQr(tier.id)
-                        ? `฿${getTierPrice(tier.id)} (โอนเงิน / QR)`
+                        ? `฿${getTierPrice(tier.id)} (สแกน PromptPay)`
                         : tier.priceText}
                     </div>
                   </div>
@@ -603,65 +599,38 @@ export default function UpgradePage({
                   </button>
                 </div>
 
-                {/* Payment Destination Box (เลขบัญชีธนาคาร และ/หรือ PromptPay QR) */}
-                <div className="space-y-3 rounded-2xl border border-[#C6DDD0] bg-[#F7F5F0] p-4 text-center">
-                  <div>
-                    <div className="text-[11px] font-bold text-[#57534E]">
-                      ยอดที่ต้องโอนเพื่ออัพเกรด
+                {/* PromptPay QR Box */}
+                <div className="rounded-2xl border border-[#C6DDD0] bg-[#F7F5F0] p-4 text-center">
+                  <div className="text-[11px] font-bold text-[#57534E]">
+                    สแกนผ่านแอปธนาคารใดก็ได้ (ล็อกยอดอัตโนมัติ)
+                  </div>
+                  <div className="mt-1 font-mono text-2xl font-black text-[#1B4332]">
+                    ฿{payAmount.toFixed(2)}
+                  </div>
+                  {qrUrl && (
+                    <div className="mx-auto mt-3 inline-block rounded-2xl border border-[#E2DDD2] bg-white p-2.5 shadow-xs">
+                      <img src={qrUrl} alt="PromptPay QR" className="h-44 w-44 object-contain" />
                     </div>
-                    <div className="mt-0.5 font-mono text-2xl font-black text-[#1B4332]">
-                      ฿{payAmount.toFixed(2)}
+                  )}
+                  <div className="mt-2.5 space-y-1 text-xs">
+                    {paymentConfig.accountName && (
+                      <div className="font-extrabold text-[#1C1917]">{paymentConfig.accountName}</div>
+                    )}
+                    <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#57534E]">
+                      <span>PromptPay: {maskPromptPayDisplay(paymentConfig.promptpayId)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const raw = String(paymentConfig.promptpayId || '').replace(/\D/g, '')
+                          navigator.clipboard?.writeText(raw || paymentConfig.promptpayId)
+                          onToast?.('คัดลอกเบอร์พร้อมเพย์แล้ว')
+                        }}
+                        className="inline-flex items-center gap-0.5 rounded-md border border-[#D6D0C4] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1B4332] hover:border-[#1B4332]"
+                      >
+                        <Copy className="h-2.5 w-2.5" /> คัดลอก
+                      </button>
                     </div>
                   </div>
-
-                  {paymentConfig.bankAccountNo && (
-                    <div className="rounded-xl border border-[#D6D0C4] bg-white p-3 text-left shadow-2xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[10px] font-bold text-[#78716C]">
-                            {paymentConfig.bankName || 'โอนผ่านบัญชีธนาคาร'}
-                          </div>
-                          <div className="mt-0.5 font-mono text-base font-black tracking-wide text-[#1B4332]">
-                            {paymentConfig.bankAccountNo}
-                          </div>
-                          {paymentConfig.accountName && (
-                            <div className="mt-0.5 text-xs font-bold text-[#1C1917]">
-                              ชื่อบัญชี: {paymentConfig.accountName}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const rawNo = String(paymentConfig.bankAccountNo || '').replace(/[^0-9]/g, '')
-                            navigator.clipboard?.writeText(rawNo || paymentConfig.bankAccountNo)
-                            onToast?.('คัดลอกเลขบัญชีเรียบร้อยแล้ว!')
-                          }}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-2 text-[11px] font-extrabold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          คัดลอก
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {qrUrl && (
-                    <div className="pt-1">
-                      <div className="text-[10px] font-bold text-[#57534E]">
-                        หรือสแกน PromptPay QR (ล็อกยอดอัตโนมัติ)
-                      </div>
-                      <div className="mx-auto mt-2 inline-block rounded-2xl border border-[#E2DDD2] bg-white p-2.5 shadow-xs">
-                        <img src={qrUrl} alt="PromptPay QR" className="h-40 w-40 object-contain" />
-                      </div>
-                      <div className="mt-1.5 font-mono text-[11px] font-bold text-[#57534E]">
-                        PromptPay: {maskPromptPayDisplay(paymentConfig.promptpayId)}
-                        {!paymentConfig.bankAccountNo && paymentConfig.accountName
-                          ? ` • ${paymentConfig.accountName}`
-                          : ''}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Slip Upload */}

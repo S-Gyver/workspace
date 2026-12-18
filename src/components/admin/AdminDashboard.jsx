@@ -997,38 +997,15 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                      ธนาคาร
-                    </label>
-                    <select
-                      value={paymentConfig.bankName || 'กสิกรไทย (KBank)'}
-                      onChange={(e) =>
-                        setPaymentConfig((prev) => ({ ...prev, bankName: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
-                    >
-                      <option value="กสิกรไทย (KBank)">กสิกรไทย (KBank)</option>
-                      <option value="ไทยพาณิชย์ (SCB)">ไทยพาณิชย์ (SCB)</option>
-                      <option value="กรุงไทย (KTB)">กรุงไทย (KTB)</option>
-                      <option value="กรุงเทพ (BBL)">กรุงเทพ (BBL)</option>
-                      <option value="กรุงศรีอยุธยา (BAY)">กรุงศรีอยุธยา (BAY)</option>
-                      <option value="ทหารไทยธนชาต (ttb)">ทหารไทยธนชาต (ttb)</option>
-                      <option value="ออมสิน (GSB)">ออมสิน (GSB)</option>
-                      <option value="ธ.ก.ส. (BAAC)">ธ.ก.ส. (BAAC)</option>
-                      <option value="เกียรตินาคินภัทร (KKP)">เกียรตินาคินภัทร (KKP)</option>
-                      <option value="ทรูมันนี่ วอลเล็ท (TrueMoney)">ทรูมันนี่ วอลเล็ท (TrueMoney)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                      เลขที่บัญชีธนาคาร *
+                      เบอร์พร้อมเพย์ (10 หลัก) หรือ เลขบัตรประชาชน (13 หลัก) *
                     </label>
                     <input
                       type="text"
-                      value={paymentConfig.bankAccountNo || ''}
+                      value={paymentConfig.promptpayId}
                       onChange={(e) =>
-                        setPaymentConfig((prev) => ({ ...prev, bankAccountNo: e.target.value }))
+                        setPaymentConfig((prev) => ({ ...prev, promptpayId: e.target.value }))
                       }
-                      placeholder="เช่น 123-4-56789-0"
+                      placeholder="เช่น 0812345678"
                       className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
                     />
                   </div>
@@ -1044,20 +1021,6 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                       }
                       placeholder="เช่น นายสมชาย ใจดี"
                       className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-[#57534E]">
-                      เบอร์พร้อมเพย์ / บัตร ปชช. (ไม่บังคับ — ใส่เพื่อสร้าง QR ล็อกยอด)
-                    </label>
-                    <input
-                      type="text"
-                      value={paymentConfig.promptpayId}
-                      onChange={(e) =>
-                        setPaymentConfig((prev) => ({ ...prev, promptpayId: e.target.value }))
-                      }
-                      placeholder="เว้นว่างได้หากรับโอนผ่านเลขบัญชีอย่างเดียว"
-                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
                     />
                   </div>
                 </div>
