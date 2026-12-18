@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpCircle,
@@ -13,8 +13,17 @@ import {
   User,
   Zap,
 } from 'lucide-react'
-import { upgradeCurrentUserRoleAsync } from '../../lib/authStore'
-import { getRoleLabel, normalizeRoleId } from '../../lib/featurePermissions'
+import {
+  DEFAULT_SYSTEM_SETTINGS,
+  loadSystemSettingsAsync,
+  upgradeCurrentUserRoleAsync,
+} from '../../lib/authStore'
+import {
+  ALL_FEATURES,
+  getFeatureRule,
+  getRoleLabel,
+  normalizeRoleId,
+} from '../../lib/featurePermissions'
 
 const TIERS = [
   {
@@ -22,31 +31,21 @@ const TIERS = [
     rank: 0,
     lvText: 'Lv.0',
     name: 'Member',
-    thName: 'สมาชิกทั่วไป',
-    badge: 'Lv.0 • เริ่มต้น',
-    priceText: 'ฟรี',
+    thName: 'ผู้เข้าชมทั่วไป (ยังไม่สมัคร)',
+    badge: 'Lv.0 • ผู้เข้าชม',
+    priceText: 'ฟรี • ไม่ต้องสมัคร',
     icon: User,
-    features: [
-      'ใช้งานกระดานและ Quick Tools พื้นฐาน',
-      'สแกน QR / กรอก PIN เข้าร่วมกิจกรรมได้ทันที',
-      'จัดการโปรไฟล์และรูปประจำตัวส่วนตัว',
-    ],
   },
   {
     id: 'standard',
     rank: 1,
     lvText: 'Lv.1',
     name: 'Standard',
-    thName: 'ผู้ใช้งานมาตรฐาน',
-    badge: 'Lv.1',
-    priceText: 'ปลดล็อก / ใช้โค้ด',
+    thName: 'สมาชิกเริ่มต้น (สมัครครั้งแรก)',
+    badge: 'Lv.1 • สมัครฟรี',
+    priceText: 'ได้ทันทีเมื่อสมัครสมาชิก',
     icon: Star,
-    features: [
-      'ทุกสิทธิ์ของ Member (Lv.0)',
-      'สร้างและจัดการห้อง & รายชื่อสมาชิกได้',
-      'เช็กชื่อผ่าน QR Code แบบเรียลไทม์',
-      'เข้าถึงฟังก์ชันระดับ Lv.1 ที่แอดมินเปิดให้',
-    ],
+    prevLabel: 'Member (Lv.0)',
   },
   {
     id: 'pro',
@@ -57,12 +56,7 @@ const TIERS = [
     badge: 'Lv.2 • แนะนำ',
     priceText: 'ปลดล็อก / ใช้โค้ด',
     icon: Sparkles,
-    features: [
-      'ทุกสิทธิ์ของ Standard (Lv.1)',
-      'คลังคำถาม Gyver Quiz & เก็บคะแนนสด',
-      'สมุดบันทึกคะแนน + Import คะแนนอัตโนมัติ',
-      'เข้าถึงฟังก์ชันระดับ Lv.2 ทั้งหมด',
-    ],
+    prevLabel: 'Standard (Lv.1)',
   },
   {
     id: 'premium',
@@ -73,12 +67,7 @@ const TIERS = [
     badge: 'Lv.3',
     priceText: 'ใช้โค้ดเลื่อนยศ',
     icon: Gem,
-    features: [
-      'ทุกสิทธิ์ของ Pro (Lv.2)',
-      'โหมดเกมคำถามกวนๆ AI + บัลลังก์แชมป์สด',
-      'ขยายโควตาห้องและชุดคำถามไม่จำกัด',
-      'เข้าถึงฟังก์ชันระดับ Lv.3 ทั้งหมด',
-    ],
+    prevLabel: 'Pro (Lv.2)',
   },
   {
     id: 'super',
@@ -89,14 +78,50 @@ const TIERS = [
     badge: 'Lv.4 • สูงสุด',
     priceText: 'ใช้โค้ดเลื่อนยศ',
     icon: Zap,
-    features: [
-      'ทุกสิทธิ์ของ Premium (Lv.3)',
-      'ปลดล็อกครบทุกฟังก์ชันในระบบ (Lv.0 - Lv.4)',
-      'รับสิทธิ์ทดลองฟีเจอร์ใหม่ก่อนใคร',
-      'สิทธิ์พิเศษจากผู้ดูแลระบบ',
-    ],
+    prevLabel: 'Premium (Lv.3)',
   },
 ]
+
+function buildTierFeatureBullets(tier, settings) {
+  const bullets = []
+  if (tier.prevLabel) {
+    bullets.push({ text: `ทุกสิทธิ์ของ ${tier.prevLabel}`, highlight: true })
+  }
+
+  const matched = ALL_FEATURES.filter((feat) => {
+    const rule = getFeatureRule(feat.id, settings)
+    return rule.enabled && !rule.hiddenMode && Number(rule.minLevel) === tier.rank
+  })
+
+  const mainMatches = matched.filter((f) => f.category !== 'tool')
+  const toolMatches = matched.filter((f) => f.category === 'tool')
+
+  mainMatches.forEach((f) => {
+    bullets.push({ text: f.label, highlight: false })
+  })
+
+  if (toolMatches.length > 4) {
+    bullets.push({
+      text: `เครื่องมือด่วนบนกระดาน (${toolMatches.length} เครื่องมือ)`,
+      highlight: false,
+    })
+  } else {
+    toolMatches.forEach((f) => {
+      bullets.push({ text: f.label, highlight: false })
+    })
+  }
+
+  if (tier.rank === 0 && bullets.length === 0) {
+    bullets.push({ text: 'สแกน QR / กรอก PIN เข้าร่วมกิจกรรมได้ทันที', highlight: false })
+  } else if (tier.rank > 0 && mainMatches.length === 0 && toolMatches.length === 0) {
+    bullets.push({
+      text: 'สิทธิ์พิเศษตามที่ผู้ดูแลระบบกำหนด',
+      muted: true,
+    })
+  }
+
+  return bullets
+}
 
 const RANK_BY_ROLE = {
   member: 0,
@@ -119,6 +144,7 @@ const ROLE_LABEL = {
 
 export default function UpgradePage({
   currentUser,
+  systemSettings,
   onUserUpdated,
   onNavigate,
   onBackToBoard,
@@ -127,6 +153,29 @@ export default function UpgradePage({
   const [upgradeCode, setUpgradeCode] = useState('')
   const [loadingRole, setLoadingRole] = useState('')
   const [statusMsg, setStatusMsg] = useState(null) // { ok, text }
+  const [liveSettings, setLiveSettings] = useState(systemSettings || DEFAULT_SYSTEM_SETTINGS)
+
+  useEffect(() => {
+    if (systemSettings) setLiveSettings(systemSettings)
+  }, [systemSettings])
+
+  useEffect(() => {
+    let active = true
+    loadSystemSettingsAsync().then((st) => {
+      if (active && st) setLiveSettings(st)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const tierBulletsMap = useMemo(() => {
+    const map = {}
+    TIERS.forEach((t) => {
+      map[t.id] = buildTierFeatureBullets(t, liveSettings)
+    })
+    return map
+  }, [liveSettings])
 
   const currentRole = normalizeRoleId(currentUser?.role || 'member')
   const currentRank = RANK_BY_ROLE[currentRole] ?? 0
@@ -264,10 +313,23 @@ export default function UpgradePage({
                   </div>
 
                   <ul className="mt-4 space-y-2 border-t border-[#EFECE4] pt-4">
-                    {tier.features.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2 text-xs text-[#44403C]">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
-                        <span>{feat}</span>
+                    {(tierBulletsMap[tier.id] || []).map((feat, i) => (
+                      <li
+                        key={`${tier.id}-${i}`}
+                        className={`flex items-start gap-2 text-xs ${
+                          feat.muted
+                            ? 'italic text-[#A8A29E]'
+                            : feat.highlight
+                            ? 'font-bold text-[#1B4332]'
+                            : 'text-[#44403C]'
+                        }`}
+                      >
+                        <Check
+                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                            feat.muted ? 'text-[#A8A29E]' : 'text-[#1B4332]'
+                          }`}
+                        />
+                        <span>{feat.text}</span>
                       </li>
                     ))}
                   </ul>

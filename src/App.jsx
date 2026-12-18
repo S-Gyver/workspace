@@ -553,6 +553,7 @@ export default function App() {
       {activeView === 'upgrade' && user && (
         <UpgradePage
           currentUser={user}
+          systemSettings={systemSettings}
           onUserUpdated={(nextUser) => setUser(nextUser)}
           onNavigate={(path) => navigate(path)}
           onBackToBoard={() => navigate('/?board=1')}
