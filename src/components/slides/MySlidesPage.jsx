@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { uiConfirm } from '../../lib/uiDialog'
+import { canUserAccessFeature } from '../../lib/featurePermissions'
 import {
   ArrowLeft,
   BookOpen,
@@ -173,8 +174,16 @@ async function uploadAnySlideFileAsync(file, folder) {
   }
 }
 
-export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
+export default function MySlidesPage({ currentUser, systemSettings, onBackToBoard, onToast }) {
   const userId = currentUser?.id || ''
+  const voiceAccess = useMemo(
+    () => canUserAccessFeature('slide-voice', currentUser, systemSettings),
+    [currentUser, systemSettings]
+  )
+  const aiAccess = useMemo(
+    () => canUserAccessFeature('slide-ai', currentUser, systemSettings),
+    [currentUser, systemSettings]
+  )
   const userSlug = useMemo(() => getUserFolderSlug(currentUser), [currentUser])
   const fileInputRef = useRef(null)
 
@@ -1475,39 +1484,68 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftVoiceSettings(voiceSlideSettings)
-                    setShowVoiceSettingsModal(true)
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
-                    voiceSlideSettings.enabled
-                      ? 'border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
-                      : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20'
-                  }`}
-                  title="ตั้งค่าคำสั่งเสียงสำหรับเปลี่ยนสไลด์"
-                >
-                  <Mic className="h-3.5 w-3.5" />
-                  ตั้งค่าเสียงสไลด์
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      voiceSlideSettings.enabled ? 'bg-emerald-400' : 'bg-slate-500'
+                {voiceAccess.visible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!voiceAccess.allowed) {
+                        onToast?.(voiceAccess.reason || 'ไม่มีสิทธิ์ใช้งานตั้งค่าเสียงสไลด์')
+                        return
+                      }
+                      setDraftVoiceSettings(voiceSlideSettings)
+                      setShowVoiceSettingsModal(true)
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
+                      !voiceAccess.allowed
+                        ? 'border-white/15 bg-white/5 text-slate-400 opacity-75 hover:bg-white/10'
+                        : voiceSlideSettings.enabled
+                        ? 'border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                        : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20'
                     }`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAiChat((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
-                    showAiChat
-                      ? 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
-                      : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                  }`}
-                  title='เปิด/ปิดแผงแชทแว่นใหญ่ AI (หรือพูด "สวัสดีแว่นใหญ่" ได้เลย)'
-                >
-                  <Sparkles className="h-3.5 w-3.5" /> แว่นใหญ่ AI
-                </button>
+                    title={
+                      voiceAccess.allowed
+                        ? 'ตั้งค่าคำสั่งเสียงสำหรับเปลี่ยนสไลด์'
+                        : voiceAccess.reason || 'จำกัดสิทธิ์การใช้งาน'
+                    }
+                  >
+                    {voiceAccess.allowed ? <Mic className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                    ตั้งค่าเสียงสไลด์
+                    {voiceAccess.allowed && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          voiceSlideSettings.enabled ? 'bg-emerald-400' : 'bg-slate-500'
+                        }`}
+                      />
+                    )}
+                  </button>
+                )}
+                {aiAccess.visible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!aiAccess.allowed) {
+                        onToast?.(aiAccess.reason || 'ไม่มีสิทธิ์ใช้งานแว่นใหญ่ AI')
+                        return
+                      }
+                      setShowAiChat((v) => !v)
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
+                      !aiAccess.allowed
+                        ? 'border-white/15 bg-white/5 text-slate-400 opacity-75 hover:bg-white/10'
+                        : showAiChat
+                        ? 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                        : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                    }`}
+                    title={
+                      aiAccess.allowed
+                        ? 'เปิด/ปิดแผงแชทแว่นใหญ่ AI (หรือพูด "สวัสดีแว่นใหญ่" ได้เลย)'
+                        : aiAccess.reason || 'จำกัดสิทธิ์การใช้งาน'
+                    }
+                  >
+                    {aiAccess.allowed ? <Sparkles className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                    แว่นใหญ่ AI
+                  </button>
+                )}
                 {activeSlide.kind === 'embed' && (
                   <a
                     href={activeSlide.rawUrl || activeSlide.url}
@@ -1631,19 +1669,27 @@ export default function MySlidesPage({ currentUser, onBackToBoard, onToast }) {
 
             </div>
 
-            <SlideAiChatPanel
-              showChatPanel={showAiChat}
-              onOpenChatPanel={() => setShowAiChat(true)}
-              onClose={() => setShowAiChat(false)}
-              onVoiceSlideCommand={handleVoiceSlideCommand}
-              voiceSlideSettings={voiceSlideSettings}
-              currentUser={currentUser}
-              activeDeck={activeDeck}
-              activeSlide={activeSlide}
-              presentIdx={presentIdx}
-              remoteHtmlCache={remoteHtmlCache}
-              onToast={onToast}
-            />
+            {(voiceAccess.allowed || aiAccess.allowed) && (
+              <SlideAiChatPanel
+                showChatPanel={aiAccess.allowed && showAiChat}
+                onOpenChatPanel={() => {
+                  if (aiAccess.allowed) setShowAiChat(true)
+                }}
+                onClose={() => setShowAiChat(false)}
+                onVoiceSlideCommand={voiceAccess.allowed ? handleVoiceSlideCommand : undefined}
+                voiceSlideSettings={
+                  voiceAccess.allowed
+                    ? voiceSlideSettings
+                    : { ...voiceSlideSettings, enabled: false }
+                }
+                currentUser={currentUser}
+                activeDeck={activeDeck}
+                activeSlide={activeSlide}
+                presentIdx={presentIdx}
+                remoteHtmlCache={remoteHtmlCache}
+                onToast={onToast}
+              />
+            )}
             </div>
 
             {/* Modal ตั้งค่าคำสั่งเสียงเปลี่ยนสไลด์ */}

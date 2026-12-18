@@ -89,7 +89,18 @@ export const CLOUD_FEATURES = [
   { id: 's-cloud', category: 'cloud', label: 'S-Cloud คลังไฟล์', desc: 'ศูนย์รวมไฟล์ติดตั้ง ซอฟต์แวร์ สคริปต์ และคู่มือดาวน์โหลด', icon: Cloud, imageIcon: sCloudLogo, bg: 'from-emerald-600 to-teal-800', defaultMinLevel: 0 },
 ]
 
-export const ALL_FEATURES = [...MAIN_APP_FEATURES, ...HUB_FEATURES, ...CLOUD_FEATURES, ...QUICK_TOOL_FEATURES]
+export const SLIDE_ADDON_FEATURES = [
+  { id: 'slide-voice', category: 'slide-addon', label: 'ตั้งค่าเสียงสไลด์', desc: 'สั่งเลื่อนสไลด์และกระโดดหน้าด้วยเสียง (0 โควตา AI)', icon: Mic, bg: 'from-sky-500 to-cyan-600', defaultMinLevel: 0 },
+  { id: 'slide-ai', category: 'slide-addon', label: 'แว่นใหญ่ AI (ผู้ช่วยสไลด์)', desc: 'ผู้ช่วย AI อธิบายสไลด์ ตอบคำถามด้วยเสียงและแชทขณะนำเสนอ', icon: Sparkles, bg: 'from-emerald-500 to-teal-600', defaultMinLevel: 0 },
+]
+
+export const ALL_FEATURES = [
+  ...MAIN_APP_FEATURES,
+  ...HUB_FEATURES,
+  ...CLOUD_FEATURES,
+  ...SLIDE_ADDON_FEATURES,
+  ...QUICK_TOOL_FEATURES,
+]
 
 export function getUserLevel(user) {
   if (!user) return 0

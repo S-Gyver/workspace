@@ -583,6 +583,7 @@ export default function App() {
       {activeView === 'slides' && user && (
         <MySlidesPage
           currentUser={user}
+          systemSettings={systemSettings}
           onBackToBoard={() => navigate('/?board=1')}
           onToast={showToast}
         />
