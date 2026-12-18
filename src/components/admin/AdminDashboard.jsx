@@ -14,6 +14,8 @@ import {
   LayoutGrid,
   Lock,
   Plus,
+  QrCode,
+  RefreshCw,
   RotateCcw,
   School,
   Search,
@@ -59,13 +61,22 @@ import {
   getRoleLabel,
   normalizeRoleId,
 } from '../../lib/featurePermissions'
+import {
+  DEFAULT_PAYMENT_CONFIG,
+  approvePaymentOrderAsync,
+  listPaymentOrdersAsync,
+  loadPaymentConfigAsync,
+  rejectPaymentOrderAsync,
+  savePaymentConfigAsync,
+} from '../../lib/paymentStore'
+import { generatePromptPayPayload } from '../../lib/promptpay'
 
 export default function AdminDashboard({ currentUser, onBackToBoard, onToast, onSettingsChange }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const importInputRef = useRef(null)
 
-  const validTabs = ['overview', 'users', 'features', 'classrooms', 'settings']
+  const validTabs = ['overview', 'users', 'features', 'payments', 'classrooms', 'settings']
   const tabParam = searchParams.get('tab')
   const activeTab = validTabs.includes(tabParam) ? tabParam : 'overview'
   const setActiveTab = (tab) => {
@@ -76,12 +87,66 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   const [classrooms, setClassrooms] = useState([])
   const [settings, setSettings] = useState(DEFAULT_SYSTEM_SETTINGS)
   const [userQuery, setUserQuery] = useState('')
+  const [paymentConfig, setPaymentConfig] = useState(DEFAULT_PAYMENT_CONFIG)
+  const [paymentOrders, setPaymentOrders] = useState([])
+  const [savingPayment, setSavingPayment] = useState(false)
+  const [processingOrderId, setProcessingOrderId] = useState('')
+  const [previewSlipUrl, setPreviewSlipUrl] = useState('')
 
   useEffect(() => {
     listAllUsersAsync().then(setUsers)
     fetchClassroomsAsync().then(setClassrooms).catch(() => {})
     loadSystemSettingsAsync().then(setSettings)
+    loadPaymentConfigAsync().then(setPaymentConfig).catch(() => {})
+    listPaymentOrdersAsync().then(setPaymentOrders).catch(() => {})
   }, [])
+
+  const pendingOrdersCount = useMemo(
+    () => paymentOrders.filter((o) => o.status === 'PENDING').length,
+    [paymentOrders]
+  )
+
+  const handleSavePaymentConfig = async (e) => {
+    e.preventDefault()
+    setSavingPayment(true)
+    try {
+      const saved = await savePaymentConfigAsync(paymentConfig)
+      setPaymentConfig(saved)
+      onToast('บันทึกการตั้งค่า PromptPay และตรวจสลิปแล้ว')
+    } catch (err) {
+      onToast(err?.message || 'บันทึกการตั้งค่าชำระเงินไม่สำเร็จ')
+    } finally {
+      setSavingPayment(false)
+    }
+  }
+
+  const handleApproveOrder = async (order) => {
+    setProcessingOrderId(order.id)
+    try {
+      const updated = await approvePaymentOrderAsync(order)
+      setPaymentOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)))
+      listAllUsersAsync().then(setUsers)
+      onToast(`อนุมัติและเลื่อนยศ "${order.userName}" เป็น ${order.targetRole.toUpperCase()} แล้ว!`)
+    } catch (err) {
+      onToast(err?.message || 'อนุมัติไม่สำเร็จ')
+    } finally {
+      setProcessingOrderId('')
+    }
+  }
+
+  const handleRejectOrder = async (order) => {
+    if (!(await uiConfirm(`ปฏิเสธสลิปของ "${order.userName}" (฿${order.amount})?`))) return
+    setProcessingOrderId(order.id)
+    try {
+      const updated = await rejectPaymentOrderAsync(order, 'สลิปไม่ถูกต้องหรือไม่พบยอดโอน')
+      setPaymentOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)))
+      onToast(`ปฏิเสธคำขอของ "${order.userName}" แล้ว`)
+    } catch (err) {
+      onToast(err?.message || 'ปฏิเสธไม่สำเร็จ')
+    } finally {
+      setProcessingOrderId('')
+    }
+  }
 
   // Feature Permission Modal
   const [editingFeatureId, setEditingFeatureId] = useState('')
@@ -301,6 +366,11 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
             { id: 'overview', label: 'ภาพรวมระบบ', icon: LayoutDashboard },
             { id: 'users', label: `ผู้ใช้งาน (${stats.users})`, icon: Users },
             { id: 'features', label: `ฟังก์ชัน & สิทธิ์ (${ALL_FEATURES.length})`, icon: LayoutGrid },
+            {
+              id: 'payments',
+              label: pendingOrdersCount > 0 ? `ชำระเงิน & สลิป (${pendingOrdersCount} รอตรวจ)` : 'ชำระเงิน & สลิป',
+              icon: QrCode,
+            },
             { id: 'classrooms', label: `ห้องเรียนทั้งหมด (${stats.classrooms})`, icon: School },
             { id: 'settings', label: 'ตั้งค่า & สำรองข้อมูล', icon: Settings },
           ].map((item) => {
@@ -350,6 +420,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                 { id: 'overview', label: 'ภาพรวม' },
                 { id: 'users', label: 'ผู้ใช้' },
                 { id: 'features', label: 'ฟังก์ชัน' },
+                { id: 'payments', label: pendingOrdersCount > 0 ? `สลิป (${pendingOrdersCount})` : 'ชำระเงิน' },
                 { id: 'classrooms', label: 'ห้องเรียน' },
                 { id: 'settings', label: 'ตั้งค่า' },
               ].map((t) => (
@@ -379,6 +450,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
               <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1C1917] sm:text-3xl">
                 {activeTab === 'overview' && 'ภาพรวมระบบ'}
                 {activeTab === 'users' && 'จัดการผู้ใช้งานและสิทธิ์'}
+                {activeTab === 'payments' && 'ระบบรับชำระเงิน PromptPay & ตรวจสลิป'}
                 {activeTab === 'classrooms' && 'จัดการห้องเรียนทั้งหมด'}
                 {activeTab === 'settings' && 'ตั้งค่าระบบและสำรองข้อมูล'}
               </h1>
@@ -834,6 +906,347 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                   </div>
                 </section>
               ))}
+            </div>
+          )}
+
+          {/* ==================== TAB: PAYMENTS & SLIP VERIFICATION ==================== */}
+          {activeTab === 'payments' && (
+            <div className="space-y-6">
+              <form
+                onSubmit={handleSavePaymentConfig}
+                className="space-y-5 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs sm:p-6"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#1C1917]">
+                      ตั้งค่า PromptPay QR &amp; ระบบตรวจสลิปอัตโนมัติ
+                    </h2>
+                    <p className="text-xs text-[#78716C]">
+                      ตั้งเบอร์พร้อมเพย์, ราคาแต่ละระดับยศ และคีย์ API ตรวจสลิป (SlipOK / EasySlip) เพื่อปลดล็อกยศอัตโนมัติทันที
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1.5 text-xs font-extrabold text-[#1B4332]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(paymentConfig.enabled)}
+                      onChange={(e) =>
+                        setPaymentConfig((prev) => ({ ...prev, enabled: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#1B4332]"
+                    />
+                    เปิดรับชำระเงิน QR
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#57534E]">
+                      เบอร์พร้อมเพย์ (10 หลัก) หรือ เลขบัตรประชาชน (13 หลัก) *
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentConfig.promptpayId}
+                      onChange={(e) =>
+                        setPaymentConfig((prev) => ({ ...prev, promptpayId: e.target.value }))
+                      }
+                      placeholder="เช่น 0812345678"
+                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 font-mono text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#57534E]">
+                      ชื่อบัญชีผู้รับเงิน (แสดงใต้ QR Code)
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentConfig.accountName}
+                      onChange={(e) =>
+                        setPaymentConfig((prev) => ({ ...prev, accountName: e.target.value }))
+                      }
+                      placeholder="เช่น นายสมชาย ใจดี"
+                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold outline-none focus:border-[#1B4332] focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Tier Prices */}
+                <div>
+                  <div className="mb-2 text-xs font-extrabold text-[#1C1917]">
+                    กำหนดราคาอัพเกรดแต่ละระดับ (บาท) — ใส่ 0 หากไม่เปิดขายระดับนั้น
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {[
+                      { id: 'pro', label: 'Pro (Lv.2)' },
+                      { id: 'premium', label: 'Premium (Lv.3)' },
+                      { id: 'super', label: 'Super (Lv.4)' },
+                    ].map((tier) => (
+                      <div
+                        key={tier.id}
+                        className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3"
+                      >
+                        <label className="mb-1 block text-[11px] font-extrabold text-[#1B4332]">
+                          {tier.label}
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-extrabold text-[#57534E]">฿</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={paymentConfig.prices?.[tier.id] ?? 0}
+                            onChange={(e) =>
+                              setPaymentConfig((prev) => ({
+                                ...prev,
+                                prices: {
+                                  ...(prev.prices || {}),
+                                  [tier.id]: Number(e.target.value) || 0,
+                                },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 font-mono text-xs font-extrabold outline-none focus:border-[#1B4332]"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Slip API Verification Settings */}
+                <div className="space-y-3 rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-4">
+                  <div className="text-xs font-extrabold text-[#1C1917]">
+                    โหมดตรวจสอบสลิปการโอนเงิน
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {[
+                      { id: 'slipok', label: 'SlipOK API (ปลดล็อกอัตโนมัติ)' },
+                      { id: 'easyslip', label: 'EasySlip API (ปลดล็อกอัตโนมัติ)' },
+                      { id: 'manual', label: 'แอดมินตรวจสลิปเอง (1 คลิก)' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setPaymentConfig((prev) => ({ ...prev, slipApiProvider: opt.id }))
+                        }
+                        className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                          paymentConfig.slipApiProvider === opt.id
+                            ? 'border-[#1B4332] bg-[#1B4332] text-[#FFFDF9]'
+                            : 'border-[#D6D0C4] bg-white text-[#57534E] hover:border-[#1B4332]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {paymentConfig.slipApiProvider === 'slipok' && (
+                    <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                          SlipOK Branch API URL
+                        </label>
+                        <input
+                          type="text"
+                          value={paymentConfig.slipApiUrl || ''}
+                          onChange={(e) =>
+                            setPaymentConfig((prev) => ({ ...prev, slipApiUrl: e.target.value }))
+                          }
+                          placeholder="https://api.slipok.com/api/line/apikey/XXXXX"
+                          className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                          SlipOK API Key (x-authorization)
+                        </label>
+                        <input
+                          type="password"
+                          value={paymentConfig.slipApiKey || ''}
+                          onChange={(e) =>
+                            setPaymentConfig((prev) => ({ ...prev, slipApiKey: e.target.value }))
+                          }
+                          placeholder="SLIPOK..."
+                          className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {paymentConfig.slipApiProvider === 'easyslip' && (
+                    <div className="pt-1">
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        EasySlip Access Token (Bearer)
+                      </label>
+                      <input
+                        type="password"
+                        value={paymentConfig.slipApiKey || ''}
+                        onChange={(e) =>
+                          setPaymentConfig((prev) => ({ ...prev, slipApiKey: e.target.value }))
+                        }
+                        placeholder="วาง Access Token จาก developer.easyslip.com"
+                        className="w-full rounded-lg border border-[#D6D0C4] bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-[#1B4332]"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Live QR Preview + Save */}
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#EFECE4] pt-4">
+                  {paymentConfig.promptpayId &&
+                  generatePromptPayPayload(paymentConfig.promptpayId, paymentConfig.prices?.pro || 20) ? (
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=6&data=${encodeURIComponent(
+                          generatePromptPayPayload(
+                            paymentConfig.promptpayId,
+                            paymentConfig.prices?.pro || 20
+                          )
+                        )}`}
+                        alt="Sample PromptPay QR"
+                        className="h-16 w-16 rounded-xl border border-[#D6D0C4] bg-white p-1"
+                      />
+                      <div className="text-[11px] text-[#57534E]">
+                        <div className="font-extrabold text-[#1B4332]">ตัวอย่าง QR พร้อมเพย์ (ยอด ฿{paymentConfig.prices?.pro || 20})</div>
+                        <div>ลองใช้แอปธนาคารสแกนทดสอบดูได้เลยครับ</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-[#78716C]">
+                      กรอกเบอร์พร้อมเพย์แล้ว QR ตัวอย่างจะแสดงตรงนี้
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={savingPayment}
+                    className="rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+                  >
+                    {savingPayment ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่าชำระเงิน'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Orders & Slips History */}
+              <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-extrabold text-[#1C1917]">
+                    รายการแจ้งโอน &amp; สลิปทั้งหมด ({paymentOrders.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => listPaymentOrdersAsync().then(setPaymentOrders)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332]"
+                  >
+                    <RefreshCw className="h-3 w-3" /> รีเฟรช
+                  </button>
+                </div>
+
+                {paymentOrders.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[#78716C]">
+                    ยังไม่มีรายการโอนเงินอัพเกรด
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {paymentOrders.map((ord) => (
+                      <div
+                        key={ord.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EFECE4] bg-[#F7F5F0] p-3 text-xs"
+                      >
+                        <div className="flex items-center gap-3">
+                          {ord.slipUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewSlipUrl(ord.slipUrl)}
+                              className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#D6D0C4] bg-white"
+                              title="คลิกดูรูปสลิปขนาดเต็ม"
+                            >
+                              <img
+                                src={ord.slipUrl}
+                                alt="slip"
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                          )}
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-extrabold text-[#1C1917]">{ord.userName}</span>
+                              <span className="rounded-full bg-[#E6F0EA] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#1B4332]">
+                                → {String(ord.targetRole || '').toUpperCase()} (฿{ord.amount})
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                  ord.status === 'APPROVED'
+                                    ? 'bg-[#D1FAE5] text-[#065F46]'
+                                    : ord.status === 'REJECTED'
+                                    ? 'bg-[#FEE2E2] text-[#991B1B]'
+                                    : 'bg-[#FEF3C7] text-[#92400E]'
+                                }`}
+                              >
+                                {ord.status === 'APPROVED'
+                                  ? `อนุมัติแล้ว (${ord.verifiedBy || 'auto'})`
+                                  : ord.status === 'REJECTED'
+                                  ? 'ปฏิเสธแล้ว'
+                                  : 'รอตรวจสอบ'}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-[#78716C]">
+                              {ord.userEmail} • {new Date(ord.createdAt).toLocaleString('th-TH')}
+                              {ord.transRef ? ` • Ref: ${ord.transRef}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        {ord.status === 'PENDING' && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={processingOrderId === ord.id}
+                              onClick={() => handleApproveOrder(ord)}
+                              className="rounded-lg bg-[#1B4332] px-3 py-1.5 text-[11px] font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+                            >
+                              อนุมัติ &amp; เลื่อนยศ
+                            </button>
+                            <button
+                              type="button"
+                              disabled={processingOrderId === ord.id}
+                              onClick={() => handleRejectOrder(ord)}
+                              className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-[11px] font-bold text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-50"
+                            >
+                              ปฏิเสธ
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Slip Full Preview Modal */}
+              {previewSlipUrl && (
+                <div
+                  onClick={() => setPreviewSlipUrl('')}
+                  className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative max-h-[90vh] max-w-lg overflow-hidden rounded-2xl bg-white p-2 shadow-2xl"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPreviewSlipUrl('')}
+                      className="absolute right-3 top-3 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                    <img
+                      src={previewSlipUrl}
+                      alt="Full Slip"
+                      className="max-h-[85vh] w-full rounded-xl object-contain"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

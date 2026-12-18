@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpCircle,
   Check,
   CheckCircle2,
+  CloudUpload,
   Crown,
   Gem,
   KeyRound,
+  QrCode,
   Shield,
   Sparkles,
   Star,
   User,
+  X,
   Zap,
 } from 'lucide-react'
 import {
@@ -24,6 +27,15 @@ import {
   getRoleLabel,
   normalizeRoleId,
 } from '../../lib/featurePermissions'
+import {
+  DEFAULT_PAYMENT_CONFIG,
+  loadPaymentConfigAsync,
+  submitSlipAndUpgradeAsync,
+} from '../../lib/paymentStore'
+import {
+  generatePromptPayPayload,
+  maskPromptPayDisplay,
+} from '../../lib/promptpay'
 
 const TIERS = [
   {
@@ -154,6 +166,15 @@ export default function UpgradePage({
   const [loadingRole, setLoadingRole] = useState('')
   const [statusMsg, setStatusMsg] = useState(null) // { ok, text }
   const [liveSettings, setLiveSettings] = useState(systemSettings || DEFAULT_SYSTEM_SETTINGS)
+  const [paymentConfig, setPaymentConfig] = useState(DEFAULT_PAYMENT_CONFIG)
+
+  // PromptPay QR Payment Modal state
+  const slipInputRef = useRef(null)
+  const [payTier, setPayTier] = useState(null) // tier object
+  const [slipFile, setSlipFile] = useState(null)
+  const [slipPreviewUrl, setSlipPreviewUrl] = useState('')
+  const [verifyingSlip, setVerifyingSlip] = useState(false)
+  const [payError, setPayError] = useState('')
 
   useEffect(() => {
     if (systemSettings) setLiveSettings(systemSettings)
@@ -161,13 +182,118 @@ export default function UpgradePage({
 
   useEffect(() => {
     let active = true
-    loadSystemSettingsAsync().then((st) => {
-      if (active && st) setLiveSettings(st)
+    Promise.all([loadSystemSettingsAsync(), loadPaymentConfigAsync()]).then(([st, payCfg]) => {
+      if (!active) return
+      if (st) setLiveSettings(st)
+      if (payCfg) setPaymentConfig(payCfg)
     })
     return () => {
       active = false
     }
   }, [])
+
+  // รองรับกด Ctrl+V วางรูปสลิปในหน้าต่างชำระเงิน
+  useEffect(() => {
+    if (!payTier) return
+    const onPaste = (e) => {
+      const items = e.clipboardData?.items
+      if (!items) return
+      for (const it of items) {
+        if (it.type?.startsWith('image/')) {
+          const f = it.getAsFile()
+          if (f) {
+            e.preventDefault()
+            handlePickSlipFile(f)
+            break
+          }
+        }
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [payTier])
+
+  const clearSlipState = () => {
+    if (slipPreviewUrl) URL.revokeObjectURL(slipPreviewUrl)
+    setSlipFile(null)
+    setSlipPreviewUrl('')
+    setPayError('')
+  }
+
+  const openPayModal = (tier) => {
+    clearSlipState()
+    setPayTier(tier)
+  }
+
+  const closePayModal = () => {
+    if (verifyingSlip) return
+    clearSlipState()
+    setPayTier(null)
+  }
+
+  const handlePickSlipFile = (file) => {
+    if (!file) return
+    if (slipPreviewUrl) URL.revokeObjectURL(slipPreviewUrl)
+    setSlipFile(file)
+    setSlipPreviewUrl(URL.createObjectURL(file))
+    setPayError('')
+  }
+
+  const getTierPrice = (tierId) => {
+    if (tierId === 'pro') return Number(paymentConfig?.prices?.pro ?? 20)
+    if (tierId === 'premium') return Number(paymentConfig?.prices?.premium ?? 50)
+    if (tierId === 'super') return Number(paymentConfig?.prices?.super ?? 99)
+    return 0
+  }
+
+  const canPayTierWithQr = (tierId) => {
+    if (!paymentConfig?.enabled || !String(paymentConfig?.promptpayId || '').trim()) return false
+    return getTierPrice(tierId) > 0
+  }
+
+  const handleSubmitSlip = async (e) => {
+    e.preventDefault()
+    if (!payTier || !slipFile || verifyingSlip) return
+    setVerifyingSlip(true)
+    setPayError('')
+    try {
+      const amount = getTierPrice(payTier.id)
+      const res = await submitSlipAndUpgradeAsync({
+        user: currentUser,
+        targetRole: payTier.id,
+        amount,
+        slipFile,
+        config: paymentConfig,
+      })
+      if (!res.ok) {
+        setPayError(res.error || 'ตรวจสอบสลิปไม่ผ่าน กรุณาลองใหม่')
+        return
+      }
+      if (res.autoApproved && res.updatedUser) {
+        onUserUpdated(res.updatedUser)
+        const label = ROLE_LABEL[payTier.id] || payTier.name
+        setStatusMsg({
+          ok: true,
+          text: `ตรวจสอบสลิปสำเร็จ! ปลดล็อกสิทธิ์เป็น ${label} เรียบร้อยแล้ว 🎉`,
+        })
+        onToast?.(`ปลดล็อกยศ ${label} สำเร็จแล้ว!`)
+        clearSlipState()
+        setPayTier(null)
+      } else {
+        setStatusMsg({
+          ok: true,
+          text: `ส่งสลิปยอด ฿${amount} สำหรับอัพเกรดเป็น ${payTier.name} แล้ว — รอผู้ดูแลระบบตรวจสอบสักครู่ครับ`,
+        })
+        onToast?.('ส่งสลิปอัพเกรดเรียบร้อยแล้ว รอแอดมินอนุมัติ')
+        clearSlipState()
+        setPayTier(null)
+      }
+    } catch (err) {
+      setPayError(err?.message || 'ส่งสลิปไม่สำเร็จ')
+    } finally {
+      setVerifyingSlip(false)
+    }
+  }
 
   const tierBulletsMap = useMemo(() => {
     const map = {}
@@ -309,7 +435,11 @@ export default function UpgradePage({
                       </span>
                     </div>
                     <div className="text-xs font-semibold text-[#78716C]">{tier.thName}</div>
-                    <div className="mt-2 text-xs font-bold text-[#1B4332]">{tier.priceText}</div>
+                    <div className="mt-2 text-xs font-extrabold text-[#1B4332]">
+                      {canPayTierWithQr(tier.id)
+                        ? `฿${getTierPrice(tier.id)} (สแกน PromptPay)`
+                        : tier.priceText}
+                    </div>
                   </div>
 
                   <ul className="mt-4 space-y-2 border-t border-[#EFECE4] pt-4">
@@ -345,7 +475,16 @@ export default function UpgradePage({
                     <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] py-2.5 text-center text-xs font-bold text-[#78716C]">
                       ปลดล็อกสิทธิ์แล้ว
                     </div>
-                  ) : tier.id === 'standard' || tier.id === 'pro' ? (
+                  ) : canPayTierWithQr(tier.id) ? (
+                    <button
+                      type="button"
+                      onClick={() => openPayModal(tier)}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] shadow-xs transition hover:bg-[#143326]"
+                    >
+                      <QrCode className="h-4 w-4" />
+                      อัพเกรดเป็น {tier.name} (฿{getTierPrice(tier.id)})
+                    </button>
+                  ) : tier.id === 'standard' ? (
                     <button
                       type="button"
                       disabled={loadingRole === tier.id}
@@ -420,6 +559,157 @@ export default function UpgradePage({
             </div>
           )}
         </div>
+        {/* PromptPay QR Payment & Slip Verification Modal */}
+        {payTier && (() => {
+          const payAmount = getTierPrice(payTier.id)
+          const payload = generatePromptPayPayload(paymentConfig.promptpayId, payAmount)
+          const qrUrl = payload
+            ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(payload)}`
+            : ''
+          const isAutoMode =
+            (paymentConfig.slipApiProvider === 'slipok' &&
+              paymentConfig.slipApiUrl &&
+              paymentConfig.slipApiKey) ||
+            (paymentConfig.slipApiProvider === 'easyslip' && paymentConfig.slipApiKey)
+
+          return (
+            <div
+              onClick={closePayModal}
+              className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+            >
+              <form
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={handleSubmitSlip}
+                className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-[#1C1917] shadow-2xl"
+              >
+                <div className="flex items-start justify-between gap-2 border-b border-[#EFECE4] pb-3">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F0EA] px-2.5 py-0.5 text-[10px] font-extrabold text-[#1B4332]">
+                      <QrCode className="h-3 w-3" />
+                      PromptPay QR • เฉพาะบัญชี {currentUser?.name}
+                    </div>
+                    <h3 className="mt-1 text-base font-extrabold text-[#1C1917]">
+                      อัพเกรดเป็น {payTier.name} ({payTier.lvText})
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={verifyingSlip}
+                    onClick={closePayModal}
+                    className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE4]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* QR Box */}
+                <div className="rounded-2xl border border-[#C6DDD0] bg-[#F7F5F0] p-4 text-center">
+                  <div className="text-[11px] font-bold text-[#57534E]">
+                    สแกนผ่านแอปธนาคารใดก็ได้ (ล็อกยอดอัตโนมัติ)
+                  </div>
+                  <div className="mt-1 font-mono text-2xl font-black text-[#1B4332]">
+                    ฿{payAmount.toFixed(2)}
+                  </div>
+                  {qrUrl && (
+                    <div className="mx-auto mt-3 inline-block rounded-2xl border border-[#E2DDD2] bg-white p-2.5 shadow-xs">
+                      <img src={qrUrl} alt="PromptPay QR" className="h-44 w-44 object-contain" />
+                    </div>
+                  )}
+                  <div className="mt-2.5 space-y-0.5 text-xs">
+                    {paymentConfig.accountName && (
+                      <div className="font-extrabold text-[#1C1917]">{paymentConfig.accountName}</div>
+                    )}
+                    <div className="font-mono text-[11px] font-bold text-[#57534E]">
+                      PromptPay: {maskPromptPayDisplay(paymentConfig.promptpayId)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Slip Upload */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-extrabold text-[#1C1917]">
+                    แนบรูปสลิปการโอนเงิน *
+                  </label>
+                  <div
+                    onClick={() => !verifyingSlip && slipInputRef.current?.click()}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      const f = e.dataTransfer?.files?.[0]
+                      if (f) handlePickSlipFile(f)
+                    }}
+                    className="cursor-pointer rounded-xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] p-4 text-center transition hover:border-[#1B4332]"
+                  >
+                    <input
+                      ref={slipInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) handlePickSlipFile(f)
+                        e.target.value = ''
+                      }}
+                      className="hidden"
+                    />
+                    {slipPreviewUrl ? (
+                      <div className="space-y-2">
+                        <img
+                          src={slipPreviewUrl}
+                          alt="Slip Preview"
+                          className="mx-auto max-h-40 rounded-xl border border-[#D6D0C4] object-contain"
+                        />
+                        <div className="text-[11px] font-bold text-[#1B4332]">
+                          คลิกเพื่อเปลี่ยนรูปสลิป
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <CloudUpload className="mx-auto mb-1 h-7 w-7 text-[#1B4332]" />
+                        <div className="text-xs font-extrabold text-[#1C1917]">
+                          คลิกเลือกรูปสลิป, ลากมาวาง หรือกด Ctrl+V
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-[#78716C]">
+                          {isAutoMode
+                            ? 'ระบบตรวจสลิปอัตโนมัติและปลดล็อกยศทันทีภายในไม่กี่วินาที'
+                            : 'ส่งสลิปให้แอดมินตรวจสอบและปลดล็อกยศให้ทันที'}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {payError && (
+                  <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#991B1B]">
+                    {payError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={verifyingSlip}
+                    onClick={closePayModal}
+                    className="rounded-xl border border-[#D6D0C4] px-4 py-2 text-xs font-bold text-[#57534E]"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={verifyingSlip || !slipFile}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-5 py-2 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {verifyingSlip
+                      ? 'กำลังตรวจสอบสลิป...'
+                      : isAutoMode
+                      ? 'ตรวจสลิป & ปลดล็อกทันที'
+                      : 'ส่งสลิปยืนยันการโอน'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )
+        })()}
       </div>
     </div>
   )
