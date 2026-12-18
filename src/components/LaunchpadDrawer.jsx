@@ -39,6 +39,36 @@ export default function LaunchpadDrawer({
   const [query, setQuery] = useState('')
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
   const [contextMenu, setContextMenu] = useState(null) // { x, y, id, label }
+  const [rendered, setRendered] = useState(open)
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true)
+      let raf1 = 0
+      let raf2 = 0
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setVisible(true))
+      })
+      return () => {
+        cancelAnimationFrame(raf1)
+        cancelAnimationFrame(raf2)
+      }
+    }
+    setVisible(false)
+    setContextMenu(null)
+    const timer = setTimeout(() => setRendered(false), 320)
+    return () => clearTimeout(timer)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !contextMenu) onClose?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, contextMenu, onClose])
 
   useEffect(() => {
     if (!contextMenu) return
@@ -56,11 +86,7 @@ export default function LaunchpadDrawer({
     }
   }, [contextMenu])
 
-  useEffect(() => {
-    if (!open) setContextMenu(null)
-  }, [open])
-
-  if (!open) return null
+  if (!rendered) return null
 
   const openContextMenu = (e, id, label) => {
     e.preventDefault()
@@ -105,15 +131,25 @@ export default function LaunchpadDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex">
+    <div
+      className={`fixed inset-0 z-[100] flex ${
+        visible ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
+    >
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+        className={`fixed inset-0 bg-black/55 backdrop-blur-xs transition-opacity duration-300 ease-out ${
+          visible ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
       {/* Left Slide-out Drawer */}
-      <aside className="relative z-10 flex h-full w-full max-w-[390px] flex-col border-r border-white/10 bg-[#0b1020]/96 text-white shadow-[20px_0_60px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
+      <aside
+        className={`relative z-10 flex h-full w-full max-w-[390px] flex-col border-r border-white/10 bg-[#0b1020]/96 text-white shadow-[20px_0_60px_rgba(0,0,0,0.65)] backdrop-blur-2xl will-change-transform transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          visible ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-80'
+        }`}
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5">
           <div className="flex items-center gap-3">
