@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CheckCircle2, Lock, Sparkles, UserPlus } from 'lucide-react'
+import { CheckCircle2, GripVertical, Lock, Sparkles, UserPlus } from 'lucide-react'
 import TopBar from './components/TopBar'
 import BottomDock, { DEFAULT_DOCK_IDS } from './components/BottomDock'
 import WidgetWindow from './components/WidgetWindow'
 import WallpaperModal, { WALLPAPERS, getWallpaperStyle } from './components/WallpaperModal'
+import JoinRoomModal from './components/JoinRoomModal'
 import LaunchpadDrawer from './components/LaunchpadDrawer'
 import ClassroomView from './components/classroom/ClassroomView'
 import StudentJoinPage from './components/student/StudentJoinPage'
@@ -38,35 +39,33 @@ import {
 import ClockWidget from './components/widgets/ClockWidget'
 import TrafficLightWidget from './components/widgets/TrafficLightWidget'
 import WorkSymbolsWidget from './components/widgets/WorkSymbolsWidget'
-import {
-  DiceWidget,
-  DrawWidget,
-  GroupMakerWidget,
-  InstantWheelWidget,
-  NoteWidget,
-  NumberGuessWidget,
-  QrWidget,
-  RandomNameWidget,
-  SoundLevelWidget,
-  TimerWidget,
-  VideoWidget,
-} from './components/widgets/ClassroomWidgets'
+import LuckyWheelWidget from './components/widgets/LuckyWheelWidget'
+import RandomNameWidget from './components/widgets/RandomNameWidget'
+import DiceWidget from './components/widgets/DiceWidget'
+import GroupMakerWidget from './components/widgets/GroupMakerWidget'
+import NumberGuessWidget from './components/widgets/NumberGuessWidget'
+import TimerWidget from './components/widgets/TimerWidget'
+import SoundLevelWidget from './components/widgets/SoundLevelWidget'
+import NoteWidget from './components/widgets/NoteWidget'
+import DrawWidget from './components/widgets/DrawWidget'
+import VideoWidget from './components/widgets/VideoWidget'
+import QrWidget from './components/widgets/QrWidget'
 
 const WIDGET_SPECS = {
-  wheel: { title: 'Instant Wheel (วงล้อสุ่ม)', icon: '🎡', w: 280, h: 330 },
-  numguess: { title: 'Number Guess (ทายเลขลับ)', icon: '🔢', w: 290, h: 230 },
-  clock: { title: 'นาฬิกา & ปฏิทิน (Clock)', icon: '🕒', w: 300, h: 195 },
-  traffic: { title: 'ไฟจราจร (Traffic Light)', icon: '🚦', w: 205, h: 315 },
-  symbols: { title: 'กติกาห้องเรียน (Work Symbols)', icon: '🪧', w: 295, h: 255 },
-  dice: { title: 'ลูกเต๋า (Dice)', icon: '🎲', w: 240, h: 240 },
-  timer: { title: 'จับเวลา (Timer)', icon: '⏱️', w: 290, h: 240 },
-  random: { title: 'สุ่มชื่อผู้โชคดี', icon: '🔀', w: 300, h: 300 },
-  note: { title: 'โน้ตสั่งงาน', icon: '📝', w: 320, h: 250 },
-  draw: { title: 'กระดานวาดเขียน', icon: '✏️', w: 380, h: 290 },
-  qr: { title: 'สร้าง QR Code', icon: '📱', w: 270, h: 290 },
-  groups: { title: 'จัดกลุ่มนักเรียน', icon: '👥', w: 340, h: 280 },
-  sound: { title: 'วัดระดับเสียง', icon: '🎤', w: 260, h: 210 },
-  video: { title: 'วิดีโอ YouTube', icon: '🎬', w: 400, h: 310 },
+  wheel: { title: 'วงล้อสุ่มด่วน (Lucky Wheel)', icon: '🎯', w: 660, h: 430 },
+  numguess: { title: 'เกมทายตัวเลข (Number Guess)', icon: '🔢', w: 660, h: 410 },
+  clock: { title: 'นาฬิกา & ปฏิทิน (Clock)', icon: '🕒', w: 320, h: 205 },
+  traffic: { title: 'ไฟจราจร (Traffic Light)', icon: '🚦', w: 225, h: 335 },
+  symbols: { title: 'กติกาห้องเรียน (Work Symbols)', icon: '🪧', w: 305, h: 265 },
+  dice: { title: 'ลูกเต๋า (Dice)', icon: '🎲', w: 360, h: 310 },
+  timer: { title: 'ตัวจับเวลา (Timer)', icon: '⏱️', w: 320, h: 265 },
+  random: { title: 'สุ่มชื่อนักเรียน (Random Name)', icon: '🔀', w: 640, h: 390 },
+  note: { title: 'โน้ตสั่งงาน', icon: '📝', w: 330, h: 260 },
+  draw: { title: 'กระดานวาดเขียน', icon: '✏️', w: 430, h: 320 },
+  qr: { title: 'สร้าง QR Code', icon: '📱', w: 340, h: 420 },
+  groups: { title: 'จัดกลุ่มนักเรียน (Group Maker)', icon: '👥', w: 390, h: 430 },
+  sound: { title: 'วัดระดับเสียง', icon: '🎤', w: 290, h: 255 },
+  video: { title: 'เพลย์ลิสต์วิดีโอ & สื่อ (Media)', icon: '🎬', w: 680, h: 410 },
 }
 
 const INITIAL_WIDGETS = [
@@ -75,10 +74,88 @@ const INITIAL_WIDGETS = [
   { id: 'w-symbols', type: 'symbols', ...WIDGET_SPECS.symbols, x: 495, y: 74, z: 12, expanded: false },
 ]
 
-function renderWidgetBody(type) {
+const WIDGETS_LOCAL_KEY = 'gyver_board_widgets_v1'
+
+function hydrateSavedWidgets(rawList) {
+  if (!Array.isArray(rawList)) return null
+  return rawList
+    .filter((w) => w && typeof w === 'object' && WIDGET_SPECS[w.type])
+    .map((w, idx) => {
+      const spec = WIDGET_SPECS[w.type]
+      return {
+        id: String(w.id || `w-${w.type}-${idx}`),
+        type: w.type,
+        ...spec,
+        x: Number.isFinite(Number(w.x)) ? Number(w.x) : 40 + idx * 24,
+        y: Number.isFinite(Number(w.y)) ? Number(w.y) : 74 + idx * 24,
+        w:
+          ((w.type === 'wheel' || w.type === 'random' || w.type === 'numguess' || w.type === 'video') && Number(w.w) < 540) ||
+          (w.type === 'dice' && Number(w.w) < 320) ||
+          (w.type === 'groups' && Number(w.w) < 360) ||
+          (w.type === 'timer' && Number(w.w) < 305) ||
+          (w.type === 'traffic' && Number(w.w) < 220) ||
+          (w.type === 'sound' && Number(w.w) < 280) ||
+          (w.type === 'qr' && Number(w.w) < 320)
+            ? spec.w
+            : Number.isFinite(Number(w.w))
+            ? Number(w.w)
+            : spec.w,
+        h:
+          ((w.type === 'wheel' || w.type === 'random' || w.type === 'numguess' || w.type === 'video') && Number(w.h) < 360) ||
+          (w.type === 'dice' && Number(w.h) < 280) ||
+          (w.type === 'groups' && Number(w.h) < 380) ||
+          (w.type === 'timer' && Number(w.h) < 255) ||
+          (w.type === 'traffic' && Number(w.h) < 330) ||
+          (w.type === 'sound' && Number(w.h) < 250) ||
+          (w.type === 'qr' && Number(w.h) < 390)
+            ? spec.h
+            : Number.isFinite(Number(w.h))
+            ? Number(w.h)
+            : spec.h,
+        z: Number.isFinite(Number(w.z)) ? Number(w.z) : 10 + idx,
+        expanded: Boolean(w.expanded),
+        minimized: Boolean(w.minimized),
+      }
+    })
+}
+
+function serializeWidgets(list) {
+  return (Array.isArray(list) ? list : []).map((w) => ({
+    id: w.id,
+    type: w.type,
+    x: Math.round(Number(w.x) || 0),
+    y: Math.round(Number(w.y) || 0),
+    w: Math.round(Number(w.w) || WIDGET_SPECS[w.type]?.w || 280),
+    h: Math.round(Number(w.h) || WIDGET_SPECS[w.type]?.h || 240),
+    z: Number(w.z) || 10,
+    expanded: Boolean(w.expanded),
+    minimized: Boolean(w.minimized),
+  }))
+}
+
+function loadLocalWidgets() {
+  try {
+    const raw = localStorage.getItem(WIDGETS_LOCAL_KEY)
+    if (raw === null) return INITIAL_WIDGETS
+    const parsed = JSON.parse(raw)
+    return hydrateSavedWidgets(parsed) ?? INITIAL_WIDGETS
+  } catch {
+    return INITIAL_WIDGETS
+  }
+}
+
+function saveLocalWidgets(list) {
+  try {
+    localStorage.setItem(WIDGETS_LOCAL_KEY, JSON.stringify(serializeWidgets(list)))
+  } catch {
+    // ignore
+  }
+}
+
+function renderWidgetBody(type, currentUser) {
   switch (type) {
     case 'wheel':
-      return <InstantWheelWidget />
+      return <LuckyWheelWidget currentUser={currentUser} />
     case 'numguess':
       return <NumberGuessWidget />
     case 'clock':
@@ -92,7 +169,7 @@ function renderWidgetBody(type) {
     case 'timer':
       return <TimerWidget />
     case 'random':
-      return <RandomNameWidget />
+      return <RandomNameWidget currentUser={currentUser} />
     case 'note':
       return <NoteWidget />
     case 'draw':
@@ -100,11 +177,11 @@ function renderWidgetBody(type) {
     case 'qr':
       return <QrWidget />
     case 'groups':
-      return <GroupMakerWidget />
+      return <GroupMakerWidget currentUser={currentUser} />
     case 'sound':
       return <SoundLevelWidget />
     case 'video':
-      return <VideoWidget />
+      return <VideoWidget currentUser={currentUser} />
     default:
       return null
   }
@@ -152,9 +229,24 @@ export default function App() {
   const [wallpaperFit, setWallpaperFit] = useState(DEFAULT_WALLPAPER_CONFIG.wallpaperFit)
   const [customWallpapers, setCustomWallpapers] = useState([])
   const [dockIds, setDockIds] = useState(DEFAULT_DOCK_IDS)
-  const [widgets, setWidgets] = useState(INITIAL_WIDGETS)
+  const [widgets, setWidgets] = useState(() => loadLocalWidgets())
+  const [minimizedTrayPos, setMinimizedTrayPos] = useState(() => {
+    try {
+      const raw = localStorage.getItem('gyver_minimized_tray_pos_v1')
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) return parsed
+      return null
+    } catch {
+      return null
+    }
+  })
+  const minimizedTrayRef = useRef(null)
+  const widgetsHydratedRef = useRef(false)
+  const widgetsSaveTimerRef = useRef(null)
   const [topZ, setTopZ] = useState(20)
   const [showWallpaperModal, setShowWallpaperModal] = useState(false)
+  const [showJoinRoomModal, setShowJoinRoomModal] = useState(false)
   const [showLaunchpad, setShowLaunchpad] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
@@ -176,6 +268,21 @@ export default function App() {
         navigate('/admin', { replace: true })
       }
     })
+
+    // ซิงก์สิทธิ์ผู้ใช้และตั้งค่าระบบจาก Supabase อัตโนมัติเมื่อสลับกลับมาหน้าเว็บ
+    const syncLatestAuthAndSettings = () => {
+      if (document.visibilityState === 'hidden') return
+      Promise.all([getCurrentUser(), loadSystemSettingsAsync()]).then(([u, st]) => {
+        if (u) setUser(u)
+        if (st) setSystemSettings(st)
+      })
+    }
+    window.addEventListener('focus', syncLatestAuthAndSettings)
+    document.addEventListener('visibilitychange', syncLatestAuthAndSettings)
+    return () => {
+      window.removeEventListener('focus', syncLatestAuthAndSettings)
+      document.removeEventListener('visibilitychange', syncLatestAuthAndSettings)
+    }
   }, [])
 
   // โหลดภาพพื้นหลังและโหมดแสดงผลของผู้ใช้จาก Supabase
@@ -186,21 +293,50 @@ export default function App() {
       setWallpaperFit(DEFAULT_WALLPAPER_CONFIG.wallpaperFit)
       setCustomWallpapers([])
       setDockIds(DEFAULT_DOCK_IDS)
+      setWidgets(loadLocalWidgets())
+      widgetsHydratedRef.current = true
       return () => {
         active = false
       }
     }
+    widgetsHydratedRef.current = false
     loadUserWallpaperConfigAsync(user.id).then((cfg) => {
       if (!active) return
       setWallpaperId(cfg.wallpaperId)
       setWallpaperFit(cfg.wallpaperFit)
       setCustomWallpapers(cfg.customWallpapers)
       setDockIds(Array.isArray(cfg.dockIds) ? cfg.dockIds : DEFAULT_DOCK_IDS)
+      if (Array.isArray(cfg.widgets)) {
+        const hydrated = hydrateSavedWidgets(cfg.widgets) || []
+        setWidgets(hydrated)
+        saveLocalWidgets(hydrated)
+      }
+      widgetsHydratedRef.current = true
     })
     return () => {
       active = false
     }
   }, [user?.id])
+
+  // บันทึกรายการ Widget ที่เปิดอยู่ล่าสุด (และตำแหน่ง/ขนาด) ลง localStorage + ซิงก์ขึ้น Supabase อัตโนมัติ
+  useEffect(() => {
+    if (!widgetsHydratedRef.current) return
+    saveLocalWidgets(widgets)
+    if (!user?.id) return
+    if (widgetsSaveTimerRef.current) clearTimeout(widgetsSaveTimerRef.current)
+    widgetsSaveTimerRef.current = setTimeout(() => {
+      saveUserWallpaperConfigAsync(user.id, {
+        wallpaperId,
+        wallpaperFit,
+        customWallpapers,
+        dockIds,
+        widgets: serializeWidgets(widgets),
+      }).catch(() => {})
+    }, 450)
+    return () => {
+      if (widgetsSaveTimerRef.current) clearTimeout(widgetsSaveTimerRef.current)
+    }
+  }, [widgets, user?.id])
 
   // พอเข้าเว็บมาตอนยังไม่ล็อกอิน ให้เด้งแจ้งเตือนทันที 1 ครั้ง (หรือเมื่อเข้า /classroom หรือ /admin)
   useEffect(() => {
@@ -274,6 +410,7 @@ export default function App() {
       wallpaperFit,
       customWallpapers,
       dockIds,
+      widgets: serializeWidgets(widgets),
       ...overrides,
     })
   }
@@ -432,10 +569,63 @@ export default function App() {
     setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, expanded: !w.expanded } : w)))
   }
 
+  const minimizeWidget = (id) => {
+    setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, minimized: true } : w)))
+  }
+
+  const restoreWidget = (id) => {
+    const nextZ = topZ + 1
+    setTopZ(nextZ)
+    setWidgets((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, minimized: false, z: nextZ } : w)),
+    )
+  }
+
+  const handleMinimizedTrayPointerDown = (e) => {
+    if (e.target.closest('button')) return
+    const el = minimizedTrayRef.current
+    if (!el) return
+    e.preventDefault()
+    const rect = el.getBoundingClientRect()
+    const startX = e.clientX
+    const startY = e.clientY
+    const origX = rect.left
+    const origY = rect.top
+    const width = rect.width
+    const height = rect.height
+
+    const onPointerMove = (ev) => {
+      const nextX = Math.max(8, Math.min(window.innerWidth - width - 8, origX + (ev.clientX - startX)))
+      const nextY = Math.max(60, Math.min(window.innerHeight - height - 8, origY + (ev.clientY - startY)))
+      setMinimizedTrayPos({ x: Math.round(nextX), y: Math.round(nextY) })
+    }
+    const onPointerUp = (ev) => {
+      const finalX = Math.max(8, Math.min(window.innerWidth - width - 8, origX + (ev.clientX - startX)))
+      const finalY = Math.max(60, Math.min(window.innerHeight - height - 8, origY + (ev.clientY - startY)))
+      const saved = { x: Math.round(finalX), y: Math.round(finalY) }
+      setMinimizedTrayPos(saved)
+      try {
+        localStorage.setItem('gyver_minimized_tray_pos_v1', JSON.stringify(saved))
+      } catch {
+        // ignore
+      }
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+    }
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+  }
+
   const spawnWidget = (type) => {
     const spec = WIDGET_SPECS[type]
     if (!spec) return
     if (!checkFeatureAccess(type, spec.title)) return
+    // ถ้ามีหน้าต่างของโปรแกรมนี้อยู่ในสถานะย่อ ให้เด้งกลับมาแสดงแทนการเปิดซ้ำ
+    const minimizedExisting = widgets.find((w) => w.type === type && w.minimized)
+    if (minimizedExisting) {
+      restoreWidget(minimizedExisting.id)
+      return
+    }
     const nextZ = topZ + 1
     setTopZ(nextZ)
     const offset = (widgets.length % 6) * 28
@@ -449,6 +639,7 @@ export default function App() {
         y: Math.min(window.innerHeight - spec.h - 110, 96 + offset),
         z: nextZ,
         expanded: false,
+        minimized: false,
       },
     ])
   }
@@ -515,6 +706,8 @@ export default function App() {
           } else if (name === 'ห้องเรียนของฉัน') {
             if (activeView === 'classroom' && user) navigate('/?board=1')
             else openMemberFeature('ห้องเรียนของฉัน', '/classroom', 'classroom')
+          } else if (name === 'PIN เข้าห้องสอบ' || name === 'PIN เข้าห้อง') {
+            setShowJoinRoomModal(true)
           } else showToast(`${name} — พร้อมเชื่อมต่อในขั้นตอนถัดไป`)
         }}
       />
@@ -626,20 +819,75 @@ export default function App() {
         />
       )}
 
-      {/* Floating Draggable Widgets */}
-      {(activeView === 'board' || !user) && widgets.map((widget) => (
-        <WidgetWindow
-          key={widget.id}
-          widget={widget}
-          onFocus={focusWidget}
-          onMove={moveWidget}
-          onResize={resizeWidget}
-          onClose={closeWidget}
-          onToggleExpand={toggleExpandWidget}
+      {/* Floating Draggable Widgets (isolated stacking context z-30 เพื่อไม่ให้บัง TopBar/Dock/Launchpad) */}
+      {(activeView === 'board' || !user) && (
+        <div className="pointer-events-none fixed inset-0 z-30 isolate">
+          {widgets.map((widget) => (
+            <WidgetWindow
+              key={widget.id}
+              widget={widget}
+              onFocus={focusWidget}
+              onMove={moveWidget}
+              onResize={resizeWidget}
+              onClose={closeWidget}
+              onToggleExpand={toggleExpandWidget}
+              onMinimize={minimizeWidget}
+            >
+              {renderWidgetBody(widget.type, user)}
+            </WidgetWindow>
+          ))}
+        </div>
+      )}
+
+      {/* Minimized Widgets Tray (แถบโปรแกรมที่ย่อไว้ ลากย้ายตำแหน่งได้อิสระ) */}
+      {(activeView === 'board' || !user) && widgets.some((w) => w.minimized) && (
+        <div
+          ref={minimizedTrayRef}
+          onPointerDown={handleMinimizedTrayPointerDown}
+          style={
+            minimizedTrayPos
+              ? {
+                  left: Math.max(8, Math.min(window.innerWidth - 160, minimizedTrayPos.x)),
+                  top: Math.max(60, Math.min(window.innerHeight - 54, minimizedTrayPos.y)),
+                }
+              : undefined
+          }
+          className={`fixed z-40 flex max-w-[calc(100vw-16px)] cursor-grab flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/75 px-2.5 py-1.5 shadow-xl backdrop-blur-xl active:cursor-grabbing ${
+            minimizedTrayPos ? '' : 'bottom-20 left-1/2 -translate-x-1/2'
+          }`}
+          title="ลากเพื่อย้ายแถบโปรแกรมที่ย่อไว้"
         >
-          {renderWidgetBody(widget.type)}
-        </WidgetWindow>
-      ))}
+          <span className="flex items-center text-slate-400">
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
+          {widgets
+            .filter((w) => w.minimized)
+            .map((w) => (
+              <div
+                key={w.id}
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 py-1 pl-2.5 pr-1 text-[11px] font-bold text-emerald-100 shadow-sm transition hover:bg-emerald-500/25"
+              >
+                <button
+                  type="button"
+                  onClick={() => restoreWidget(w.id)}
+                  className="inline-flex cursor-pointer items-center gap-1.5"
+                  title="กดเพื่อเปิดหน้าต่างกลับมา"
+                >
+                  {w.icon && <span>{w.icon}</span>}
+                  <span className="max-w-[140px] truncate">{w.title}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => closeWidget(w.id)}
+                  className="cursor-pointer rounded-full p-0.5 text-slate-300 transition hover:bg-rose-500/30 hover:text-rose-200"
+                  title="ปิดหน้าต่าง"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
 
       {/* Bottom Widget Dock */}
       {(activeView === 'board' || !user) && (
@@ -671,6 +919,11 @@ export default function App() {
           onDeleteCustom={handleDeleteCustomWallpaper}
           onClose={() => setShowWallpaperModal(false)}
         />
+      )}
+
+      {/* Join Room PIN & QR Scanner Modal */}
+      {showJoinRoomModal && (
+        <JoinRoomModal onClose={() => setShowJoinRoomModal(false)} />
       )}
 
       {/* Left Slide-out Gyver Launchpad Drawer */}

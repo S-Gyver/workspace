@@ -127,8 +127,12 @@ async function persistProfileRoleAsync(sb, userId, targetRole) {
       .from('profiles')
       .update({ role: fallbackDbRole, updated_at: new Date().toISOString() })
       .eq('id', userId)
-    if (retry.error) return retry.error
+    if (retry.error) {
+      await saveUserTierOverrideAsync(userId, normalized)
+      return retry.error
+    }
   } else if (error) {
+    await saveUserTierOverrideAsync(userId, normalized)
     return error
   }
 
@@ -323,7 +327,10 @@ export async function signInTeacher({ email, password }) {
   }
 
   saveSessionUid(matched.id)
-  return { ok: true, user: mapProfileRow(matched) }
+  const user = mapProfileRow(matched)
+  const tiersMap = await loadUserTiersMapAsync()
+  const resolvedRole = tiersMap[user.id] ? normalizeTierRole(tiersMap[user.id]) : normalizeTierRole(user.role)
+  return { ok: true, user: { ...user, role: resolvedRole } }
 }
 
 export async function signOutTeacher() {

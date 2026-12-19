@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Maximize2, Minimize2, X } from 'lucide-react'
+import { Maximize2, Minimize2, Minus, X } from 'lucide-react'
 
 export default function WidgetWindow({
   widget,
@@ -8,59 +8,110 @@ export default function WidgetWindow({
   onResize,
   onClose,
   onToggleExpand,
+  onMinimize,
   children,
 }) {
-  const dragState = useRef(null)
-  const resizeState = useRef(null)
+  const winRef = useRef(null)
 
   const handleHeaderPointerDown = (e) => {
     if (e.target.closest('button')) return
     onFocus(widget.id)
-    dragState.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: widget.x,
-      origY: widget.y,
+    if (widget.expanded) return
+
+    e.preventDefault()
+    const headerEl = e.currentTarget
+    const pointerId = e.pointerId
+    try {
+      headerEl.setPointerCapture(pointerId)
+    } catch {
+      // ignore
     }
+
+    const rect = winRef.current?.getBoundingClientRect()
+    const startX = e.clientX
+    const startY = e.clientY
+    const origX = rect ? rect.left : widget.x
+    const origY = rect ? rect.top : widget.y
+    let lastX = origX
+    let lastY = origY
+
     const onPointerMove = (ev) => {
-      if (!dragState.current) return
-      const dx = ev.clientX - dragState.current.startX
-      const dy = ev.clientY - dragState.current.startY
-      const nextX = Math.max(8, Math.min(window.innerWidth - 120, dragState.current.origX + dx))
-      const nextY = Math.max(64, Math.min(window.innerHeight - 110, dragState.current.origY + dy))
-      onMove(widget.id, nextX, nextY)
+      const dx = ev.clientX - startX
+      const dy = ev.clientY - startY
+      lastX = Math.round(Math.max(8, Math.min(window.innerWidth - 120, origX + dx)))
+      lastY = Math.round(Math.max(60, Math.min(window.innerHeight - 100, origY + dy)))
+      if (winRef.current) {
+        winRef.current.style.left = `${lastX}px`
+        winRef.current.style.top = `${lastY}px`
+      }
     }
+
     const onPointerUp = () => {
-      dragState.current = null
+      try {
+        headerEl.releasePointerCapture(pointerId)
+      } catch {
+        // ignore
+      }
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      if (lastX !== widget.x || lastY !== widget.y) {
+        onMove(widget.id, lastX, lastY)
+      }
     }
+
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
   }
 
   const handleResizePointerDown = (e) => {
     e.stopPropagation()
+    e.preventDefault()
     onFocus(widget.id)
-    resizeState.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      origW: widget.w,
-      origH: widget.h,
+
+    const gripEl = e.currentTarget
+    const pointerId = e.pointerId
+    try {
+      gripEl.setPointerCapture(pointerId)
+    } catch {
+      // ignore
     }
+
+    const rect = winRef.current?.getBoundingClientRect()
+    const startX = e.clientX
+    const startY = e.clientY
+    const origW = rect ? rect.width : widget.w
+    const origH = rect ? rect.height : widget.h
+    let lastW = Math.round(origW)
+    let lastH = Math.round(origH)
+
     const onPointerMove = (ev) => {
-      if (!resizeState.current) return
-      const nextW = Math.max(220, resizeState.current.origW + (ev.clientX - resizeState.current.startX))
-      const nextH = Math.max(180, resizeState.current.origH + (ev.clientY - resizeState.current.startY))
-      onResize(widget.id, nextW, nextH)
+      lastW = Math.round(Math.max(220, Math.min(window.innerWidth - 16, origW + (ev.clientX - startX))))
+      lastH = Math.round(Math.max(180, Math.min(window.innerHeight - 110, origH + (ev.clientY - startY))))
+      if (winRef.current) {
+        winRef.current.style.width = `${lastW}px`
+        winRef.current.style.height = `${lastH}px`
+      }
     }
+
     const onPointerUp = () => {
-      resizeState.current = null
+      try {
+        gripEl.releasePointerCapture(pointerId)
+      } catch {
+        // ignore
+      }
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      if (lastW !== widget.w || lastH !== widget.h) {
+        onResize(widget.id, lastW, lastH)
+      }
     }
+
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
   }
 
   const safeMaxW = typeof window !== 'undefined' ? Math.max(240, window.innerWidth - 16) : widget.w
@@ -90,14 +141,20 @@ export default function WidgetWindow({
 
   return (
     <div
+      ref={winRef}
       onPointerDown={() => onFocus(widget.id)}
       style={style}
-      className="fixed flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111827]/85 text-white shadow-[0_20px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-shadow"
+      aria-hidden={widget.minimized ? 'true' : undefined}
+      className={`fixed flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111827]/85 text-white shadow-[0_20px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-[opacity,transform] duration-200 ${
+        widget.minimized
+          ? 'pointer-events-none invisible translate-y-8 scale-90 opacity-0'
+          : 'pointer-events-auto visible translate-y-0 scale-100 opacity-100'
+      }`}
     >
       {/* Header bar */}
       <div
         onPointerDown={handleHeaderPointerDown}
-        className="flex cursor-grab select-none items-center justify-between gap-2 border-b border-white/10 bg-white/[0.04] px-3.5 py-2.5 active:cursor-grabbing"
+        className="flex cursor-grab touch-none select-none items-center justify-between gap-2 border-b border-white/10 bg-white/[0.04] px-3.5 py-2.5 active:cursor-grabbing"
       >
         <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-200">
           {widget.icon && <span className="shrink-0">{widget.icon}</span>}
@@ -112,6 +169,16 @@ export default function WidgetWindow({
           >
             {widget.expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
+          {onMinimize && (
+            <button
+              type="button"
+              onClick={() => onMinimize(widget.id)}
+              className="rounded-lg p-1 text-slate-400 transition hover:bg-amber-500/20 hover:text-amber-200"
+              title="ย่อเก็บ (ยังทำงานอยู่เบื้องหลัง)"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onClose(widget.id)}
@@ -130,10 +197,10 @@ export default function WidgetWindow({
       {!widget.expanded && (
         <div
           onPointerDown={handleResizePointerDown}
-          className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
           title="ลากเพื่อปรับขนาด"
+          className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize touch-none"
         >
-          <span className="absolute bottom-1 right-1 block h-2 w-2 rounded-br border-b-2 border-r-2 border-white/30" />
+          <span className="absolute bottom-1.5 right-1.5 block h-2.5 w-2.5 rounded-br border-b-2 border-r-2 border-white/35" />
         </div>
       )}
     </div>

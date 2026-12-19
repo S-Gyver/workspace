@@ -5,6 +5,7 @@ export const DEFAULT_WALLPAPER_CONFIG = {
   wallpaperFit: 'fill',
   customWallpapers: [],
   dockIds: null,
+  widgets: null,
 }
 
 function getWallpaperKey(userId) {
@@ -30,6 +31,7 @@ export async function loadUserWallpaperConfigAsync(userId) {
       wallpaperFit: typeof v.wallpaperFit === 'string' && v.wallpaperFit ? v.wallpaperFit : DEFAULT_WALLPAPER_CONFIG.wallpaperFit,
       customWallpapers: Array.isArray(v.customWallpapers) ? v.customWallpapers : [],
       dockIds: Array.isArray(v.dockIds) ? v.dockIds : null,
+      widgets: Array.isArray(v.widgets) ? v.widgets : null,
     }
   } catch {
     return { ...DEFAULT_WALLPAPER_CONFIG }
@@ -49,6 +51,7 @@ export async function saveUserWallpaperConfigAsync(userId, config) {
     wallpaperFit: config.wallpaperFit || DEFAULT_WALLPAPER_CONFIG.wallpaperFit,
     customWallpapers: Array.isArray(config.customWallpapers) ? config.customWallpapers : [],
     dockIds: Array.isArray(config.dockIds) ? config.dockIds : null,
+    widgets: Array.isArray(config.widgets) ? config.widgets : null,
   }
 
   const { error } = await supabase.from('system_settings').upsert({

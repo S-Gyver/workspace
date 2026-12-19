@@ -124,11 +124,12 @@ export default function TopBar({
 
         <button
           type="button"
-          onClick={() => onOpenModalInfo('PIN เข้าห้องสอบ')}
-          className="hidden items-center gap-1.5 rounded-full border border-pink-400/30 bg-pink-500/15 px-3 py-1.5 text-xs font-bold text-pink-200 transition hover:bg-pink-500/25 md:inline-flex"
+          onClick={() => onOpenModalInfo('PIN เข้าห้อง')}
+          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25"
+          title="กรอก PIN หรือสแกน QR เข้าห้องสอบ / เกม / ห้องเรียน"
         >
-          <Radio className="h-3.5 w-3.5" />
-          <span>PIN เข้าห้อง</span>
+          <Radio className="h-3.5 w-3.5 text-emerald-300" />
+          <span className="hidden sm:inline">PIN เข้าห้อง</span>
         </button>
 
         {canUserSeeFeature('wallpaper', user, systemSettings) && (
