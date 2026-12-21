@@ -77,6 +77,33 @@ function getCategoryMeta(catId) {
   return CATEGORIES.find((c) => c.id === catId) || CATEGORIES[4]
 }
 
+function formatThaiDateTime(iso) {
+  if (!iso) return 'ไม่ระบุวันที่'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return 'ไม่ระบุวันที่'
+  const datePart = d.toLocaleDateString('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+  const timePart = d.toLocaleTimeString('th-TH', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${datePart} • ${timePart} น.`
+}
+
+function formatShortThaiDate(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+  })
+}
+
 export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const fileInputRef = useRef(null)
   const userId = currentUser?.id || ''
@@ -829,6 +856,11 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                               ? item.filename
                               : cat.label}
                           </div>
+                          {item.createdAt && (
+                            <div className="truncate text-[9px] font-medium text-[#A8A29E]">
+                              {formatShortThaiDate(item.createdAt)}
+                            </div>
+                          )}
                         </div>
                       </button>
                     )
@@ -956,6 +988,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                     <div className="text-[#78716C]">ดาวน์โหลด</div>
                     <div className="mt-0.5 font-mono font-extrabold text-[#1B4332]">
                       {selectedFile.downloads || 0} ครั้ง
+                    </div>
+                  </div>
+                  <div className="col-span-2 rounded-xl border border-[#EFECE4] bg-[#F7F5F0] p-2.5">
+                    <div className="text-[#78716C]">วันที่อัปโหลด</div>
+                    <div className="mt-0.5 font-mono font-extrabold text-[#1C1917]">
+                      {formatThaiDateTime(selectedFile.createdAt)}
                     </div>
                   </div>
                 </div>
