@@ -61,6 +61,9 @@ function userFilesKey(userId) {
   return `scloud_files_${userId}`
 }
 
+export const TRASH_RETENTION_DAYS = 3
+export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+
 export async function loadUserCloudFilesAsync(userId) {
   if (!supabase || !userId) return []
   const { data, error } = await supabase
@@ -69,7 +72,21 @@ export async function loadUserCloudFilesAsync(userId) {
     .eq('key', userFilesKey(userId))
     .maybeSingle()
   if (error || !Array.isArray(data?.value)) return []
-  return data.value
+
+  const now = Date.now()
+  const list = data.value
+  const kept = list.filter((f) => {
+    if (!f?.deletedAt) return true
+    const delMs = new Date(f.deletedAt).getTime()
+    if (Number.isNaN(delMs)) return true
+    return now - delMs < TRASH_RETENTION_MS
+  })
+
+  // ลบไฟล์ในถังขยะที่ครบกำหนด 3 วันออกจากฐานข้อมูลอัตโนมัติ
+  if (kept.length !== list.length) {
+    saveUserCloudFilesAsync(userId, kept).catch(() => {})
+  }
+  return kept
 }
 
 export async function findUserCloudFileAsync(userId, fileId) {
@@ -166,8 +183,8 @@ export async function loadPublicDriveAsync(userId) {
         avatar: p.avatar_url || '',
       }
     : null
-  // แสดงเฉพาะรายการที่เจ้าของเปิดให้แสดง (isPublic !== false)
-  const visibleFiles = files.filter((f) => f.isPublic === true)
+  // แสดงเฉพาะรายการที่เจ้าของเปิดให้แสดง (isPublic === true) และไม่อยู่ในถังขยะ
+  const visibleFiles = files.filter((f) => f.isPublic === true && !f.deletedAt)
   return { owner, files: visibleFiles }
 }
 

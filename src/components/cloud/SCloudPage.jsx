@@ -22,6 +22,7 @@ import {
   Pencil,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Search,
   Share2,
   Trash2,
@@ -32,6 +33,8 @@ import {
 import {
   CHUNK_SIZE_BYTES,
   CLOUDINARY_CONFIG,
+  TRASH_RETENTION_DAYS,
+  TRASH_RETENTION_MS,
   deleteDropboxSubmissionAsync,
   detectFileCategory,
   detectFileVersion,
@@ -102,6 +105,18 @@ function formatShortThaiDate(iso) {
     month: 'short',
     year: '2-digit',
   })
+}
+
+function formatTrashRemaining(deletedAt) {
+  if (!deletedAt) return ''
+  const delMs = new Date(deletedAt).getTime()
+  if (Number.isNaN(delMs)) return ''
+  const leftMs = Math.max(0, TRASH_RETENTION_MS - (Date.now() - delMs))
+  const leftHours = Math.ceil(leftMs / (60 * 60 * 1000))
+  if (leftHours <= 0) return 'กำลังจะลบ'
+  if (leftHours < 24) return `เหลือ ${leftHours} ชม.`
+  const leftDays = Math.ceil(leftHours / 24)
+  return `เหลือ ${leftDays} วัน`
 }
 
 export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
@@ -194,8 +209,12 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }, [contextMenu])
 
   const countsByCategory = useMemo(() => {
-    const map = { all: 0, dropbox: 0, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
+    const map = { all: 0, dropbox: 0, trash: 0, installer: 0, archive: 0, script: 0, document: 0, link: 0 }
     files.forEach((f) => {
+      if (f.deletedAt) {
+        map.trash += 1
+        return
+      }
       if (f.isDropbox || f.category === 'dropbox') {
         map.dropbox += 1
         return
@@ -208,19 +227,25 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }, [files])
 
   const totalBytes = useMemo(
-    () => files.reduce((sum, f) => sum + (Number(f.bytes) || 0), 0),
+    () => files.filter((f) => !f.deletedAt).reduce((sum, f) => sum + (Number(f.bytes) || 0), 0),
     [files]
   )
 
   const filteredFiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return files.filter((f) => {
-      const isDbx = Boolean(f.isDropbox || f.category === 'dropbox')
-      if (activeCategory === 'dropbox') {
-        if (!isDbx) return false
+      const isTrashed = Boolean(f.deletedAt)
+      if (activeCategory === 'trash') {
+        if (!isTrashed) return false
       } else {
-        if (isDbx) return false
-        if (activeCategory !== 'all' && f.category !== activeCategory) return false
+        if (isTrashed) return false
+        const isDbx = Boolean(f.isDropbox || f.category === 'dropbox')
+        if (activeCategory === 'dropbox') {
+          if (!isDbx) return false
+        } else {
+          if (isDbx) return false
+          if (activeCategory !== 'all' && f.category !== activeCategory) return false
+        }
       }
       if (!q) return true
       return (
@@ -233,8 +258,11 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   }, [files, activeCategory, searchQuery])
 
   const selectedFile = useMemo(
-    () => files.find((f) => f.id === selectedId) || filteredFiles[0] || null,
-    [files, selectedId, filteredFiles]
+    () =>
+      filteredFiles.find((f) => f.id === selectedId) ||
+      filteredFiles[0] ||
+      null,
+    [selectedId, filteredFiles]
   )
 
   const openCreateDropbox = () => {
@@ -537,17 +565,80 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
 
   const handleDeleteFile = async (fileItem) => {
     if (!fileItem || !userId) return
-    if (!(await uiConfirm(`ต้องการลบ "${fileItem.title}" ออกจากรายการพื้นที่ส่วนตัวของคุณ?`))) return
+    // ถ้าอยู่ในถังขยะแล้ว -> ลบถาวรทันที
+    if (fileItem.deletedAt) {
+      if (
+        !(await uiConfirm(
+          `ลบ "${fileItem.title}" ถาวรทันทีใช่หรือไม่?\n(ลบแล้วไม่สามารถกู้คืนได้)`
+        ))
+      )
+        return
+      try {
+        const nextList = files.filter((f) => f.id !== fileItem.id)
+        await saveUserCloudFilesAsync(userId, nextList)
+        setFiles(nextList)
+        if (selectedId === fileItem.id) setSelectedId('')
+        onToast?.(`ลบ "${fileItem.title}" ถาวรแล้ว`)
+      } catch (err) {
+        onToast?.(err?.message || 'ลบไฟล์ไม่สำเร็จ')
+      }
+      return
+    }
+
+    // ถ้ายังไม่ได้อยู่ในถังขยะ -> ย้ายไปถังขยะ เก็บไว้ 3 วันก่อนลบถาวรอัตโนมัติ
+    if (
+      !(await uiConfirm(
+        `ย้าย "${fileItem.title}" ไปยังถังขยะ?\n(ระบบจะเก็บไว้ ${TRASH_RETENTION_DAYS} วันก่อนลบถาวรอัตโนมัติ หรือเข้าไปลบถาวรทันทีในถังขยะได้)`
+      ))
+    )
+      return
     try {
-      const nextList = files.filter((f) => f.id !== fileItem.id)
+      const nowIso = new Date().toISOString()
+      const nextList = files.map((f) =>
+        f.id === fileItem.id ? { ...f, deletedAt: nowIso, isPublic: false } : f
+      )
       await saveUserCloudFilesAsync(userId, nextList)
       setFiles(nextList)
-      if (selectedId === fileItem.id) {
-        setSelectedId(nextList[0]?.id || '')
-      }
-      onToast?.(`ลบ "${fileItem.title}" ออกจากรายการแล้ว`)
+      if (selectedId === fileItem.id) setSelectedId('')
+      onToast?.(`ย้าย "${fileItem.title}" ไปถังขยะแล้ว (เก็บไว้ ${TRASH_RETENTION_DAYS} วัน)`)
     } catch (err) {
-      onToast?.(err?.message || 'ลบรายการไม่สำเร็จ')
+      onToast?.(err?.message || 'ย้ายไปถังขยะไม่สำเร็จ')
+    }
+  }
+
+  const handleRestoreFile = async (fileItem) => {
+    if (!fileItem || !userId) return
+    try {
+      const nextList = files.map((f) => {
+        if (f.id !== fileItem.id) return f
+        const copy = { ...f }
+        delete copy.deletedAt
+        return copy
+      })
+      await saveUserCloudFilesAsync(userId, nextList)
+      setFiles(nextList)
+      onToast?.(`กู้คืน "${fileItem.title}" กลับเข้าคลังเรียบร้อยแล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'กู้คืนไฟล์ไม่สำเร็จ')
+    }
+  }
+
+  const handleEmptyTrash = async () => {
+    if (!userId || !countsByCategory.trash) return
+    if (
+      !(await uiConfirm(
+        `ล้างถังขยะทั้งหมด (${countsByCategory.trash} รายการ) ทันทีใช่หรือไม่?\n(ลบถาวรทั้งหมด ไม่สามารถกู้คืนได้)`
+      ))
+    )
+      return
+    try {
+      const nextList = files.filter((f) => !f.deletedAt)
+      await saveUserCloudFilesAsync(userId, nextList)
+      setFiles(nextList)
+      setSelectedId('')
+      onToast?.('ล้างถังขยะทั้งหมดเรียบร้อยแล้ว')
+    } catch (err) {
+      onToast?.(err?.message || 'ล้างถังขยะไม่สำเร็จ')
     }
   }
 
@@ -733,6 +824,19 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               <Inbox className="h-3.5 w-3.5" />
               รับงาน ({countsByCategory.dropbox || 0})
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveCategory('trash')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-extrabold transition ${
+                activeCategory === 'trash'
+                  ? 'border-[#991B1B] bg-[#991B1B] text-white shadow-xs'
+                  : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:border-[#991B1B] hover:bg-[#FEE2E2]'
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              ถังขยะ ({countsByCategory.trash || 0})
+            </button>
           </div>
 
           <div className="relative w-full sm:w-72">
@@ -781,6 +885,21 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
               </div>
             ) : (
               <div className="rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 shadow-xs">
+                {activeCategory === 'trash' && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs">
+                    <span className="font-bold text-[#991B1B]">
+                      ไฟล์ในถังขยะจะถูกลบถาวรอัตโนมัติเมื่อครบ {TRASH_RETENTION_DAYS} วัน (คลิกขวาเพื่อกู้คืนหรือลบถาวรทันที)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleEmptyTrash}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#991B1B] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#7F1D1D]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      ล้างถังขยะทั้งหมด
+                    </button>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                   {filteredFiles.map((item) => {
                     const cat = getCategoryMeta(item.category)
@@ -792,6 +911,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                         type="button"
                         onClick={() => setSelectedId(item.id)}
                         onDoubleClick={() => {
+                          if (item.deletedAt) return
                           if (item.isDropbox) openDropboxViewer(item)
                           else handleDownloadFile(item)
                         }}
@@ -799,29 +919,39 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                           e.preventDefault()
                           setSelectedId(item.id)
                           const menuW = 190
-                          const menuH = 175
+                          const menuH = item.deletedAt ? 115 : 175
                           const x = Math.min(e.clientX, window.innerWidth - menuW - 12)
                           const y = Math.min(e.clientY, window.innerHeight - menuH - 12)
                           setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), item })
                         }}
-                        title={`${item.filename} (คลิกขวาเพื่อเปลี่ยนชื่อหรือลบ)`}
+                        title={
+                          item.deletedAt
+                            ? `${item.filename} (คลิกขวาเพื่อกู้คืนหรือลบถาวรทันที)`
+                            : `${item.filename} (คลิกขวาเพื่อเปลี่ยนชื่อหรือย้ายไปถังขยะ)`
+                        }
                         className={`group relative flex flex-col items-center gap-2.5 rounded-2xl border p-3.5 text-center transition ${
                           isSelected
                             ? 'border-[#1B4332] bg-[#E6F0EA]/60 ring-2 ring-[#1B4332]/25'
                             : 'border-transparent bg-transparent hover:border-[#E2DDD2] hover:bg-[#F7F5F0]'
                         }`}
                       >
-                        <span
-                          className={`absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold shadow ${
-                            item.isPublic
-                              ? 'bg-[#1B4332] text-[#FFFDF9]'
-                              : 'bg-[#E2DDD2] text-[#57534E]'
-                          }`}
-                          title={item.isPublic ? 'กำลังแสดงในหน้าไดร์สาธารณะ' : 'ซ่อนอยู่ (เห็นเฉพาะคุณ)'}
-                        >
-                          {item.isPublic ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
-                          {item.isPublic ? 'โชว์' : 'ซ่อน'}
-                        </span>
+                        {item.deletedAt ? (
+                          <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-0.5 rounded-full bg-[#991B1B] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow">
+                            {formatTrashRemaining(item.deletedAt)}
+                          </span>
+                        ) : (
+                          <span
+                            className={`absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold shadow ${
+                              item.isPublic
+                                ? 'bg-[#1B4332] text-[#FFFDF9]'
+                                : 'bg-[#E2DDD2] text-[#57534E]'
+                            }`}
+                            title={item.isPublic ? 'กำลังแสดงในหน้าไดร์สาธารณะ' : 'ซ่อนอยู่ (เห็นเฉพาะคุณ)'}
+                          >
+                            {item.isPublic ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
+                            {item.isPublic ? 'โชว์' : 'ซ่อน'}
+                          </span>
+                        )}
                         {item.version && (
                           <span className="absolute right-2.5 top-2.5 z-10 rounded-full bg-[#1C1917]/80 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
                             v{item.version}
@@ -923,7 +1053,39 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
                   </button>
                 </div>
 
-                {selectedFile.isDropbox ? (
+                {selectedFile.deletedAt ? (
+                  <div className="space-y-3">
+                    <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs">
+                      <div className="font-extrabold text-[#991B1B]">
+                        อยู่ในถังขยะ ({formatTrashRemaining(selectedFile.deletedAt)})
+                      </div>
+                      <div className="mt-1 text-[11px] text-[#7F1D1D]">
+                        ลบเมื่อ: {formatThaiDateTime(selectedFile.deletedAt)}
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#991B1B]/80">
+                        ระบบจะลบไฟล์นี้ถาวรอัตโนมัติเมื่อครบ {TRASH_RETENTION_DAYS} วัน
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreFile(selectedFile)}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      กู้คืนไฟล์กลับเข้าคลัง
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFile(selectedFile)}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] py-2.5 text-xs font-extrabold text-[#991B1B] hover:bg-[#FEE2E2]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      ลบถาวรทันที
+                    </button>
+                  </div>
+                ) : selectedFile.isDropbox ? (
                   <div className="space-y-3">
                     <div className="rounded-2xl border border-[#C6DDD0] bg-[#E6F0EA]/60 p-4 text-center">
                       <div className="mb-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#1B4332]">
@@ -1095,63 +1257,95 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
           <div className="truncate border-b border-[#EFECE4] px-2.5 py-1.5 text-[11px] font-extrabold text-[#78716C]">
             {contextMenu.item.title}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const target = contextMenu.item
-              setContextMenu(null)
-              handleTogglePublic(target)
-            }}
-            className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
-          >
-            {contextMenu.item.isPublic ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            {contextMenu.item.isPublic ? 'ซ่อนจากหน้าไดร์' : 'โชว์ในหน้าไดร์'}
-          </button>
-          <button
-            type="button"
-            onClick={() => openRenameModal(contextMenu.item)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            เปลี่ยนชื่อ
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const target = contextMenu.item
-              setContextMenu(null)
-              handleDownloadFile(target)
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F7F5F0]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            ดาวน์โหลด
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const target = contextMenu.item
-              setContextMenu(null)
-              handleCopyText(getShareDownloadUrl(target), target.id)
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F7F5F0]"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            คัดลอกลิงก์
-          </button>
-          <div className="my-1 border-t border-[#EFECE4]" />
-          <button
-            type="button"
-            onClick={() => {
-              const target = contextMenu.item
-              setContextMenu(null)
-              handleDeleteFile(target)
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#991B1B] transition hover:bg-[#FEE2E2]"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            ลบไฟล์
-          </button>
+          {contextMenu.item.deletedAt ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = contextMenu.item
+                  setContextMenu(null)
+                  handleRestoreFile(target)
+                }}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#1B4332] transition hover:bg-[#E6F0EA]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                กู้คืนไฟล์
+              </button>
+              <div className="my-1 border-t border-[#EFECE4]" />
+              <button
+                type="button"
+                onClick={() => {
+                  const target = contextMenu.item
+                  setContextMenu(null)
+                  handleDeleteFile(target)
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#991B1B] transition hover:bg-[#FEE2E2]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                ลบถาวรทันที
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = contextMenu.item
+                  setContextMenu(null)
+                  handleTogglePublic(target)
+                }}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
+              >
+                {contextMenu.item.isPublic ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {contextMenu.item.isPublic ? 'ซ่อนจากหน้าไดร์' : 'โชว์ในหน้าไดร์'}
+              </button>
+              <button
+                type="button"
+                onClick={() => openRenameModal(contextMenu.item)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#E6F0EA] hover:text-[#1B4332]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                เปลี่ยนชื่อ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = contextMenu.item
+                  setContextMenu(null)
+                  handleDownloadFile(target)
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F7F5F0]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                ดาวน์โหลด
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = contextMenu.item
+                  setContextMenu(null)
+                  handleCopyText(getShareDownloadUrl(target), target.id)
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F7F5F0]"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                คัดลอกลิงก์
+              </button>
+              <div className="my-1 border-t border-[#EFECE4]" />
+              <button
+                type="button"
+                onClick={() => {
+                  const target = contextMenu.item
+                  setContextMenu(null)
+                  handleDeleteFile(target)
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#991B1B] transition hover:bg-[#FEE2E2]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                ย้ายไปถังขยะ
+              </button>
+            </>
+          )}
         </div>
       )}
 
