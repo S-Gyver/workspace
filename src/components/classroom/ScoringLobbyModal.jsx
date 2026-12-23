@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { uiConfirm } from '../../lib/uiDialog'
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
   Copy,
+  Crown,
   ExternalLink,
   KeyRound,
   Lock,
@@ -17,7 +18,9 @@ import {
   Settings,
   ShieldAlert,
   Square,
+  Star,
   Trash2,
+  Trophy,
   Unlock,
   Users,
   X,
@@ -48,6 +51,7 @@ export default function ScoringLobbyModal({
   const [attempts, setAttempts] = useState([])
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
+  const [leftView, setLeftView] = useState('qr') // 'qr' | 'podium'
 
   // Real-time editable settings
   const [qCount, setQCount] = useState(session.questionCount || 10)
@@ -121,6 +125,7 @@ export default function ScoringLobbyModal({
     try {
       const updated = await setExamSessionStatusAsync(liveSession.id, 'FINISHED')
       setLiveSession(updated)
+      setLeftView('podium')
       onSessionUpdated?.(updated)
       onToast?.(
         isQuickPlay
@@ -166,6 +171,7 @@ export default function ScoringLobbyModal({
       const updated = await setExamSessionStatusAsync(liveSession.id, 'WAITING')
       setAttempts([])
       setLiveSession(updated)
+      setLeftView('qr')
       onSessionUpdated?.(updated)
       onToast?.('รีเซ็ตรอบเก็บคะแนนพร้อมเริ่มใหม่แล้ว')
     } catch (err) {
@@ -198,6 +204,7 @@ export default function ScoringLobbyModal({
       })
       setAttempts([])
       setLiveSession(created)
+      setLeftView('qr')
       onSessionCreated?.(created)
       onToast?.(`เปิด "${nextTitle}" (PIN ${created.pinCode}) แล้ว — คะแนนรอบก่อนยังเก็บไว้ครบ`)
     } catch (err) {
@@ -239,6 +246,42 @@ export default function ScoringLobbyModal({
   const submittedCount = attempts.filter((a) => a.status === 'SUBMITTED').length
   const lockedCount = attempts.filter((a) => a.locked).length
   const flaggedCount = attempts.filter((a) => (a.tabSwitches || 0) > 0).length
+
+  // จัดอันดับผู้ที่ส่งคำตอบแล้ว (คะแนนสูงสุดขึ้นก่อน ถ้าเท่ากันคนส่งเร็วกว่าได้อันดับดีกว่า)
+  const { rankedSubmitted, rankByAttemptId, displayAttempts } = useMemo(() => {
+    const submitted = attempts
+      .filter((a) => a.status === 'SUBMITTED')
+      .sort((a, b) => {
+        if ((b.scaledScore || 0) !== (a.scaledScore || 0)) return (b.scaledScore || 0) - (a.scaledScore || 0)
+        if ((b.percent || 0) !== (a.percent || 0)) return (b.percent || 0) - (a.percent || 0)
+        if ((b.rawScore || 0) !== (a.rawScore || 0)) return (b.rawScore || 0) - (a.rawScore || 0)
+        const ta = a.submittedAt ? new Date(a.submittedAt).getTime() : Number.MAX_SAFE_INTEGER
+        const tb = b.submittedAt ? new Date(b.submittedAt).getTime() : Number.MAX_SAFE_INTEGER
+        return ta - tb
+      })
+
+    const rankMap = new Map()
+    submitted.forEach((item, idx) => {
+      rankMap.set(item.id, idx + 1)
+    })
+
+    const pending = attempts
+      .filter((a) => a.status !== 'SUBMITTED')
+      .sort((a, b) => (b.answeredCount || 0) - (a.answeredCount || 0))
+
+    const ordered = submitted.length > 0 ? [...submitted, ...pending] : attempts
+    return {
+      rankedSubmitted: submitted,
+      rankByAttemptId: rankMap,
+      displayAttempts: ordered,
+    }
+  }, [attempts])
+
+  const podiumSlots = [
+    { rank: 2, item: rankedSubmitted[1] || null, barHeight: 'h-24', barStyle: 'bg-gradient-to-b from-[#E2E8F0] to-[#CBD5E1] text-[#334155] border-[#94A3B8]', ringStyle: 'border-[#94A3B8]' },
+    { rank: 1, item: rankedSubmitted[0] || null, barHeight: 'h-32', barStyle: 'bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#78350F] border-[#D97706]', ringStyle: 'border-[#D97706]' },
+    { rank: 3, item: rankedSubmitted[2] || null, barHeight: 'h-20', barStyle: 'bg-gradient-to-b from-[#FED7AA] to-[#EA580C]/75 text-[#7C2D12] border-[#C2410C]', ringStyle: 'border-[#C2410C]' },
+  ]
 
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-3 sm:p-5 backdrop-blur-xs">
@@ -413,62 +456,190 @@ export default function ScoringLobbyModal({
 
           {/* 2-Column Main Lobby: Left QR + PIN, Right Waiting/Live Participants */}
           <div className="grid gap-4 lg:grid-cols-12">
-            {/* Left: Scan QR & Big 4-Digit PIN */}
+            {/* Left: Toggleable QR Code <-> Top 3 Podium (2-1-3) */}
             <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-center lg:col-span-5">
-              <div className="w-full space-y-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C6DDD0] bg-[#E6F0EA] px-3 py-1 text-[11px] font-extrabold text-[#1B4332]">
+              {/* Toggle Pill */}
+              <div className="inline-flex w-full rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-1">
+                <button
+                  type="button"
+                  onClick={() => setLeftView('qr')}
+                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-extrabold transition ${
+                    leftView === 'qr'
+                      ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
                   <QrCode className="h-3.5 w-3.5" />
-                  สแกน QR Code หรือใส่รหัส PIN
-                </span>
-
-                <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
-                    รหัสเข้าห้อง (ROOM PIN)
-                  </div>
-                  <div className="mt-0.5 font-mono text-4xl font-black tracking-[0.25em] text-[#1B4332]">
-                    {liveSession.pinCode}
-                  </div>
-                </div>
-
-                <div className="mx-auto inline-block rounded-2xl border border-[#E2DDD2] bg-white p-3.5 shadow-xs">
-                  <img src={qrImg} alt="Exam QR" className="h-52 w-52 rounded-lg" />
-                </div>
-
-                <div className="truncate rounded-lg bg-[#F7F5F0] px-3 py-1.5 font-mono text-[10px] text-[#78716C]">
-                  {examUrl}
-                </div>
-              </div>
-
-              <div className="flex w-full flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(examUrl)
-                    onToast?.('คัดลอกลิงก์เข้าเก็บคะแนนแล้ว')
-                  }}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  คัดลอกลิงก์
+                  QR Code / PIN
                 </button>
                 <button
                   type="button"
-                  onClick={handleRegenPin}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#57534E] hover:border-[#1B4332]"
-                  title="สุ่ม PIN ใหม่"
+                  onClick={() => setLeftView('podium')}
+                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-extrabold transition ${
+                    leftView === 'podium'
+                      ? 'bg-[#1B4332] text-[#FFFDF9] shadow-xs'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <Trophy className="h-3.5 w-3.5" />
+                  บัลลังก์แชมป์
+                  {submittedCount > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                        leftView === 'podium' ? 'bg-white/20 text-white' : 'bg-[#E6F0EA] text-[#1B4332]'
+                      }`}
+                    >
+                      {Math.min(3, submittedCount)}
+                    </span>
+                  )}
                 </button>
-                <a
-                  href={examUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2 text-xs font-bold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  เปิดหน้าสแกน
-                </a>
               </div>
+
+              {leftView === 'qr' ? (
+                <>
+                  <div className="w-full space-y-3">
+                    <div className="mx-auto max-w-[230px] rounded-2xl border-2 border-dashed border-[#C6DDD0] bg-[#F7F5F0] px-4 py-3">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
+                        รหัสเข้าห้อง (ROOM PIN)
+                      </div>
+                      <div className="mt-0.5 font-mono text-4xl font-black tracking-[0.25em] text-[#1B4332]">
+                        {liveSession.pinCode}
+                      </div>
+                    </div>
+
+                    <div className="mx-auto inline-block rounded-2xl border border-[#E2DDD2] bg-white p-3.5 shadow-xs">
+                      <img src={qrImg} alt="Exam QR" className="h-52 w-52 rounded-lg" />
+                    </div>
+
+                    <div className="truncate rounded-lg bg-[#F7F5F0] px-3 py-1.5 font-mono text-[10px] text-[#78716C]">
+                      {examUrl}
+                    </div>
+                  </div>
+
+                  <div className="flex w-full flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(examUrl)
+                        onToast?.('คัดลอกลิงก์เข้าเก็บคะแนนแล้ว')
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-2 text-xs font-bold text-[#1C1917] hover:border-[#1B4332]"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      คัดลอกลิงก์
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRegenPin}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#57534E] hover:border-[#1B4332]"
+                      title="สุ่ม PIN ใหม่"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                    <a
+                      href={examUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#1B4332] bg-[#FFFDF9] py-2 text-xs font-bold text-[#1B4332] hover:bg-[#1B4332] hover:text-[#FFFDF9]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      เปิดหน้าสแกน
+                    </a>
+                  </div>
+                </>
+              ) : (
+                /* Podium 2 - 1 - 3 */
+                <div className="flex w-full flex-1 flex-col justify-between gap-4">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E7D39F] bg-[#FEF3C7] px-3 py-1 text-[11px] font-extrabold text-[#92400E]">
+                      <Crown className="h-3.5 w-3.5 text-[#D97706]" />
+                      บัลลังก์แชมป์ TOP 3
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#78716C]">
+                      เรียงตามคะแนนสูงสุดและเวลาส่งคำตอบแบบเรียลไทม์
+                    </p>
+                  </div>
+
+                  {rankedSubmitted.length === 0 ? (
+                    <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#D6D0C4] bg-[#F7F5F0]/70 py-12 text-center">
+                      <Trophy className="mb-2 h-10 w-10 text-[#D6D0C4]" />
+                      <div className="text-xs font-extrabold text-[#57534E]">ยังไม่มีผู้ส่งคำตอบ</div>
+                      <div className="mt-1 text-[11px] text-[#78716C]">
+                        อันดับ 1–3 จะขึ้นบัลลังก์อัตโนมัติทันทีที่มีคนส่ง
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 items-end gap-2.5 pt-4">
+                      {podiumSlots.map(({ rank, item, barHeight, barStyle, ringStyle }) => (
+                        <div key={rank} className="flex flex-col items-center">
+                          {item ? (
+                            <div className="mb-2 flex w-full flex-col items-center">
+                              {rank === 1 && (
+                                <Crown className="mb-1 h-6 w-6 fill-[#F59E0B] text-[#D97706] drop-shadow-xs" />
+                              )}
+                              {item.studentAvatar ? (
+                                <img
+                                  src={item.studentAvatar}
+                                  alt={item.studentName}
+                                  className={`h-14 w-14 rounded-2xl border-2 bg-white object-cover shadow-sm ${ringStyle}`}
+                                />
+                              ) : (
+                                <div
+                                  className={`flex h-14 w-14 items-center justify-center rounded-2xl border-2 bg-[#1B4332] text-sm font-black text-white shadow-sm ${ringStyle}`}
+                                >
+                                  {(item.studentName || 'U').slice(0, 2)}
+                                </div>
+                              )}
+                              <div className="mt-1.5 w-full truncate px-1 text-xs font-extrabold text-[#1C1917]">
+                                {item.studentName}
+                              </div>
+                              <div className="font-mono text-[11px] font-black text-[#1B4332]">
+                                {item.scaledScore}/{liveSession.maxScore}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="mb-2 flex flex-col items-center opacity-45">
+                              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dashed border-[#D6D0C4] bg-[#F7F5F0] text-xs font-bold text-[#78716C]">
+                                -
+                              </div>
+                              <div className="mt-1 text-[10px] font-semibold text-[#78716C]">
+                                รออันดับ {rank}
+                              </div>
+                            </div>
+                          )}
+
+                          <div
+                            className={`flex w-full flex-col items-center justify-center rounded-t-2xl border-x border-t shadow-xs ${barHeight} ${barStyle}`}
+                          >
+                            <span className="font-mono text-3xl font-black leading-none">{rank}</span>
+                            {item && (
+                              <span className="mt-1 text-[10px] font-extrabold opacity-85">
+                                {item.percent}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 text-[11px] font-bold text-[#57534E]">
+                    <span>
+                      ROOM PIN:{' '}
+                      <span className="font-mono text-xs font-black text-[#1B4332]">
+                        {liveSession.pinCode}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLeftView('qr')}
+                      className="text-[#1B4332] underline underline-offset-2 hover:text-[#143326]"
+                    >
+                      สลับดู QR Code
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Right: Waiting Room / Live Scores + Big Start Button */}
@@ -512,9 +683,11 @@ export default function ScoringLobbyModal({
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                      {attempts.map((att) => {
+                      {displayAttempts.map((att) => {
                         const switches = Number(att.tabSwitches) || 0
                         const isAttLocked = Boolean(att.locked)
+                        const rank = rankByAttemptId.get(att.id) || null
+                        const hasStar = rank !== null && rank <= 5
                         return (
                         <div
                           key={att.id}
@@ -531,20 +704,47 @@ export default function ScoringLobbyModal({
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
-                          {att.studentAvatar ? (
-                            <img
-                              src={att.studentAvatar}
-                              alt={att.studentName}
-                              className="h-10 w-10 shrink-0 rounded-xl border border-[#D6D0C4] bg-white object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1B4332] text-xs font-black text-white">
-                              {(att.studentName || 'U').slice(0, 2)}
-                            </div>
-                          )}
+                          <div className="relative shrink-0">
+                            {att.studentAvatar ? (
+                              <img
+                                src={att.studentAvatar}
+                                alt={att.studentName}
+                                className="h-10 w-10 rounded-xl border border-[#D6D0C4] bg-white object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B4332] text-xs font-black text-white">
+                                {(att.studentName || 'U').slice(0, 2)}
+                              </div>
+                            )}
+                            {rank !== null && (
+                              <span
+                                className={`absolute -left-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-black shadow-xs ${
+                                  rank === 1
+                                    ? 'bg-[#D97706] text-white'
+                                    : rank === 2
+                                    ? 'bg-[#64748B] text-white'
+                                    : rank === 3
+                                    ? 'bg-[#C2410C] text-white'
+                                    : rank <= 5
+                                    ? 'bg-[#1B4332] text-white'
+                                    : 'bg-[#78716C] text-white'
+                                }`}
+                              >
+                                {rank}
+                              </span>
+                            )}
+                          </div>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-extrabold text-[#1C1917]">
-                              {att.studentName}
+                            <div className="flex items-center gap-1">
+                              <span className="truncate text-xs font-extrabold text-[#1C1917]">
+                                {att.studentName}
+                              </span>
+                              {hasStar && (
+                                <Star
+                                  className="h-3.5 w-3.5 shrink-0 fill-[#F59E0B] text-[#D97706]"
+                                  title={`ติดดาวอันดับที่ ${rank}`}
+                                />
+                              )}
                             </div>
                             {switches > 0 && (
                               <div
