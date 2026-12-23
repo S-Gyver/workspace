@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Camera, CheckCircle2, Clock, Dices, KeyRound, Lock, Maximize2, Send, ShieldAlert, Trophy, Unlock } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, Clock, Dices, Download, KeyRound, Lock, Maximize2, RotateCcw, Send, ShieldAlert, Trophy, Unlock, X } from 'lucide-react'
 import { getOrCreateDeviceId } from '../../lib/deviceId'
 import { studentHasDevice } from '../../lib/classroomStore'
 import { convertImageToWebP } from '../../lib/imageUtils'
@@ -12,6 +12,7 @@ import {
   getExamSessionByIdAsync,
   getQuizByIdAsync,
   joinExamSessionAsync,
+  retryExamAttemptAsync,
   submitExamAttemptAsync,
   updateExamAttemptProgressAsync,
 } from '../../lib/quizStore'
@@ -71,6 +72,7 @@ export default function StudentExamPage() {
   const [paper, setPaper] = useState([])
   const [answers, setAnswers] = useState({})
   const [submitting, setSubmitting] = useState(false)
+  const [retrying, setRetrying] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   // Focus Guard (Anti-Cheat)
@@ -174,9 +176,9 @@ export default function StudentExamPage() {
     }
   }, [searchParams, deviceId])
 
-  // Poll session status while joined & not yet submitted
+  // Poll session status & countdown while joined (including result screen so retry knows remaining time)
   useEffect(() => {
-    if (!session?.id || !attempt || attempt.status === 'SUBMITTED' || roomClosed) return
+    if (!session?.id || !attempt || roomClosed) return
     const poll = setInterval(async () => {
       const fresh = await getExamSessionByIdAsync(session.id)
       if (!fresh) {
@@ -616,6 +618,179 @@ export default function StudentExamPage() {
   const mm = String(Math.floor(remainSec / 60)).padStart(2, '0')
   const ss = String(remainSec % 60).padStart(2, '0')
 
+  const canRetry =
+    Boolean(session?.status === 'RUNNING') &&
+    remainSec > 0 &&
+    Boolean(quiz?.questions?.length) &&
+    !autoSubmittedByGuard &&
+    !roomClosed
+
+  const handleRetryExam = async () => {
+    if (!canRetry || !attempt?.id || retrying) return
+    setRetrying(true)
+    try {
+      const nextPaper = buildShuffledPaper(quiz.questions, session.questionCount)
+      await retryExamAttemptAsync(attempt.id, {
+        totalCount: nextPaper.length,
+        focusGuard:
+          tabSwitchesRef.current > 0
+            ? {
+                switches: tabSwitchesRef.current,
+                lastReason: lastViolationReason,
+                locked: false,
+                unlockCode: '',
+                autoSubmitted: false,
+              }
+            : null,
+      })
+      setPaper(nextPaper)
+      paperRef.current = nextPaper
+      setAnswers({})
+      answersRef.current = {}
+      setViolationPopup('')
+      setAttempt((prev) => ({
+        ...prev,
+        status: 'RUNNING',
+        rawScore: 0,
+        rawTotal: nextPaper.length,
+        scaledScore: 0,
+        percent: 0,
+        isPassed: false,
+      }))
+      if (antiCheatMode !== 'off' && supportsFullscreen) {
+        handleRequestFullscreen()
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'ไม่สามารถเริ่มทำใหม่ได้ กรุณาลองอีกครั้ง')
+    } finally {
+      setRetrying(false)
+    }
+  }
+
+  const handleSaveResultImage = () => {
+    if (!attempt || !session) return
+    const W = 720
+    const H = 820
+    const canvas = document.createElement('canvas')
+    canvas.width = W
+    canvas.height = H
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const drawRoundRect = (x, y, w, h, r) => {
+      ctx.beginPath()
+      ctx.moveTo(x + r, y)
+      ctx.arcTo(x + w, y, x + w, y + h, r)
+      ctx.arcTo(x + w, y + h, x, y + h, r)
+      ctx.arcTo(x, y + h, x, y, r)
+      ctx.arcTo(x, y, x + w, y, r)
+      ctx.closePath()
+    }
+
+    // Background Warm Paper
+    ctx.fillStyle = '#F7F5F0'
+    ctx.fillRect(0, 0, W, H)
+
+    // Main Card
+    drawRoundRect(40, 40, W - 80, H - 80, 32)
+    ctx.fillStyle = '#FFFDF9'
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#D6D0C4'
+    ctx.stroke()
+
+    // Top Badge
+    drawRoundRect(W / 2 - 120, 82, 240, 42, 21)
+    ctx.fillStyle = '#E6F0EA'
+    ctx.fill()
+    ctx.fillStyle = '#1B4332'
+    ctx.font = 'bold 20px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(`PIN ${session.pinCode} • ผลคะแนน`, W / 2, 110)
+
+    // Title
+    ctx.fillStyle = '#1C1917'
+    ctx.font = 'bold 34px sans-serif'
+    ctx.fillText('ส่งคำตอบเรียบร้อยแล้ว!', W / 2, 186)
+
+    // Student & Quiz
+    ctx.fillStyle = '#57534E'
+    ctx.font = 'bold 24px sans-serif'
+    ctx.fillText(`${attempt.studentName || 'ผู้เข้าร่วม'} • ${session.title || ''}`, W / 2, 232)
+
+    // Score Box
+    drawRoundRect(96, 280, W - 192, 310, 28)
+    ctx.fillStyle = '#F7F5F0'
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#E2DDD2'
+    ctx.stroke()
+
+    // Big Score
+    ctx.fillStyle = '#1B4332'
+    ctx.font = 'bold 92px monospace'
+    ctx.fillText(`${attempt.scaledScore} / ${session.maxScore}`, W / 2, 405)
+
+    // Raw Score
+    ctx.fillStyle = '#57534E'
+    ctx.font = 'bold 26px sans-serif'
+    ctx.fillText(
+      `ตอบถูก ${attempt.rawScore} / ${attempt.rawTotal} ข้อ (${attempt.percent}%)`,
+      W / 2,
+      468
+    )
+
+    // Pass/Fail Pill
+    const passed = Boolean(attempt.isPassed)
+    drawRoundRect(W / 2 - 110, 502, 220, 50, 25)
+    ctx.fillStyle = passed ? '#E6F0EA' : '#FEE2E2'
+    ctx.fill()
+    ctx.fillStyle = passed ? '#1B4332' : '#991B1B'
+    ctx.font = 'bold 24px sans-serif'
+    ctx.fillText(passed ? '✓ ผ่านเกณฑ์' : '✕ ไม่ผ่านเกณฑ์', W / 2, 535)
+
+    // Timestamp footer
+    const nowText = new Date().toLocaleString('th-TH', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
+    ctx.fillStyle = '#78716C'
+    ctx.font = '20px sans-serif'
+    ctx.fillText(`บันทึกผลเมื่อ ${nowText}`, W / 2, 655)
+    ctx.fillStyle = '#A8A29E'
+    ctx.font = '18px sans-serif'
+    ctx.fillText('Gyver Workspace', W / 2, 700)
+
+    const link = document.createElement('a')
+    const safeName = String(attempt.studentName || 'result').replace(/[^\wก-๙-]+/g, '_')
+    link.download = `score-${safeName}-${session.pinCode || 'quiz'}.png`
+    link.href = canvas.toDataURL('image/png')
+    link.click()
+  }
+
+  const handleCloseResult = () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      ;(document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {})
+    }
+    setRoomClosed(false)
+    setAutoSubmittedByGuard(false)
+    setIsLocked(false)
+    isLockedRef.current = false
+    setUnlockCode('')
+    unlockCodeRef.current = ''
+    setTabSwitches(0)
+    tabSwitchesRef.current = 0
+    setViolationPopup('')
+    setSession(null)
+    setAttempt(null)
+    setPaper([])
+    paperRef.current = []
+    setAnswers({})
+    answersRef.current = {}
+    setPinInput('')
+    setSearchParams({})
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F5F0] px-4 py-6 text-[#1C1917]">
       <div className="mx-auto max-w-2xl space-y-4">
@@ -815,6 +990,43 @@ export default function StudentExamPage() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   {attempt.isPassed ? 'ผ่านเกณฑ์' : 'ไม่ผ่านเกณฑ์'}
                 </div>
+              </div>
+
+              {canRetry && (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E7D39F] bg-[#FEF3C7] px-3 py-1 font-mono text-xs font-bold text-[#92400E]">
+                  <Clock className="h-3.5 w-3.5" />
+                  เหลือเวลาในรอบนี้ {mm}:{ss}
+                </div>
+              )}
+
+              <div className="mx-auto flex max-w-sm flex-wrap items-center justify-center gap-2 pt-2">
+                {canRetry && (
+                  <button
+                    type="button"
+                    disabled={retrying}
+                    onClick={handleRetryExam}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2.5 text-xs font-extrabold text-[#FFFDF9] shadow-xs transition hover:bg-[#143326] disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {retrying ? 'กำลังสุ่มชุดใหม่...' : 'ทำใหม่ (ชุดใหม่)'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSaveResultImage}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-4 py-2.5 text-xs font-bold text-[#1C1917] transition hover:border-[#1B4332] hover:bg-white"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#1B4332]" />
+                  บันทึกรูปคะแนน
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCloseResult}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D6D0C4] bg-white px-4 py-2.5 text-xs font-bold text-[#57534E] transition hover:border-[#991B1B] hover:text-[#991B1B]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  ปิด
+                </button>
               </div>
             </div>
           ) : roomClosed ? (

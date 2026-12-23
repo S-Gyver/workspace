@@ -592,6 +592,28 @@ export async function submitExamAttemptAsync(
   return data
 }
 
+export async function retryExamAttemptAsync(attemptId, { totalCount, focusGuard = null }) {
+  const sb = ensureSupabase()
+  const { data, error } = await sb
+    .from('exam_attempts')
+    .update({
+      status: 'RUNNING',
+      raw_score: 0,
+      raw_total: Number(totalCount) || 0,
+      scaled_score: 0,
+      percent: 0,
+      is_passed: false,
+      submitted_at: null,
+      answers: mergeFocusGuardIntoAnswers([], focusGuard),
+    })
+    .eq('id', attemptId)
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return data
+}
+
 export async function clearSessionAttemptsAsync(sessionId) {
   const sb = ensureSupabase()
   const { error } = await sb.from('exam_attempts').delete().eq('session_id', sessionId)
