@@ -171,7 +171,7 @@ export async function deleteQuizAsync(quizId) {
 // ====================================================
 // Per-Classroom Scoring Sessions (exam_sessions)
 // ====================================================
-const AC_TAG_RE = /\s*\[\[ac:(off|warn|strict3)\]\]\s*$/
+const AC_TAG_RE = /\s*\[\[ac:(off|lock|warn|strict3)\]\]\s*$/
 
 export function decodeSessionTitle(rawTitle) {
   const str = String(rawTitle || '').trim()
@@ -190,7 +190,7 @@ export function decodeSessionTitle(rawTitle) {
 
 export function encodeSessionTitle(cleanTitle, antiCheatMode = 'off') {
   const base = String(cleanTitle || '').replace(AC_TAG_RE, '').trim() || 'ชุดเก็บคะแนน'
-  if (antiCheatMode === 'warn' || antiCheatMode === 'strict3') {
+  if (antiCheatMode === 'lock' || antiCheatMode === 'warn' || antiCheatMode === 'strict3') {
     return `${base} [[ac:${antiCheatMode}]]`
   }
   return base
@@ -211,6 +211,8 @@ function extractFocusGuardFromAnswers(rawAnswers) {
     answeredCount: realCount,
     tabSwitches: Number(meta?.switches) || 0,
     lastViolationReason: meta?.lastReason || '',
+    locked: Boolean(meta?.locked),
+    unlockCode: String(meta?.unlockCode || ''),
     autoSubmitted: Boolean(meta?.autoSubmitted),
   }
 }
@@ -219,11 +221,16 @@ function mergeFocusGuardIntoAnswers(answersArray, focusGuard) {
   const clean = (Array.isArray(answersArray) ? answersArray : []).filter(
     (item) => !(item && item.__meta === 'focus_guard')
   )
-  if (focusGuard && (Number(focusGuard.switches) > 0 || focusGuard.autoSubmitted)) {
+  if (
+    focusGuard &&
+    (Number(focusGuard.switches) > 0 || focusGuard.locked || focusGuard.autoSubmitted)
+  ) {
     clean.push({
       __meta: 'focus_guard',
       switches: Number(focusGuard.switches) || 0,
       lastReason: String(focusGuard.lastReason || ''),
+      locked: Boolean(focusGuard.locked),
+      unlockCode: String(focusGuard.unlockCode || ''),
       autoSubmitted: Boolean(focusGuard.autoSubmitted),
       updatedAt: new Date().toISOString(),
     })
@@ -268,7 +275,7 @@ export async function createClassroomSessionAsync({
   timeMinutes = 15,
   passingPercent = 70,
   maxScore = 10,
-  antiCheatMode = 'warn',
+  antiCheatMode = 'lock',
 }) {
   const sb = ensureSupabase()
   let lastError = null
@@ -463,6 +470,8 @@ export async function fetchSessionAttemptsAsync(sessionId) {
       answeredCount: fg.answeredCount,
       tabSwitches: fg.tabSwitches,
       lastViolationReason: fg.lastViolationReason,
+      locked: fg.locked,
+      unlockCode: fg.unlockCode,
       autoSubmitted: fg.autoSubmitted,
       scaledScore: Number(row.scaled_score) || 0,
       percent: Number(row.percent) || 0,
@@ -484,6 +493,7 @@ export async function joinExamSessionAsync({ sessionId, studentId = null, studen
       .eq('student_id', studentId)
       .maybeSingle()
     if (existing) {
+      const fg = extractFocusGuardFromAnswers(existing.answers)
       return {
         ok: true,
         attempt: {
@@ -498,6 +508,10 @@ export async function joinExamSessionAsync({ sessionId, studentId = null, studen
           scaledScore: Number(existing.scaled_score) || 0,
           percent: Number(existing.percent) || 0,
           isPassed: Boolean(existing.is_passed),
+          tabSwitches: fg.tabSwitches,
+          lastViolationReason: fg.lastViolationReason,
+          locked: fg.locked,
+          unlockCode: fg.unlockCode,
         },
       }
     }
@@ -582,6 +596,43 @@ export async function clearSessionAttemptsAsync(sessionId) {
   const sb = ensureSupabase()
   const { error } = await sb.from('exam_attempts').delete().eq('session_id', sessionId)
   if (error) throw error
+}
+
+export async function getExamAttemptFocusGuardAsync(attemptId) {
+  if (!supabase || !attemptId) return null
+  const { data, error } = await supabase
+    .from('exam_attempts')
+    .select('status, answers')
+    .eq('id', attemptId)
+    .maybeSingle()
+  if (error || !data) return null
+  return {
+    status: data.status,
+    ...extractFocusGuardFromAnswers(data.answers),
+  }
+}
+
+export async function unlockExamAttemptAsync(attemptId) {
+  const sb = ensureSupabase()
+  const { data, error } = await sb
+    .from('exam_attempts')
+    .select('answers')
+    .eq('id', attemptId)
+    .maybeSingle()
+  if (error) throw error
+  const fg = extractFocusGuardFromAnswers(data?.answers)
+  const nextAnswers = mergeFocusGuardIntoAnswers(data?.answers, {
+    switches: fg.tabSwitches,
+    lastReason: fg.lastViolationReason,
+    locked: false,
+    unlockCode: '',
+    autoSubmitted: fg.autoSubmitted,
+  })
+  const { error: upErr } = await sb
+    .from('exam_attempts')
+    .update({ answers: nextAnswers })
+    .eq('id', attemptId)
+  if (upErr) throw upErr
 }
 
 /**

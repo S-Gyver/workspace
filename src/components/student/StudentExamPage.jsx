@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Camera, CheckCircle2, Clock, Dices, Lock, Maximize2, Send, ShieldAlert, Trophy } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, Clock, Dices, KeyRound, Lock, Maximize2, Send, ShieldAlert, Trophy, Unlock } from 'lucide-react'
 import { getOrCreateDeviceId } from '../../lib/deviceId'
 import { studentHasDevice } from '../../lib/classroomStore'
 import { convertImageToWebP } from '../../lib/imageUtils'
@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import {
   fetchSessionAttemptsAsync,
   findExamSessionByPinAsync,
+  getExamAttemptFocusGuardAsync,
   getExamSessionByIdAsync,
   getQuizByIdAsync,
   joinExamSessionAsync,
@@ -77,12 +78,18 @@ export default function StudentExamPage() {
   const [lastViolationReason, setLastViolationReason] = useState('')
   const [violationPopup, setViolationPopup] = useState('')
   const [autoSubmittedByGuard, setAutoSubmittedByGuard] = useState(false)
+  const [isLocked, setIsLocked] = useState(false)
+  const [unlockCode, setUnlockCode] = useState('')
+  const [unlockPinInput, setUnlockPinInput] = useState('')
+  const [unlockError, setUnlockError] = useState('')
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [fullscreenError, setFullscreenError] = useState('')
   const hasEnteredFullscreenRef = useRef(false)
   const answersRef = useRef({})
   const paperRef = useRef([])
   const tabSwitchesRef = useRef(0)
+  const isLockedRef = useRef(false)
+  const unlockCodeRef = useRef('')
   const lastViolationMsRef = useRef(0)
   const submittingRef = useRef(false)
 
@@ -103,6 +110,14 @@ export default function StudentExamPage() {
   useEffect(() => {
     tabSwitchesRef.current = tabSwitches
   }, [tabSwitches])
+
+  useEffect(() => {
+    isLockedRef.current = isLocked
+  }, [isLocked])
+
+  useEffect(() => {
+    unlockCodeRef.current = unlockCode
+  }, [unlockCode])
 
   // Load session from ?pin=
   useEffect(() => {
@@ -249,6 +264,19 @@ export default function StudentExamPage() {
       return
     }
     setAttempt(res.attempt)
+    if (res.attempt?.tabSwitches) {
+      setTabSwitches(res.attempt.tabSwitches)
+      tabSwitchesRef.current = res.attempt.tabSwitches
+    }
+    if (res.attempt?.lastViolationReason) {
+      setLastViolationReason(res.attempt.lastViolationReason)
+    }
+    if (res.attempt?.locked) {
+      setIsLocked(true)
+      isLockedRef.current = true
+      setUnlockCode(res.attempt.unlockCode || '')
+      unlockCodeRef.current = res.attempt.unlockCode || ''
+    }
   }
 
   const handlePickAnswer = (qIdx, cIdx) => {
@@ -376,6 +404,29 @@ export default function StudentExamPage() {
 
       if (antiCheatMode === 'strict3' && nextCount >= 3) {
         handleSubmitExam({ switches: nextCount, lastReason: reason, autoSubmitted: true })
+      } else if (antiCheatMode === 'lock') {
+        // สุ่มรหัสปลดล็อก 4 หลักใหม่ (ถ้าย้งไม่ได้ล็อกอยู่ เพื่อไม่ให้รหัสเปลี่ยนระหว่างผู้จัดห้องอ่านให้ฟัง)
+        const nextCode =
+          isLockedRef.current && unlockCodeRef.current
+            ? unlockCodeRef.current
+            : String(Math.floor(1000 + Math.random() * 9000))
+        isLockedRef.current = true
+        unlockCodeRef.current = nextCode
+        setIsLocked(true)
+        setUnlockCode(nextCode)
+        setUnlockError('')
+
+        updateExamAttemptProgressAsync(attempt.id, {
+          totalCount: paperRef.current.length,
+          answers: progressRows,
+          focusGuard: {
+            switches: nextCount,
+            lastReason: reason,
+            locked: true,
+            unlockCode: nextCode,
+            autoSubmitted: false,
+          },
+        }).catch(() => {})
       } else {
         updateExamAttemptProgressAsync(attempt.id, {
           totalCount: paperRef.current.length,
@@ -383,6 +434,8 @@ export default function StudentExamPage() {
           focusGuard: {
             switches: nextCount,
             lastReason: reason,
+            locked: false,
+            unlockCode: '',
             autoSubmitted: false,
           },
         }).catch(() => {})
@@ -495,8 +548,65 @@ export default function StudentExamPage() {
     }
   }
 
+  // ระหว่างที่หน้าจอถูกล็อก คอยเช็กทุก 2 วินาทีว่าผู้จัดห้องกดปุ่ม "ปลดล็อก" จากหน้า Lobby ให้หรือยัง
+  useEffect(() => {
+    if (!isLocked || !attempt?.id) return
+    const pollUnlock = setInterval(async () => {
+      const fg = await getExamAttemptFocusGuardAsync(attempt.id)
+      if (fg && !fg.locked) {
+        isLockedRef.current = false
+        unlockCodeRef.current = ''
+        setIsLocked(false)
+        setUnlockCode('')
+        setUnlockPinInput('')
+        setUnlockError('')
+      }
+    }, 2000)
+    return () => clearInterval(pollUnlock)
+  }, [isLocked, attempt?.id])
+
+  const handleSubmitUnlockPin = async (e) => {
+    e.preventDefault()
+    const typed = unlockPinInput.trim()
+    if (!typed) {
+      setUnlockError('กรุณากรอกรหัสปลดล็อก 4 หลัก')
+      return
+    }
+    if (typed !== unlockCodeRef.current) {
+      setUnlockError('รหัสปลดล็อกไม่ถูกต้อง กรุณาตรวจสอบกับผู้จัดห้อง')
+      return
+    }
+    isLockedRef.current = false
+    unlockCodeRef.current = ''
+    setIsLocked(false)
+    setUnlockCode('')
+    setUnlockPinInput('')
+    setUnlockError('')
+
+    const progressRows = Object.entries(answersRef.current).map(([idx, picked]) => ({
+      questionId: paperRef.current[Number(idx)]?.id || idx,
+      picked,
+    }))
+    updateExamAttemptProgressAsync(attempt.id, {
+      totalCount: paperRef.current.length,
+      answers: progressRows,
+      focusGuard: {
+        switches: tabSwitchesRef.current,
+        lastReason: lastViolationReason,
+        locked: false,
+        unlockCode: '',
+        autoSubmitted: false,
+      },
+    }).catch(() => {})
+
+    // พยายามกลับเข้า Fullscreen ทันทีหลังปลดล็อก
+    if (supportsFullscreen) {
+      handleRequestFullscreen()
+    }
+  }
+
   const mustEnterFullscreen =
-    isExamActive && antiCheatMode !== 'off' && supportsFullscreen && !isFullscreen
+    isExamActive && antiCheatMode !== 'off' && supportsFullscreen && !isFullscreen && !isLocked
 
   const endMs =
     session?.status === 'RUNNING' && session?.startedAt
@@ -755,7 +865,9 @@ export default function StudentExamPage() {
                     <ShieldAlert className="h-4 w-4 shrink-0" />
                     <span>
                       ห้องนี้เปิดโหมดกันสลับจอ
-                      {antiCheatMode === 'strict3'
+                      {antiCheatMode === 'lock'
+                        ? ' (หากสลับแท็บหรือออกจากเต็มจอ หน้าจอจะถูกล็อกทันที ต้องใช้รหัสปลดล็อกจากผู้จัดห้อง)'
+                        : antiCheatMode === 'strict3'
                         ? ' (สลับจอครบ 3 ครั้ง ระบบจะส่งคำตอบอัตโนมัติทันที)'
                         : ' (หากสลับแท็บ/ออกนอกหน้าจอ ระบบจะแจ้งเตือนบนหน้าจอผู้จัดห้อง)'}
                     </span>
@@ -814,7 +926,9 @@ export default function StudentExamPage() {
                       )}
                       <span>
                         {violationPopup ||
-                          (antiCheatMode === 'strict3'
+                          (antiCheatMode === 'lock'
+                            ? 'โหมดล็อกหน้าจอเปิดอยู่ — หากสลับแท็บหรือออกนอกเต็มจอ หน้าจอจะถูกล็อกทันที'
+                            : antiCheatMode === 'strict3'
                             ? 'โหมดกันสลับจอเปิดอยู่ — ห้ามสลับแท็บหรือออกนอกหน้าจอ (ครบ 3 ครั้งส่งอัตโนมัติ)'
                             : 'โหมดกันสลับจอเปิดอยู่ — ห้ามสลับแท็บ ย่อจอ หรือคัดลอกโจทย์')}
                       </span>
@@ -876,6 +990,63 @@ export default function StudentExamPage() {
           )}
         </div>
       </div>
+
+      {/* Lock Screen Overlay (โหมดล็อกหน้าจอ: ต้องใช้รหัส 4 หลักจากหน้า Lobby หรือรอผู้จัดห้องกดปลดล็อก) */}
+      {isExamActive && isLocked && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1C1917]/95 p-4 backdrop-blur-md">
+          <form
+            onSubmit={handleSubmitUnlockPin}
+            className="w-full max-w-md space-y-5 rounded-2xl border-2 border-[#DC2626] bg-[#FFFDF9] p-6 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FEE2E2] text-[#991B1B]">
+              <Lock className="h-8 w-8" />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#991B1B] px-3 py-0.5 text-[11px] font-extrabold text-white">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                ถูกล็อกหน้าจอ (ครั้งที่ {tabSwitches})
+              </div>
+              <h2 className="text-xl font-extrabold text-[#991B1B]">หน้าจอถูกล็อกชั่วคราว!</h2>
+              <p className="text-xs leading-relaxed text-[#57534E]">
+                ตรวจพบ: <span className="font-bold text-[#1C1917]">{lastViolationReason || 'ออกนอกหน้าทำข้อสอบ'}</span>
+                <br />
+                กรุณาแจ้งผู้จัดห้องเพื่อขอ <b>รหัสปลดล็อก 4 หลัก</b> หรือรอผู้จัดห้องกดปลดล็อกให้จากหน้าจอ Lobby
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#57534E]">
+                <KeyRound className="h-3.5 w-3.5 text-[#1B4332]" />
+                กรอกรหัสปลดล็อก 4 หลัก
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={unlockPinInput}
+                onChange={(e) => {
+                  setUnlockPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                  setUnlockError('')
+                }}
+                placeholder="• • • •"
+                className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] py-3 text-center font-mono text-3xl font-black tracking-[0.4em] text-[#1C1917] outline-none focus:border-[#1B4332] focus:bg-white"
+              />
+              {unlockError && (
+                <div className="text-xs font-bold text-[#991B1B]">{unlockError}</div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3.5 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326]"
+            >
+              <Unlock className="h-4 w-4" />
+              ปลดล็อก &amp; กลับเข้าทำต่อ
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Forced Fullscreen Gate Overlay (บังโจทย์จนกว่าจะเข้าโหมดเต็มจอ) */}
       {mustEnterFullscreen && (

@@ -6,6 +6,8 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  KeyRound,
+  Lock,
   Play,
   Plus,
   QrCode,
@@ -16,6 +18,7 @@ import {
   ShieldAlert,
   Square,
   Trash2,
+  Unlock,
   Users,
   X,
 } from 'lucide-react'
@@ -27,6 +30,7 @@ import {
   generateShareCode,
   getQuizByIdAsync,
   setExamSessionStatusAsync,
+  unlockExamAttemptAsync,
   updateClassroomSessionAsync,
 } from '../../lib/quizStore'
 
@@ -50,7 +54,7 @@ export default function ScoringLobbyModal({
   const [timeMins, setTimeMins] = useState(session.timeMinutes || 15)
   const [maxScore, setMaxScore] = useState(session.maxScore || 10)
   const [passingPct, setPassingPct] = useState(session.passingPercent || 70)
-  const [antiCheatMode, setAntiCheatMode] = useState(session.antiCheatMode || 'warn')
+  const [antiCheatMode, setAntiCheatMode] = useState(session.antiCheatMode || 'lock')
 
   useEffect(() => {
     setLiveSession(session)
@@ -58,7 +62,7 @@ export default function ScoringLobbyModal({
     setTimeMins(session.timeMinutes || 15)
     setMaxScore(session.maxScore || 10)
     setPassingPct(session.passingPercent || 70)
-    setAntiCheatMode(session.antiCheatMode || 'warn')
+    setAntiCheatMode(session.antiCheatMode || 'lock')
   }, [session])
 
   useEffect(() => {
@@ -209,6 +213,20 @@ export default function ScoringLobbyModal({
     onToast?.(`เปลี่ยน PIN ใหม่เป็น ${nextPin} แล้ว`)
   }
 
+  const handleUnlockParticipant = async (att) => {
+    try {
+      await unlockExamAttemptAsync(att.id)
+      setAttempts((prev) =>
+        prev.map((item) =>
+          item.id === att.id ? { ...item, locked: false, unlockCode: '' } : item
+        )
+      )
+      onToast?.(`ปลดล็อกหน้าจอให้ ${att.studentName} เรียบร้อยแล้ว`)
+    } catch (err) {
+      onToast?.(err?.message || 'ปลดล็อกไม่สำเร็จ')
+    }
+  }
+
   // Countdown when RUNNING
   const endMs =
     liveSession.status === 'RUNNING' && liveSession.startedAt
@@ -219,6 +237,7 @@ export default function ScoringLobbyModal({
   const ss = String(remainSec % 60).padStart(2, '0')
 
   const submittedCount = attempts.filter((a) => a.status === 'SUBMITTED').length
+  const lockedCount = attempts.filter((a) => a.locked).length
   const flaggedCount = attempts.filter((a) => (a.tabSwitches || 0) > 0).length
 
   return (
@@ -384,6 +403,7 @@ export default function ScoringLobbyModal({
                   className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-extrabold outline-none focus:border-[#1B4332] disabled:opacity-60"
                 >
                   <option value="off">ปิด (เล่นทั่วไป)</option>
+                  <option value="lock">ล็อกหน้าจอ (ใช้รหัสปลดจาก Lobby)</option>
                   <option value="warn">เตือน + โชว์บน Lobby</option>
                   <option value="strict3">ครบ 3 ครั้ง ส่งอัตโนมัติ</option>
                 </select>
@@ -463,7 +483,13 @@ export default function ScoringLobbyModal({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {flaggedCount > 0 && (
+                    {lockedCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#991B1B] px-2.5 py-0.5 text-[11px] font-extrabold text-white animate-pulse">
+                        <Lock className="h-3 w-3" />
+                        ถูกล็อก {lockedCount} คน
+                      </span>
+                    )}
+                    {flaggedCount > 0 && lockedCount === 0 && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-[#EAB8B8] bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#991B1B]">
                         <AlertTriangle className="h-3 w-3" />
                         พบสลับจอ {flaggedCount} คน
@@ -488,12 +514,13 @@ export default function ScoringLobbyModal({
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                       {attempts.map((att) => {
                         const switches = Number(att.tabSwitches) || 0
+                        const isAttLocked = Boolean(att.locked)
                         return (
                         <div
                           key={att.id}
-                          className={`flex items-center gap-2.5 rounded-xl border p-2.5 ${
-                            switches >= 3 || att.autoSubmitted
-                              ? 'border-[#DC2626] bg-[#FEE2E2]/70 ring-1 ring-[#DC2626]/30'
+                          className={`flex flex-col gap-2 rounded-xl border p-2.5 ${
+                            isAttLocked || switches >= 3 || att.autoSubmitted
+                              ? 'border-[#DC2626] bg-[#FEE2E2]/75 ring-1 ring-[#DC2626]/30'
                               : switches > 0
                               ? 'border-[#F59E0B] bg-[#FEF3C7]/60'
                               : att.status === 'SUBMITTED'
@@ -503,6 +530,7 @@ export default function ScoringLobbyModal({
                               : 'border-[#E2DDD2] bg-[#F7F5F0]'
                           }`}
                         >
+                          <div className="flex items-center gap-2.5">
                           {att.studentAvatar ? (
                             <img
                               src={att.studentAvatar}
@@ -522,14 +550,20 @@ export default function ScoringLobbyModal({
                               <div
                                 title={att.lastViolationReason || 'ตรวจพบการสลับหน้าจอ'}
                                 className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                                  switches >= 3 || att.autoSubmitted
+                                  isAttLocked || switches >= 3 || att.autoSubmitted
                                     ? 'bg-[#991B1B] text-white'
                                     : 'bg-[#D97706] text-white'
                                 }`}
                               >
-                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                {isAttLocked ? (
+                                  <Lock className="h-2.5 w-2.5 shrink-0" />
+                                ) : (
+                                  <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                )}
                                 <span>
-                                  สลับจอ {switches} ครั้ง{att.autoSubmitted ? ' • ล็อกส่งแล้ว' : ''}
+                                  {isAttLocked
+                                    ? `ถูกล็อก (${switches} ครั้ง)`
+                                    : `สลับจอ ${switches} ครั้ง${att.autoSubmitted ? ' • ล็อกส่งแล้ว' : ''}`}
                                 </span>
                               </div>
                             )}
@@ -570,6 +604,28 @@ export default function ScoringLobbyModal({
                               </div>
                             )}
                           </div>
+                          </div>
+
+                          {isAttLocked && (
+                            <div className="flex items-center justify-between gap-1.5 rounded-lg border border-[#EAB8B8] bg-white px-2 py-1.5">
+                              <div className="flex items-center gap-1 text-[10px] font-bold text-[#991B1B]">
+                                <KeyRound className="h-3 w-3 shrink-0" />
+                                <span>รหัสปลด:</span>
+                                <span className="font-mono text-xs font-black tracking-wider text-[#1C1917]">
+                                  {att.unlockCode || '----'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleUnlockParticipant(att)}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#1B4332] px-2 py-1 text-[10px] font-extrabold text-white transition hover:bg-[#143326]"
+                                title="ปลดล็อกหน้าจอให้ทันที"
+                              >
+                                <Unlock className="h-2.5 w-2.5" />
+                                ปลดล็อก
+                              </button>
+                            </div>
+                          )}
                         </div>
                         )
                       })}
