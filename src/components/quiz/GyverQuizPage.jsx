@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  cleanupStaleQuickPlaySessionsAsync,
   cloneQuizToMyBankAsync,
   createClassroomSessionAsync,
   createQuizAsync,
@@ -129,6 +130,9 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
         })
         setMyQuizzes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)))
       }
+
+      // กวาดล้างห้องเล่นสดเก่าที่ถูกปิดแท็บทิ้งไว้เกิน 24 ชม. อัตโนมัติ
+      cleanupStaleQuickPlaySessionsAsync(24).catch(() => {})
 
       const session = await createClassroomSessionAsync({
         classroomId: null,

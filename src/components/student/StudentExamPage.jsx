@@ -54,6 +54,7 @@ export default function StudentExamPage() {
   const [takenStudentIds, setTakenStudentIds] = useState(new Set())
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [roomClosed, setRoomClosed] = useState(false)
 
   // Identity / Attempt
   const [selectedStudentId, setSelectedStudentId] = useState('')
@@ -78,6 +79,7 @@ export default function StudentExamPage() {
     let active = true
     setLoading(true)
     setErrorMsg('')
+    setRoomClosed(false)
     findExamSessionByPinAsync(pin)
       .then(async (ses) => {
         if (!active) return
@@ -127,17 +129,21 @@ export default function StudentExamPage() {
 
   // Poll session status while joined & not yet submitted
   useEffect(() => {
-    if (!session?.id || !attempt || attempt.status === 'SUBMITTED') return
+    if (!session?.id || !attempt || attempt.status === 'SUBMITTED' || roomClosed) return
     const poll = setInterval(async () => {
       const fresh = await getExamSessionByIdAsync(session.id)
-      if (fresh) setSession(fresh)
+      if (!fresh) {
+        setRoomClosed(true)
+        return
+      }
+      setSession(fresh)
     }, 2000)
     const tick = setInterval(() => setNowMs(Date.now()), 1000)
     return () => {
       clearInterval(poll)
       clearInterval(tick)
     }
-  }, [session?.id, attempt])
+  }, [session?.id, attempt, roomClosed])
 
   // Build shuffled paper as soon as session turns RUNNING
   useEffect(() => {
@@ -469,6 +475,28 @@ export default function StudentExamPage() {
                   {attempt.isPassed ? 'ผ่านเกณฑ์' : 'ไม่ผ่านเกณฑ์'}
                 </div>
               </div>
+            </div>
+          ) : roomClosed ? (
+            <div className="space-y-4 py-10 text-center">
+              <h2 className="text-lg font-extrabold text-[#991B1B]">ห้องนี้ถูกปิดไปแล้ว</h2>
+              <p className="text-xs text-[#78716C]">
+                ผู้จัดห้องได้ปิดห้องและจบการเล่นรอบนี้เรียบร้อยแล้ว
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoomClosed(false)
+                  setSession(null)
+                  setAttempt(null)
+                  setPaper([])
+                  setAnswers({})
+                  setPinInput('')
+                  setSearchParams({})
+                }}
+                className="rounded-xl bg-[#1B4332] px-5 py-2.5 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#143326]"
+              >
+                กรอกรหัส PIN ห้องใหม่
+              </button>
             </div>
           ) : session.status === 'WAITING' ? (
             /* STEP 2: WAITING ROOM */

@@ -13,12 +13,14 @@ import {
   RotateCcw,
   Settings,
   Square,
+  Trash2,
   Users,
   X,
 } from 'lucide-react'
 import {
   clearSessionAttemptsAsync,
   createClassroomSessionAsync,
+  deleteClassroomSessionAsync,
   fetchSessionAttemptsAsync,
   generateShareCode,
   getQuizByIdAsync,
@@ -74,6 +76,7 @@ export default function ScoringLobbyModal({
     }
   }, [session?.id])
 
+  const isQuickPlay = !classroom?.id
   const totalBankQuestions = quizInfo?.questions?.length || qCount
   const examUrl = `${window.location.origin}${window.location.pathname}#/exam?pin=${encodeURIComponent(
     liveSession.pinCode
@@ -111,11 +114,39 @@ export default function ScoringLobbyModal({
       const updated = await setExamSessionStatusAsync(liveSession.id, 'FINISHED')
       setLiveSession(updated)
       onSessionUpdated?.(updated)
-      onToast?.('ปิดรับคำตอบเรียบร้อยแล้ว สามารถ Import คะแนนเข้าสมุดคะแนนได้เลย')
+      onToast?.(
+        isQuickPlay
+          ? 'ปิดรับคำตอบและสรุปผลแล้ว (เมื่อปิดหน้าต่างนี้ ข้อมูลห้องจะถูกลบอัตโนมัติ)'
+          : 'ปิดรับคำตอบเรียบร้อยแล้ว สามารถ Import คะแนนเข้าสมุดคะแนนได้เลย'
+      )
     } catch (err) {
       onToast?.(err?.message || 'ปิดรอบไม่สำเร็จ')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const handleCloseModal = async () => {
+    if (!isQuickPlay) {
+      onClose?.()
+      return
+    }
+    // โหมดเล่นสด (ไม่เก็บคะแนน): ลบ session + attempts ออกจากฐานข้อมูลทันทีเพื่อไม่ให้ค้างขยะ
+    if (attempts.length > 0 || liveSession.status === 'RUNNING') {
+      const ok = await uiConfirm(
+        'ปิดห้องเล่นสดนี้หรือไม่? ระบบจะลบห้องและข้อมูลผู้เล่นรอบนี้ออกจากฐานข้อมูลทั้งหมด'
+      )
+      if (!ok) return
+    }
+    setBusy(true)
+    try {
+      await deleteClassroomSessionAsync(liveSession.id)
+      onToast?.('ปิดห้องและล้างข้อมูลชั่วคราวออกจากระบบแล้ว')
+    } catch (err) {
+      onToast?.(err?.message || 'ลบข้อมูลห้องไม่สำเร็จ')
+    } finally {
+      setBusy(false)
+      onClose?.()
     }
   }
 
@@ -210,7 +241,7 @@ export default function ScoringLobbyModal({
             <span className="text-xs font-semibold text-[#78716C]">
               {classroom?.name
                 ? `• ห้อง ${classroom.name}${classroom.gradeLevel ? ` (${classroom.gradeLevel})` : ''}`
-                : '• โหมดเล่นสด (ไม่เก็บคะแนน)'}
+                : '• โหมดเล่นสด (ลบข้อมูลอัตโนมัติเมื่อปิดห้อง)'}
             </span>
           </div>
 
@@ -223,8 +254,10 @@ export default function ScoringLobbyModal({
             )}
             <button
               type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917]"
+              disabled={busy}
+              onClick={handleCloseModal}
+              title={isQuickPlay ? 'ปิดห้องและล้างข้อมูลชั่วคราว' : 'ปิดหน้าต่าง (เก็บคะแนนไว้ในห้องเรียน)'}
+              className="rounded-lg p-1.5 text-[#78716C] hover:bg-[#EFECE4] hover:text-[#1C1917] disabled:opacity-50"
             >
               <X className="h-5 w-5" />
             </button>
@@ -514,27 +547,50 @@ export default function ScoringLobbyModal({
                 )}
 
                 {liveSession.status === 'FINISHED' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleCreateNextRound}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326] disabled:opacity-50"
-                    >
-                      <Plus className="h-4 w-4" />
-                      เปิดเก็บคะแนนครั้งที่ {nextRoundNum} (เก็บคะแนนเดิมไว้)
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleResetRound}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-4 py-3 text-xs font-bold text-[#57534E] transition hover:border-[#991B1B] hover:text-[#991B1B] disabled:opacity-50"
-                      title="ล้างคะแนนรอบนี้แล้วเริ่มใหม่"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      ล้างรอบนี้
-                    </button>
-                  </>
+                  isQuickPlay ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleResetRound}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326] disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        เล่นรอบใหม่ (ล้างผู้เล่นเดิม)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleCloseModal}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-4 py-3 text-xs font-extrabold text-[#991B1B] transition hover:bg-[#FECACA] disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        ปิดห้อง &amp; ล้างข้อมูล
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleCreateNextRound}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326] disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4" />
+                        เปิดเก็บคะแนนครั้งที่ {nextRoundNum} (เก็บคะแนนเดิมไว้)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleResetRound}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-4 py-3 text-xs font-bold text-[#57534E] transition hover:border-[#991B1B] hover:text-[#991B1B] disabled:opacity-50"
+                        title="ล้างคะแนนรอบนี้แล้วเริ่มใหม่"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        ล้างรอบนี้
+                      </button>
+                    </>
+                  )
                 )}
               </div>
             </div>

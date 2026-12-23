@@ -260,8 +260,36 @@ export async function updateClassroomSessionAsync(sessionId, patch) {
 
 export async function deleteClassroomSessionAsync(sessionId) {
   const sb = ensureSupabase()
+  if (!sessionId) return
+  // ลบข้อมูลผู้เข้าร่วม (รวมรูปโปรไฟล์) ของห้องนี้ก่อนเสมอเพื่อไม่ให้ค้างในฐานข้อมูล
+  await sb.from('exam_attempts').delete().eq('session_id', sessionId)
   const { error } = await sb.from('exam_sessions').delete().eq('id', sessionId)
   if (error) throw error
+}
+
+/**
+ * กวาดล้างห้องโหมดเล่นสด (classroom_id IS NULL) ที่ถูกปิดแท็บทิ้งไว้เกินกำหนด (ค่าเริ่มต้น 24 ชม.)
+ */
+export async function cleanupStaleQuickPlaySessionsAsync(maxAgeHours = 24) {
+  if (!supabase) return 0
+  try {
+    const cutoffIso = new Date(Date.now() - Math.max(1, maxAgeHours) * 60 * 60 * 1000).toISOString()
+    const { data: staleRows } = await supabase
+      .from('exam_sessions')
+      .select('id')
+      .is('classroom_id', null)
+      .lt('created_at', cutoffIso)
+      .limit(50)
+
+    const ids = (staleRows || []).map((r) => r.id).filter(Boolean)
+    if (ids.length === 0) return 0
+
+    await supabase.from('exam_attempts').delete().in('session_id', ids)
+    await supabase.from('exam_sessions').delete().in('id', ids)
+    return ids.length
+  } catch {
+    return 0
+  }
 }
 
 // ====================================================
