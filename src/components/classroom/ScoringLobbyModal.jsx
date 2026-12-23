@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { uiConfirm } from '../../lib/uiDialog'
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Copy,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   Settings,
+  ShieldAlert,
   Square,
   Trash2,
   Users,
@@ -48,6 +50,7 @@ export default function ScoringLobbyModal({
   const [timeMins, setTimeMins] = useState(session.timeMinutes || 15)
   const [maxScore, setMaxScore] = useState(session.maxScore || 10)
   const [passingPct, setPassingPct] = useState(session.passingPercent || 70)
+  const [antiCheatMode, setAntiCheatMode] = useState(session.antiCheatMode || 'warn')
 
   useEffect(() => {
     setLiveSession(session)
@@ -55,6 +58,7 @@ export default function ScoringLobbyModal({
     setTimeMins(session.timeMinutes || 15)
     setMaxScore(session.maxScore || 10)
     setPassingPct(session.passingPercent || 70)
+    setAntiCheatMode(session.antiCheatMode || 'warn')
   }, [session])
 
   useEffect(() => {
@@ -186,6 +190,7 @@ export default function ScoringLobbyModal({
         timeMinutes: timeMins,
         passingPercent: passingPct,
         maxScore,
+        antiCheatMode,
       })
       setAttempts([])
       setLiveSession(created)
@@ -214,6 +219,7 @@ export default function ScoringLobbyModal({
   const ss = String(remainSec % 60).padStart(2, '0')
 
   const submittedCount = attempts.filter((a) => a.status === 'SUBMITTED').length
+  const flaggedCount = attempts.filter((a) => (a.tabSwitches || 0) > 0).length
 
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-3 sm:p-5 backdrop-blur-xs">
@@ -278,7 +284,7 @@ export default function ScoringLobbyModal({
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {/* จำนวนโจทย์ */}
               <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
                 <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#57534E]">
@@ -360,6 +366,28 @@ export default function ScoringLobbyModal({
                   <option value={80}>ผ่าน 80%</option>
                 </select>
               </div>
+
+              {/* โหมดกันสลับจอ / Anti-Cheat */}
+              <div className="rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] p-3">
+                <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#1B4332]" />
+                  <span>โหมดกันสลับจอ</span>
+                </div>
+                <select
+                  disabled={liveSession.status === 'RUNNING'}
+                  value={antiCheatMode}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setAntiCheatMode(v)
+                    applySettingPatch({ title: liveSession.title, antiCheatMode: v })
+                  }}
+                  className="w-full rounded-lg border border-[#D6D0C4] bg-white px-2.5 py-1.5 text-xs font-extrabold outline-none focus:border-[#1B4332] disabled:opacity-60"
+                >
+                  <option value="off">ปิด (เล่นทั่วไป)</option>
+                  <option value="warn">เตือน + โชว์บน Lobby</option>
+                  <option value="strict3">ครบ 3 ครั้ง ส่งอัตโนมัติ</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -434,11 +462,19 @@ export default function ScoringLobbyModal({
                       {attempts.length} คน
                     </span>
                   </div>
-                  <span className="rounded-full border border-[#E7D39F] bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#92400E]">
-                    {liveSession.status === 'WAITING'
-                      ? `พร้อมสุ่มแจกคนละ ${qCount} ข้อไม่ซ้ำลำดับ`
-                      : `ส่งคำตอบแล้ว ${submittedCount} / ${attempts.length} คน`}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {flaggedCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#EAB8B8] bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#991B1B]">
+                        <AlertTriangle className="h-3 w-3" />
+                        พบสลับจอ {flaggedCount} คน
+                      </span>
+                    )}
+                    <span className="rounded-full border border-[#E7D39F] bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#92400E]">
+                      {liveSession.status === 'WAITING'
+                        ? `พร้อมสุ่มแจกคนละ ${qCount} ข้อไม่ซ้ำลำดับ`
+                        : `ส่งคำตอบแล้ว ${submittedCount} / ${attempts.length} คน`}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="min-h-[280px] max-h-[360px] overflow-y-auto pr-1">
@@ -450,11 +486,17 @@ export default function ScoringLobbyModal({
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                      {attempts.map((att) => (
+                      {attempts.map((att) => {
+                        const switches = Number(att.tabSwitches) || 0
+                        return (
                         <div
                           key={att.id}
                           className={`flex items-center gap-2.5 rounded-xl border p-2.5 ${
-                            att.status === 'SUBMITTED'
+                            switches >= 3 || att.autoSubmitted
+                              ? 'border-[#DC2626] bg-[#FEE2E2]/70 ring-1 ring-[#DC2626]/30'
+                              : switches > 0
+                              ? 'border-[#F59E0B] bg-[#FEF3C7]/60'
+                              : att.status === 'SUBMITTED'
                               ? att.isPassed
                                 ? 'border-[#C6DDD0] bg-[#E6F0EA]/60'
                                 : 'border-[#EAB8B8] bg-[#FEE2E2]/50'
@@ -476,6 +518,21 @@ export default function ScoringLobbyModal({
                             <div className="truncate text-xs font-extrabold text-[#1C1917]">
                               {att.studentName}
                             </div>
+                            {switches > 0 && (
+                              <div
+                                title={att.lastViolationReason || 'ตรวจพบการสลับหน้าจอ'}
+                                className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                  switches >= 3 || att.autoSubmitted
+                                    ? 'bg-[#991B1B] text-white'
+                                    : 'bg-[#D97706] text-white'
+                                }`}
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                <span>
+                                  สลับจอ {switches} ครั้ง{att.autoSubmitted ? ' • ล็อกส่งแล้ว' : ''}
+                                </span>
+                              </div>
+                            )}
                             {att.status === 'SUBMITTED' ? (
                               <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-extrabold text-[#1B4332]">
                                 <CheckCircle2 className="h-3 w-3 shrink-0" />
@@ -514,7 +571,8 @@ export default function ScoringLobbyModal({
                             )}
                           </div>
                         </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>

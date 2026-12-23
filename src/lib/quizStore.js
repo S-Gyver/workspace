@@ -171,13 +171,75 @@ export async function deleteQuizAsync(quizId) {
 // ====================================================
 // Per-Classroom Scoring Sessions (exam_sessions)
 // ====================================================
+const AC_TAG_RE = /\s*\[\[ac:(off|warn|strict3)\]\]\s*$/
+
+export function decodeSessionTitle(rawTitle) {
+  const str = String(rawTitle || '').trim()
+  const m = str.match(AC_TAG_RE)
+  if (!m) {
+    return {
+      title: str || 'ชุดเก็บคะแนน',
+      antiCheatMode: 'off',
+    }
+  }
+  return {
+    title: str.replace(AC_TAG_RE, '').trim() || 'ชุดเก็บคะแนน',
+    antiCheatMode: m[1],
+  }
+}
+
+export function encodeSessionTitle(cleanTitle, antiCheatMode = 'off') {
+  const base = String(cleanTitle || '').replace(AC_TAG_RE, '').trim() || 'ชุดเก็บคะแนน'
+  if (antiCheatMode === 'warn' || antiCheatMode === 'strict3') {
+    return `${base} [[ac:${antiCheatMode}]]`
+  }
+  return base
+}
+
+function extractFocusGuardFromAnswers(rawAnswers) {
+  const list = Array.isArray(rawAnswers) ? rawAnswers : []
+  let meta = null
+  let realCount = 0
+  for (const item of list) {
+    if (item && item.__meta === 'focus_guard') {
+      meta = item
+    } else if (item) {
+      realCount += 1
+    }
+  }
+  return {
+    answeredCount: realCount,
+    tabSwitches: Number(meta?.switches) || 0,
+    lastViolationReason: meta?.lastReason || '',
+    autoSubmitted: Boolean(meta?.autoSubmitted),
+  }
+}
+
+function mergeFocusGuardIntoAnswers(answersArray, focusGuard) {
+  const clean = (Array.isArray(answersArray) ? answersArray : []).filter(
+    (item) => !(item && item.__meta === 'focus_guard')
+  )
+  if (focusGuard && (Number(focusGuard.switches) > 0 || focusGuard.autoSubmitted)) {
+    clean.push({
+      __meta: 'focus_guard',
+      switches: Number(focusGuard.switches) || 0,
+      lastReason: String(focusGuard.lastReason || ''),
+      autoSubmitted: Boolean(focusGuard.autoSubmitted),
+      updatedAt: new Date().toISOString(),
+    })
+  }
+  return clean
+}
+
 function mapSessionRow(row) {
+  const decoded = decodeSessionTitle(row.title)
   return {
     id: row.id,
     quizId: row.quiz_id,
     classroomId: row.classroom_id,
     pinCode: row.pin_code || '',
-    title: row.title || 'ชุดเก็บคะแนน',
+    title: decoded.title,
+    antiCheatMode: decoded.antiCheatMode,
     status: row.status || 'WAITING',
     questionCount: Number(row.question_count) || 20,
     timeMinutes: Number(row.time_minutes) || 15,
@@ -206,6 +268,7 @@ export async function createClassroomSessionAsync({
   timeMinutes = 15,
   passingPercent = 70,
   maxScore = 10,
+  antiCheatMode = 'warn',
 }) {
   const sb = ensureSupabase()
   let lastError = null
@@ -216,7 +279,7 @@ export async function createClassroomSessionAsync({
         classroom_id: classroomId,
         quiz_id: quizId,
         pin_code: generateShareCode(),
-        title: String(title || '').trim() || 'ชุดเก็บคะแนน',
+        title: encodeSessionTitle(title, antiCheatMode),
         status: 'WAITING',
         question_count: Math.max(1, Number(questionCount) || 10),
         time_minutes: Math.max(1, Number(timeMinutes) || 15),
@@ -236,7 +299,21 @@ export async function createClassroomSessionAsync({
 export async function updateClassroomSessionAsync(sessionId, patch) {
   const sb = ensureSupabase()
   const payload = {}
-  if (patch.title !== undefined) payload.title = String(patch.title || '').trim() || 'ชุดเก็บคะแนน'
+  if (patch.title !== undefined || patch.antiCheatMode !== undefined) {
+    let baseTitle = patch.title
+    let mode = patch.antiCheatMode
+    if (baseTitle === undefined || mode === undefined) {
+      const { data: current } = await sb
+        .from('exam_sessions')
+        .select('title')
+        .eq('id', sessionId)
+        .maybeSingle()
+      const decoded = decodeSessionTitle(current?.title)
+      if (baseTitle === undefined) baseTitle = decoded.title
+      if (mode === undefined) mode = decoded.antiCheatMode
+    }
+    payload.title = encodeSessionTitle(baseTitle, mode)
+  }
   if (patch.quizId !== undefined && patch.quizId) payload.quiz_id = patch.quizId
   if (patch.questionCount !== undefined) payload.question_count = Math.max(1, Number(patch.questionCount) || 10)
   if (patch.timeMinutes !== undefined) payload.time_minutes = Math.max(1, Number(patch.timeMinutes) || 15)
@@ -372,22 +449,28 @@ export async function fetchSessionAttemptsAsync(sessionId) {
     .eq('session_id', sessionId)
     .order('joined_at', { ascending: true })
   if (error || !Array.isArray(data)) return []
-  return data.map((row) => ({
-    id: row.id,
-    sessionId: row.session_id,
-    studentId: row.student_id || null,
-    studentName: row.student_name || '',
-    studentAvatar: row.student_avatar || '',
-    status: row.status || 'WAITING',
-    rawScore: Number(row.raw_score) || 0,
-    rawTotal: Number(row.raw_total) || 0,
-    answeredCount: Array.isArray(row.answers) ? row.answers.length : 0,
-    scaledScore: Number(row.scaled_score) || 0,
-    percent: Number(row.percent) || 0,
-    isPassed: Boolean(row.is_passed),
-    joinedAt: row.joined_at,
-    submittedAt: row.submitted_at,
-  }))
+  return data.map((row) => {
+    const fg = extractFocusGuardFromAnswers(row.answers)
+    return {
+      id: row.id,
+      sessionId: row.session_id,
+      studentId: row.student_id || null,
+      studentName: row.student_name || '',
+      studentAvatar: row.student_avatar || '',
+      status: row.status || 'WAITING',
+      rawScore: Number(row.raw_score) || 0,
+      rawTotal: Number(row.raw_total) || 0,
+      answeredCount: fg.answeredCount,
+      tabSwitches: fg.tabSwitches,
+      lastViolationReason: fg.lastViolationReason,
+      autoSubmitted: fg.autoSubmitted,
+      scaledScore: Number(row.scaled_score) || 0,
+      percent: Number(row.percent) || 0,
+      isPassed: Boolean(row.is_passed),
+      joinedAt: row.joined_at,
+      submittedAt: row.submitted_at,
+    }
+  })
 }
 
 export async function joinExamSessionAsync({ sessionId, studentId = null, studentName, studentAvatar = '' }) {
@@ -457,20 +540,23 @@ export async function joinExamSessionAsync({ sessionId, studentId = null, studen
   }
 }
 
-export async function updateExamAttemptProgressAsync(attemptId, { totalCount, answers }) {
+export async function updateExamAttemptProgressAsync(attemptId, { totalCount, answers, focusGuard = null }) {
   if (!supabase || !attemptId) return
   await supabase
     .from('exam_attempts')
     .update({
       status: 'RUNNING',
       raw_total: Number(totalCount) || 0,
-      answers: Array.isArray(answers) ? answers : [],
+      answers: mergeFocusGuardIntoAnswers(answers, focusGuard),
     })
     .eq('id', attemptId)
     .neq('status', 'SUBMITTED')
 }
 
-export async function submitExamAttemptAsync(attemptId, { rawScore, rawTotal, scaledScore, percent, isPassed, answers }) {
+export async function submitExamAttemptAsync(
+  attemptId,
+  { rawScore, rawTotal, scaledScore, percent, isPassed, answers, focusGuard = null }
+) {
   const sb = ensureSupabase()
   const { data, error } = await sb
     .from('exam_attempts')
@@ -481,7 +567,7 @@ export async function submitExamAttemptAsync(attemptId, { rawScore, rawTotal, sc
       scaled_score: Number(scaledScore) || 0,
       percent: Number(percent) || 0,
       is_passed: Boolean(isPassed),
-      answers: Array.isArray(answers) ? answers : [],
+      answers: mergeFocusGuardIntoAnswers(answers, focusGuard),
       submitted_at: new Date().toISOString(),
     })
     .eq('id', attemptId)

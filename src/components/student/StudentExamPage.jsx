@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Camera, CheckCircle2, Clock, Dices, Lock, Send, Trophy } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, Clock, Dices, Lock, Maximize2, Send, ShieldAlert, Trophy } from 'lucide-react'
 import { getOrCreateDeviceId } from '../../lib/deviceId'
 import { studentHasDevice } from '../../lib/classroomStore'
 import { convertImageToWebP } from '../../lib/imageUtils'
@@ -71,6 +71,29 @@ export default function StudentExamPage() {
   const [answers, setAnswers] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
+
+  // Focus Guard (Anti-Cheat)
+  const [tabSwitches, setTabSwitches] = useState(0)
+  const [lastViolationReason, setLastViolationReason] = useState('')
+  const [violationPopup, setViolationPopup] = useState('')
+  const [autoSubmittedByGuard, setAutoSubmittedByGuard] = useState(false)
+  const answersRef = useRef({})
+  const paperRef = useRef([])
+  const tabSwitchesRef = useRef(0)
+  const lastViolationMsRef = useRef(0)
+  const submittingRef = useRef(false)
+
+  useEffect(() => {
+    answersRef.current = answers
+  }, [answers])
+
+  useEffect(() => {
+    paperRef.current = paper
+  }, [paper])
+
+  useEffect(() => {
+    tabSwitchesRef.current = tabSwitches
+  }, [tabSwitches])
 
   // Load session from ?pin=
   useEffect(() => {
@@ -230,20 +253,31 @@ export default function StudentExamPage() {
         updateExamAttemptProgressAsync(attempt.id, {
           totalCount: paper.length,
           answers: progressRows,
+          focusGuard:
+            tabSwitchesRef.current > 0
+              ? {
+                  switches: tabSwitchesRef.current,
+                  lastReason: lastViolationReason,
+                  autoSubmitted: false,
+                }
+              : null,
         }).catch(() => {})
       }
       return next
     })
   }
 
-  const handleSubmitExam = async () => {
-    if (!session || !attempt || submitting) return
+  const handleSubmitExam = useCallback(async (guardOverride = null) => {
+    if (!session || !attempt || submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
     try {
-      const rawTotal = paper.length || 1
+      const currentPaper = paperRef.current
+      const currentAnswers = answersRef.current
+      const rawTotal = currentPaper.length || 1
       let rawScore = 0
-      const answerRecords = paper.map((q, idx) => {
-        const picked = answers[idx]
+      const answerRecords = currentPaper.map((q, idx) => {
+        const picked = currentAnswers[idx]
         const correct = picked === q.correctIdx
         if (correct) rawScore += 1
         return { questionId: q.id, picked, correct }
@@ -252,6 +286,10 @@ export default function StudentExamPage() {
       const scaledScore = Math.round(((rawScore / rawTotal) * (Number(session.maxScore) || 10)) * 100) / 100
       const isPassed = percent >= (Number(session.passingPercent) || 70)
 
+      const finalSwitches = guardOverride?.switches ?? tabSwitchesRef.current
+      const finalReason = guardOverride?.lastReason ?? lastViolationReason
+      const isAuto = Boolean(guardOverride?.autoSubmitted)
+
       await submitExamAttemptAsync(attempt.id, {
         rawScore,
         rawTotal,
@@ -259,8 +297,17 @@ export default function StudentExamPage() {
         percent,
         isPassed,
         answers: answerRecords,
+        focusGuard:
+          finalSwitches > 0 || isAuto
+            ? {
+                switches: finalSwitches,
+                lastReason: finalReason,
+                autoSubmitted: isAuto,
+              }
+            : null,
       })
 
+      if (isAuto) setAutoSubmittedByGuard(true)
       setAttempt((prev) => ({
         ...prev,
         status: 'SUBMITTED',
@@ -271,7 +318,140 @@ export default function StudentExamPage() {
         isPassed,
       }))
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
+    }
+  }, [session, attempt, lastViolationReason])
+
+  // Focus Guard (Anti-Cheat): Desktop + iPad + iPhone + Android
+  const antiCheatMode = session?.antiCheatMode || 'off'
+  const isExamActive =
+    Boolean(session?.status === 'RUNNING') &&
+    Boolean(attempt?.id) &&
+    attempt?.status !== 'SUBMITTED' &&
+    !roomClosed
+
+  useEffect(() => {
+    if (!isExamActive || antiCheatMode === 'off') return
+
+    const baseWidth = window.innerWidth || 0
+    let blurTimer = null
+
+    const recordViolation = (reason) => {
+      if (submittingRef.current) return
+      const now = Date.now()
+      // กันนับซ้ำในเหตุการณ์เดียวกัน (cooldown 2.5 วินาที)
+      if (now - lastViolationMsRef.current < 2500) return
+      lastViolationMsRef.current = now
+
+      const nextCount = tabSwitchesRef.current + 1
+      tabSwitchesRef.current = nextCount
+      setTabSwitches(nextCount)
+      setLastViolationReason(reason)
+      setViolationPopup(
+        antiCheatMode === 'strict3'
+          ? `ตรวจพบ: ${reason} (${nextCount}/3 ครั้ง)${
+              nextCount >= 3 ? ' — กำลังส่งคำตอบอัตโนมัติ!' : ' หากครบ 3 ครั้งระบบจะส่งคำตอบทันที'
+            }`
+          : `ตรวจพบ: ${reason} (ครั้งที่ ${nextCount}) — ระบบแจ้งเตือนไปยังหน้าจอผู้จัดห้องแล้ว`
+      )
+
+      const progressRows = Object.entries(answersRef.current).map(([idx, picked]) => ({
+        questionId: paperRef.current[Number(idx)]?.id || idx,
+        picked,
+      }))
+
+      if (antiCheatMode === 'strict3' && nextCount >= 3) {
+        handleSubmitExam({ switches: nextCount, lastReason: reason, autoSubmitted: true })
+      } else {
+        updateExamAttemptProgressAsync(attempt.id, {
+          totalCount: paperRef.current.length,
+          answers: progressRows,
+          focusGuard: {
+            switches: nextCount,
+            lastReason: reason,
+            autoSubmitted: false,
+          },
+        }).catch(() => {})
+      }
+    }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        recordViolation('สลับแท็บ / ออกนอกหน้าจอ')
+      }
+    }
+
+    const onPageHide = () => {
+      recordViolation('ออกจากหน้าทำข้อสอบ')
+    }
+
+    const onBlur = () => {
+      // หน่วง 1.5 วินาที กันเผลอแตะแถบแจ้งเตือนบนมือถือ/iPad
+      if (blurTimer) clearTimeout(blurTimer)
+      blurTimer = setTimeout(() => {
+        if (!document.hasFocus()) {
+          recordViolation('คลิกออกนอกหน้าต่าง / แบ่งครึ่งจอ')
+        }
+      }, 1500)
+    }
+
+    const onFocus = () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer)
+        blurTimer = null
+      }
+    }
+
+    const onResize = () => {
+      // จับการแบ่งครึ่งจอ (เช่น iPad Split View หรือย่อหน้าต่างเพื่อเปิด AI ข้างๆ)
+      if (baseWidth >= 640 && window.innerWidth < baseWidth * 0.68) {
+        recordViolation('ย่อหรือแบ่งครึ่งหน้าจอ')
+      }
+    }
+
+    const blockCopy = (e) => {
+      e.preventDefault()
+    }
+
+    const blockKeys = (e) => {
+      const k = (e.key || '').toLowerCase()
+      if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 'u', 'p'].includes(k)) {
+        e.preventDefault()
+      }
+      if (e.key === 'F12') {
+        e.preventDefault()
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('resize', onResize)
+    document.addEventListener('copy', blockCopy)
+    document.addEventListener('cut', blockCopy)
+    document.addEventListener('contextmenu', blockCopy)
+    window.addEventListener('keydown', blockKeys)
+
+    return () => {
+      if (blurTimer) clearTimeout(blurTimer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('resize', onResize)
+      document.removeEventListener('copy', blockCopy)
+      document.removeEventListener('cut', blockCopy)
+      document.removeEventListener('contextmenu', blockCopy)
+      window.removeEventListener('keydown', blockKeys)
+    }
+  }, [isExamActive, antiCheatMode, attempt?.id, handleSubmitExam])
+
+  const handleRequestFullscreen = () => {
+    const el = document.documentElement
+    if (el?.requestFullscreen) {
+      el.requestFullscreen().catch(() => {})
     }
   }
 
@@ -456,8 +636,16 @@ export default function StudentExamPage() {
                 <Trophy className="h-8 w-8" />
               </div>
               <div>
-                <h2 className="text-xl font-extrabold text-[#1C1917]">ส่งคำตอบเรียบร้อยแล้ว!</h2>
+                <h2 className="text-xl font-extrabold text-[#1C1917]">
+                  {autoSubmittedByGuard ? 'ส่งคำตอบอัตโนมัติ (ครบโควต้าสลับจอ)' : 'ส่งคำตอบเรียบร้อยแล้ว!'}
+                </h2>
                 <p className="mt-1 text-xs text-[#78716C]">{attempt.studentName} • {session.title}</p>
+                {autoSubmittedByGuard && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-3 py-1.5 text-xs font-bold text-[#991B1B]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    ระบบส่งคำตอบอัตโนมัติเนื่องจากตรวจพบการสลับหน้าจอครบ 3 ครั้ง
+                  </p>
+                )}
               </div>
               <div className="mx-auto max-w-xs rounded-2xl border border-[#E2DDD2] bg-[#F7F5F0] p-4">
                 <div className="font-mono text-4xl font-black text-[#1B4332]">
@@ -518,6 +706,19 @@ export default function StudentExamPage() {
                 <span className="h-2 w-2 animate-ping rounded-full bg-[#1B4332]" />
                 หน้าจอจะเริ่มอัตโนมัติทันทีเมื่อกดเริ่ม
               </div>
+              {antiCheatMode !== 'off' && (
+                <div className="mx-auto max-w-md rounded-xl border border-[#E7D39F] bg-[#FEF3C7]/70 px-4 py-2.5 text-xs font-bold text-[#92400E]">
+                  <div className="flex items-center justify-center gap-1.5">
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                    <span>
+                      ห้องนี้เปิดโหมดกันสลับจอ
+                      {antiCheatMode === 'strict3'
+                        ? ' (สลับจอครบ 3 ครั้ง ระบบจะส่งคำตอบอัตโนมัติทันที)'
+                        : ' (หากสลับแท็บ/ออกนอกหน้าจอ ระบบจะแจ้งเตือนบนหน้าจอผู้จัดห้อง)'}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           ) : session.status === 'FINISHED' ? (
             <div className="py-10 text-center">
@@ -526,18 +727,62 @@ export default function StudentExamPage() {
             </div>
           ) : (
             /* STEP 3: TAKING THE EXAM */
-            <div className="space-y-5">
-              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DDD2] bg-[#FFFDF9] pb-3">
-                <div>
-                  <div className="text-sm font-extrabold text-[#1C1917]">{session.title}</div>
-                  <div className="text-[11px] text-[#78716C]">
-                    {attempt.studentName} • ตอบแล้ว {Object.keys(answers).length}/{paper.length} ข้อ
+            <div className={`space-y-5 ${antiCheatMode !== 'off' ? 'select-none' : ''}`}>
+              <div className="sticky top-0 z-10 space-y-2 border-b border-[#E2DDD2] bg-[#FFFDF9] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-extrabold text-[#1C1917]">{session.title}</div>
+                    <div className="text-[11px] text-[#78716C]">
+                      {attempt.studentName} • ตอบแล้ว {Object.keys(answers).length}/{paper.length} ข้อ
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {antiCheatMode !== 'off' && typeof document !== 'undefined' && document.documentElement?.requestFullscreen && !document.fullscreenElement && (
+                      <button
+                        type="button"
+                        onClick={handleRequestFullscreen}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-1.5 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                        title="ขยายเต็มจอ"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">เต็มจอ</span>
+                      </button>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7D39F] bg-[#FEF3C7] px-3 py-1.5 font-mono text-xs font-extrabold text-[#92400E]">
+                      <Clock className="h-3.5 w-3.5" />
+                      {mm}:{ss}
+                    </span>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7D39F] bg-[#FEF3C7] px-3 py-1.5 font-mono text-xs font-extrabold text-[#92400E]">
-                  <Clock className="h-3.5 w-3.5" />
-                  {mm}:{ss}
-                </span>
+
+                {antiCheatMode !== 'off' && (
+                  <div
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+                      tabSwitches > 0
+                        ? 'border-[#EAB8B8] bg-[#FEE2E2] text-[#991B1B]'
+                        : 'border-[#C6DDD0] bg-[#E6F0EA]/70 text-[#1B4332]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {tabSwitches > 0 ? (
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <ShieldAlert className="h-4 w-4 shrink-0" />
+                      )}
+                      <span>
+                        {violationPopup ||
+                          (antiCheatMode === 'strict3'
+                            ? 'โหมดกันสลับจอเปิดอยู่ — ห้ามสลับแท็บหรือออกนอกหน้าจอ (ครบ 3 ครั้งส่งอัตโนมัติ)'
+                            : 'โหมดกันสลับจอเปิดอยู่ — ห้ามสลับแท็บ ย่อจอ หรือคัดลอกโจทย์')}
+                      </span>
+                    </div>
+                    {tabSwitches > 0 && (
+                      <span className="shrink-0 rounded-full bg-[#991B1B] px-2 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                        {antiCheatMode === 'strict3' ? `${tabSwitches}/3` : `${tabSwitches} ครั้ง`}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-4">
@@ -578,7 +823,7 @@ export default function StudentExamPage() {
               <button
                 type="button"
                 disabled={submitting}
-                onClick={handleSubmitExam}
+                onClick={() => handleSubmitExam()}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3.5 text-sm font-extrabold text-[#FFFDF9] hover:bg-[#143326] disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
