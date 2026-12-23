@@ -77,11 +77,20 @@ export default function StudentExamPage() {
   const [lastViolationReason, setLastViolationReason] = useState('')
   const [violationPopup, setViolationPopup] = useState('')
   const [autoSubmittedByGuard, setAutoSubmittedByGuard] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState('')
+  const hasEnteredFullscreenRef = useRef(false)
   const answersRef = useRef({})
   const paperRef = useRef([])
   const tabSwitchesRef = useRef(0)
   const lastViolationMsRef = useRef(0)
   const submittingRef = useRef(false)
+
+  const supportsFullscreen = useMemo(() => {
+    if (typeof document === 'undefined') return false
+    const el = document.documentElement
+    return Boolean(el?.requestFullscreen || el?.webkitRequestFullscreen)
+  }, [])
 
   useEffect(() => {
     answersRef.current = answers
@@ -308,6 +317,10 @@ export default function StudentExamPage() {
       })
 
       if (isAuto) setAutoSubmittedByGuard(true)
+      // ออกจากโหมดเต็มจออัตโนมัติเมื่อส่งคำตอบเสร็จแล้ว
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        ;(document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {})
+      }
       setAttempt((prev) => ({
         ...prev,
         status: 'SUBMITTED',
@@ -410,6 +423,22 @@ export default function StudentExamPage() {
       }
     }
 
+    const onFullscreenChange = () => {
+      const activeFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+      setIsFullscreen(activeFs)
+      if (activeFs) {
+        hasEnteredFullscreenRef.current = true
+        setFullscreenError('')
+      } else if (hasEnteredFullscreenRef.current) {
+        recordViolation('ออกจากโหมดเต็มจอ (Fullscreen)')
+      }
+    }
+
+    // ซิงค์สถานะ Fullscreen ปัจจุบันทันทีที่เริ่มทำข้อสอบ
+    const initFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+    setIsFullscreen(initFs)
+    if (initFs) hasEnteredFullscreenRef.current = true
+
     const blockCopy = (e) => {
       e.preventDefault()
     }
@@ -425,6 +454,8 @@ export default function StudentExamPage() {
     }
 
     document.addEventListener('visibilitychange', onVisibilityChange)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange)
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('blur', onBlur)
     window.addEventListener('focus', onFocus)
@@ -437,6 +468,8 @@ export default function StudentExamPage() {
     return () => {
       if (blurTimer) clearTimeout(blurTimer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('focus', onFocus)
@@ -448,12 +481,22 @@ export default function StudentExamPage() {
     }
   }, [isExamActive, antiCheatMode, attempt?.id, handleSubmitExam])
 
-  const handleRequestFullscreen = () => {
+  const handleRequestFullscreen = async () => {
+    setFullscreenError('')
     const el = document.documentElement
-    if (el?.requestFullscreen) {
-      el.requestFullscreen().catch(() => {})
+    const fn = el?.requestFullscreen || el?.webkitRequestFullscreen
+    if (!fn) return
+    try {
+      await fn.call(el)
+      setIsFullscreen(true)
+      hasEnteredFullscreenRef.current = true
+    } catch {
+      setFullscreenError('เบราว์เซอร์ไม่อนุญาตให้ขยายเต็มจอ กรุณากดปุ่มนี้อีกครั้ง')
     }
   }
+
+  const mustEnterFullscreen =
+    isExamActive && antiCheatMode !== 'off' && supportsFullscreen && !isFullscreen
 
   const endMs =
     session?.status === 'RUNNING' && session?.startedAt
@@ -833,6 +876,61 @@ export default function StudentExamPage() {
           )}
         </div>
       </div>
+
+      {/* Forced Fullscreen Gate Overlay (บังโจทย์จนกว่าจะเข้าโหมดเต็มจอ) */}
+      {mustEnterFullscreen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/95 p-4 backdrop-blur-md">
+          <div className="w-full max-w-md space-y-5 rounded-2xl border border-[#D6D0C4] bg-[#FFFDF9] p-6 text-center shadow-2xl">
+            <div
+              className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${
+                hasEnteredFullscreenRef.current
+                  ? 'bg-[#FEE2E2] text-[#991B1B]'
+                  : 'bg-[#E6F0EA] text-[#1B4332]'
+              }`}
+            >
+              {hasEnteredFullscreenRef.current ? (
+                <AlertTriangle className="h-8 w-8" />
+              ) : (
+                <Maximize2 className="h-8 w-8" />
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E7D39F] bg-[#FEF3C7] px-3 py-0.5 font-mono text-xs font-extrabold text-[#92400E]">
+                <Clock className="h-3.5 w-3.5" />
+                เหลือเวลา {mm}:{ss}
+              </div>
+              <h2 className="text-lg font-extrabold text-[#1C1917]">
+                {hasEnteredFullscreenRef.current
+                  ? 'ตรวจพบการออกจากโหมดเต็มจอ!'
+                  : 'ต้องเข้าสู่โหมดเต็มจอ (Fullscreen)'}
+              </h2>
+              <p className="text-xs leading-relaxed text-[#57534E]">
+                {hasEnteredFullscreenRef.current
+                  ? `ระบบได้บันทึกการออกนอกโหมดเต็มจอแล้ว (${
+                      antiCheatMode === 'strict3' ? `${tabSwitches}/3 ครั้ง` : `ครั้งที่ ${tabSwitches}`
+                    }) กรุณากดปุ่มด้านล่างเพื่อกลับเข้าโหมดเต็มจอและทำข้อสอบต่อ`
+                  : 'ห้องนี้เปิดโหมดกันสลับจอ กรุณากดเข้าสู่โหมดเต็มจอเพื่อแสดงคำถาม ห้ามกด Esc หรือสลับหน้าจอระหว่างทำ'}
+              </p>
+            </div>
+
+            {fullscreenError && (
+              <div className="rounded-xl border border-[#EAB8B8] bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#991B1B]">
+                {fullscreenError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRequestFullscreen}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] py-3.5 text-sm font-extrabold text-[#FFFDF9] shadow-sm transition hover:bg-[#143326]"
+            >
+              <Maximize2 className="h-4 w-4" />
+              {hasEnteredFullscreenRef.current ? 'กลับเข้าโหมดเต็มจอเพื่อทำต่อ' : 'เข้าโหมดเต็มจอ & เริ่มทำข้อสอบ'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
