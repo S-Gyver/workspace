@@ -208,7 +208,9 @@ export default function ScoringLobbyModal({
             </span>
             <h2 className="text-base font-extrabold text-[#1C1917]">{liveSession.title}</h2>
             <span className="text-xs font-semibold text-[#78716C]">
-              • ห้อง {classroom?.name} ({classroom?.gradeLevel})
+              {classroom?.name
+                ? `• ห้อง ${classroom.name}${classroom.gradeLevel ? ` (${classroom.gradeLevel})` : ''}`
+                : '• โหมดเล่นสด (ไม่เก็บคะแนน)'}
             </span>
           </div>
 
