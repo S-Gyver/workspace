@@ -10,6 +10,7 @@ import {
   FileUp,
   Globe,
   Lock,
+  Play,
   Plus,
   Save,
   Search,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react'
 import {
   cloneQuizToMyBankAsync,
+  createClassroomSessionAsync,
   createQuizAsync,
   deleteQuizAsync,
   fetchMyQuizzesAsync,
@@ -30,6 +32,7 @@ import {
   parseBulkQuizText,
   updateQuizAsync,
 } from '../../lib/quizStore'
+import ScoringLobbyModal from '../classroom/ScoringLobbyModal'
 
 const LETTERS = ['A', 'B', 'C', 'D']
 
@@ -93,6 +96,56 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
   const [newIsPublic, setNewIsPublic] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
   const [importText, setImportText] = useState('')
+  const [quickLobbySession, setQuickLobbySession] = useState(null)
+  const [launchingLobby, setLaunchingLobby] = useState(false)
+
+  const handleQuickPlayQuiz = async (quizOverride = null) => {
+    if (launchingLobby) return
+    const targetQuizId = quizOverride ? quizOverride.id : selectedId
+    const targetTitle = quizOverride ? quizOverride.title : title.trim() || 'Gyver Quiz'
+    const targetQuestions = quizOverride ? quizOverride.questions || [] : questions
+    const targetTime = quizOverride ? quizOverride.timeMinutes || 15 : Number(timeMinutes) || 15
+    const targetPass = quizOverride ? quizOverride.passingPercent || 70 : Number(passingPercent) || 70
+
+    if (!targetQuizId) return
+    if (!targetQuestions.length) {
+      onToast?.('กรุณาเพิ่มคำถามอย่างน้อย 1 ข้อก่อนเปิดห้องเล่น')
+      return
+    }
+
+    setLaunchingLobby(true)
+    try {
+      // ถ้าเป็นชุดของตัวเอง บันทึกล่าสุดให้ก่อนเปิด Lobby
+      if (!quizOverride && isEditingOwn) {
+        const updated = await updateQuizAsync(selectedId, {
+          title: title.trim() || 'ชุดคำถามไม่มีชื่อ',
+          description,
+          category,
+          timeMinutes: targetTime,
+          passingPercent: targetPass,
+          isPublic,
+          shareCode: shareCode || generateShareCode(),
+          questions,
+        })
+        setMyQuizzes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)))
+      }
+
+      const session = await createClassroomSessionAsync({
+        classroomId: null,
+        quizId: targetQuizId,
+        title: targetTitle,
+        questionCount: Math.min(10, targetQuestions.length),
+        timeMinutes: targetTime,
+        passingPercent: targetPass,
+        maxScore: 10,
+      })
+      setQuickLobbySession(session)
+    } catch (err) {
+      onToast?.(err?.message || 'เปิดห้อง Lobby ไม่สำเร็จ')
+    } finally {
+      setLaunchingLobby(false)
+    }
+  }
   const [copiedPrompt, setCopiedPrompt] = useState(false)
 
   const handleCopyAiPrompt = () => {
@@ -620,15 +673,26 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={cloning}
-                  onClick={() => handleCloneQuiz(selectedPublicQuiz)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-50"
-                >
-                  <Download className="h-4 w-4" />
-                  {cloning ? 'กำลังคัดลอก...' : 'คัดลอกไปใช้ในคลังของฉัน'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={launchingLobby}
+                    onClick={() => handleQuickPlayQuiz(selectedPublicQuiz)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97706] px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#B45309] disabled:opacity-50"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    {launchingLobby ? 'กำลังเปิดห้อง...' : 'ใช้คำถามชุดนี้'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cloning}
+                    onClick={() => handleCloneQuiz(selectedPublicQuiz)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2.5 text-xs font-bold text-[#FFFDF9] transition hover:bg-[#143326] disabled:opacity-50"
+                  >
+                    <Download className="h-4 w-4" />
+                    {cloning ? 'กำลังคัดลอก...' : 'คัดลอกไปใช้ในคลังของฉัน'}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -746,6 +810,17 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
                 </label>
 
                 <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={launchingLobby}
+                    onClick={() => handleQuickPlayQuiz()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-extrabold text-[#FFFDF9] shadow-xs transition hover:bg-[#143326] disabled:opacity-50"
+                    title="สร้างห้อง Lobby เล่นสดทันทีโดยไม่ต้องสร้างห้องเรียน (ไม่เก็บคะแนน)"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    {launchingLobby ? 'กำลังเปิดห้อง...' : 'ใช้คำถามชุดนี้'}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setIsPublic((v) => !v)}
@@ -990,6 +1065,16 @@ export default function GyverQuizPage({ currentUser, onBackToBoard, onToast }) {
             </div>
           </div>
         </div>
+      )}
+      {/* Quick-Play Live Lobby Modal (ไม่ต้องสร้างห้องเรียน ไม่เก็บคะแนน) */}
+      {quickLobbySession && (
+        <ScoringLobbyModal
+          session={quickLobbySession}
+          classroom={null}
+          onSessionUpdated={(updated) => setQuickLobbySession(updated)}
+          onClose={() => setQuickLobbySession(null)}
+          onToast={onToast}
+        />
       )}
     </div>
   )
