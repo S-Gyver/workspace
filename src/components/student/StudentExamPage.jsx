@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Clock, Lock, Send, Trophy } from 'lucide-react'
+import { Camera, CheckCircle2, Clock, Dices, Lock, Send, Trophy } from 'lucide-react'
 import { getOrCreateDeviceId } from '../../lib/deviceId'
 import { studentHasDevice } from '../../lib/classroomStore'
+import { convertImageToWebP } from '../../lib/imageUtils'
 import { supabase } from '../../lib/supabase'
 import {
   fetchSessionAttemptsAsync,
@@ -57,6 +58,11 @@ export default function StudentExamPage() {
   // Identity / Attempt
   const [selectedStudentId, setSelectedStudentId] = useState('')
   const [customName, setCustomName] = useState('')
+  const [customAvatar, setCustomAvatar] = useState(
+    () => `https://api.dicebear.com/7.x/big-smile/svg?seed=${encodeURIComponent(deviceId)}`
+  )
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const avatarInputRef = useRef(null)
   const [attempt, setAttempt] = useState(null)
 
   // Exam taking
@@ -147,13 +153,38 @@ export default function StudentExamPage() {
     setSearchParams({ pin: clean })
   }
 
+  const handleAvatarFileChange = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setAvatarBusy(true)
+    setErrorMsg('')
+    try {
+      const dataUrl = await convertImageToWebP(file, {
+        maxSize: 200,
+        quality: 0.8,
+        cropSquare: true,
+      })
+      setCustomAvatar(dataUrl)
+    } catch (err) {
+      setErrorMsg(err?.message || 'ไม่สามารถอ่านรูปภาพนี้ได้')
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  const handleRandomAvatar = () => {
+    const seed = `${deviceId}-${Math.random().toString(36).slice(2, 8)}`
+    setCustomAvatar(`https://api.dicebear.com/7.x/big-smile/svg?seed=${encodeURIComponent(seed)}`)
+  }
+
   const handleJoinRoom = async (e) => {
     e.preventDefault()
     if (!session) return
     setErrorMsg('')
     let studentId = null
     let studentName = customName.trim()
-    let studentAvatar = ''
+    let studentAvatar = customAvatar
 
     if (roster.length > 0) {
       const stu = roster.find((s) => s.id === selectedStudentId)
@@ -336,16 +367,68 @@ export default function StudentExamPage() {
                   </div>
                 </div>
               ) : (
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อของคุณ</label>
-                  <input
-                    type="text"
-                    required
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    placeholder="กรอกชื่อเล่นหรือชื่อ-นามสกุล"
-                    className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2.5 text-sm outline-none focus:border-[#1B4332] focus:bg-white"
-                  />
+                <div className="space-y-4">
+                  {/* รูปโปรไฟล์ผู้เล่น */}
+                  <div className="flex flex-col items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={avatarBusy}
+                      title="คลิกเพื่อเลือกรูปหรือถ่ายรูป"
+                      className="group relative h-24 w-24 overflow-hidden rounded-2xl border-2 border-[#D6D0C4] bg-[#F7F5F0] shadow-sm transition hover:border-[#1B4332]"
+                    >
+                      <img
+                        src={customAvatar}
+                        alt="รูปโปรไฟล์"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[10px] font-bold text-white opacity-90 transition group-hover:bg-[#1B4332]/85">
+                        <Camera className="h-3 w-3" />
+                        {avatarBusy ? 'กำลังย่อ...' : 'เปลี่ยนรูป'}
+                      </span>
+                    </button>
+
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarFileChange}
+                      className="hidden"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => avatarInputRef.current?.click()}
+                        disabled={avatarBusy}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#1C1917] transition hover:border-[#1B4332] hover:bg-white disabled:opacity-50"
+                      >
+                        <Camera className="h-3.5 w-3.5 text-[#1B4332]" />
+                        เลือกรูป / ถ่ายรูป
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRandomAvatar}
+                        disabled={avatarBusy}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-1.5 text-xs font-bold text-[#57534E] transition hover:border-[#1B4332] hover:bg-white hover:text-[#1C1917] disabled:opacity-50"
+                      >
+                        <Dices className="h-3.5 w-3.5 text-[#1B4332]" />
+                        สุ่มอวตาร
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#57534E]">ชื่อของคุณ</label>
+                    <input
+                      type="text"
+                      required
+                      value={customName}
+                      onChange={(e) => setCustomName(e.target.value)}
+                      placeholder="กรอกชื่อเล่นหรือชื่อ-นามสกุล"
+                      className="w-full rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-3 py-2.5 text-sm outline-none focus:border-[#1B4332] focus:bg-white"
+                    />
+                  </div>
                 </div>
               )}
 
