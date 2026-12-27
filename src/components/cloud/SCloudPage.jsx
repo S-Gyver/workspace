@@ -166,7 +166,7 @@ export default function SCloudPage({ currentUser, onBackToBoard, onToast }) {
   const [renameValue, setRenameValue] = useState('')
   const [renaming, setRenaming] = useState(false)
 
-  const personalFolder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}`
+  const personalFolder = `${CLOUDINARY_CONFIG.baseFolder}/${userSlug}/s-cloud`
 
   const loadAll = async (silent = false) => {
     if (!silent) setLoading(true)
