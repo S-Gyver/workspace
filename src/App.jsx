@@ -213,6 +213,8 @@ export default function App() {
     ? 'programs'
     : location.pathname.startsWith('/s-cloud')
     ? 's-cloud'
+    : location.pathname.startsWith('/sahai-cloud')
+    ? 'sahai-cloud'
     : location.pathname.startsWith('/quiz')
     ? 'quiz'
     : location.pathname.startsWith('/riddle')
@@ -510,18 +512,7 @@ export default function App() {
       return
     }
     if (appId === 'sahai-cloud' || appName === 'Sahai Cloud') {
-      const access = canUserAccessFeature('sahai-cloud', user, systemSettings)
-      if (!access.allowed) {
-        if (!user) {
-          setPendingPath(null)
-          setLoginOpen(true)
-          showToast('กรุณาเข้าสู่ระบบก่อนใช้งาน Sahai Cloud')
-        } else {
-          showToast(access.reason || 'คุณยังไม่มีสิทธิ์เข้าใช้งาน Sahai Cloud')
-        }
-        return
-      }
-      window.open('https://s-gyver.github.io/sahai_cloud/', '_blank', 'noopener,noreferrer')
+      openMemberFeature('Sahai Cloud', '/sahai-cloud', 'sahai-cloud')
       return
     }
     if (appId === 'hub-quiz' || appName === 'คลัง Quiz แบ่งปัน') {
@@ -818,6 +809,52 @@ export default function App() {
           onBackToBoard={() => navigate('/?board=1')}
           onToast={showToast}
         />
+      )}
+
+      {/* Sahai Cloud Embedded Overlay */}
+      {activeView === 'sahai-cloud' && (
+        <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col bg-[#09090B] text-white">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0b1120]/95 px-3 backdrop-blur-md">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigate('/?board=1')}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-bold text-slate-200 transition hover:bg-white/[0.14] hover:text-white"
+              >
+                <span>← กลับหน้ากระดาน</span>
+              </button>
+              <span className="truncate text-sm font-bold text-sky-300">Sahai Cloud</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const frame = document.getElementById('sahaiCloudFrame')
+                  if (frame) frame.src = 'https://s-gyver.github.io/sahai_cloud/?t=' + Date.now()
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.14]"
+                title="รีเฟรช Sahai Cloud"
+              >
+                <span>↻ รีเฟรช</span>
+              </button>
+              <a
+                href="https://s-gyver.github.io/sahai_cloud/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                <span>เปิดแท็บใหม่ ↗</span>
+              </a>
+            </div>
+          </div>
+          <iframe
+            id="sahaiCloudFrame"
+            src="https://s-gyver.github.io/sahai_cloud/"
+            title="Sahai Cloud"
+            allow="clipboard-read; clipboard-write; fullscreen"
+            className="h-full w-full flex-1 border-0 bg-[#09090B]"
+          />
+        </div>
       )}
 
       {/* Standalone Gyver Quiz Page */}
