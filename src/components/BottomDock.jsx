@@ -7,6 +7,7 @@ import {
   Dices,
   Disc,
   FileText,
+  Gauge,
   Globe,
   Image as ImageIcon,
   Mic,
@@ -43,6 +44,7 @@ export const DEFAULT_DOCK_IDS = [
 
 const DOCK_ITEM_OVERRIDES = {
   wallpaper: { label: 'พื้นหลัง', icon: ImageIcon, color: 'text-sky-400' },
+  quota: { label: 'โควตาระบบ', icon: Gauge, color: 'text-emerald-300' },
   dice: { label: 'ลูกเต๋า', icon: Dices, color: 'text-rose-400' },
   random: { label: 'สุ่มชื่อ', icon: Shuffle, color: 'text-amber-400' },
   sound: { label: 'ระดับเสียง', icon: Mic, color: 'text-emerald-400' },
@@ -67,6 +69,7 @@ const DOCK_ITEM_OVERRIDES = {
   'hub-slides': { label: 'คลังสไลด์', icon: Presentation, color: 'text-sky-300' },
   'hub-programs': { label: 'คลังโปรแกรม', icon: Code2, color: 'text-purple-300' },
   's-cloud': { label: 'S-Cloud', icon: Cloud, color: 'text-emerald-300' },
+  'sahai-cloud': { label: 'Sahai Cloud', icon: Cloud, color: 'text-sky-300' },
 }
 
 function resolveDockItem(id) {

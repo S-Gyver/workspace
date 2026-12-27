@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#172554"/>
+      <stop offset="100%" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <linearGradient id="cloudGrad" x1="22" y1="30" x2="106" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#e879f9"/>
+    </linearGradient>
+    <linearGradient id="folderGrad" x1="40" y1="54" x2="88" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="2" y="2" width="124" height="124" rx="26" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="2"/>
+  <path d="M36 86h56c12.2 0 22-9.4 22-21 0-10.8-8.3-19.8-19-20.9C91.2 31.2 79.4 22 65.5 22 50 22 37.3 33.8 35.7 48.9 25.7 50.4 18 58.9 18 69.2 18 78.5 26 86 36 86Z" fill="url(#cloudGrad)" opacity="0.95" filter="url(#glow)"/>
+  <path d="M44 58a4 4 0 0 1 4-4h13l5 5h18a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H48a4 4 0 0 1-4-4V58Z" fill="url(#folderGrad)"/>
+  <path d="M44 63h44v2.5H44z" fill="#fef9c3" opacity="0.7"/>
+  <circle cx="96" cy="30" r="3" fill="#bae6fd" opacity="0.85"/>
+  <circle cx="28" cy="34" r="2" fill="#e879f9" opacity="0.8"/>
+</svg>

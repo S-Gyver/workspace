@@ -50,6 +50,7 @@ import NoteWidget from './components/widgets/NoteWidget'
 import DrawWidget from './components/widgets/DrawWidget'
 import VideoWidget from './components/widgets/VideoWidget'
 import QrWidget from './components/widgets/QrWidget'
+import QuotaMonitorWidget from './components/widgets/QuotaMonitorWidget'
 
 const WIDGET_SPECS = {
   wheel: { title: 'วงล้อสุ่มด่วน (Lucky Wheel)', icon: '🎯', w: 660, h: 430 },
@@ -66,6 +67,7 @@ const WIDGET_SPECS = {
   groups: { title: 'จัดกลุ่มนักเรียน (Group Maker)', icon: '👥', w: 390, h: 430 },
   sound: { title: 'วัดระดับเสียง', icon: '🎤', w: 290, h: 255 },
   video: { title: 'เพลย์ลิสต์วิดีโอ & สื่อ (Media)', icon: '🎬', w: 680, h: 410 },
+  quota: { title: 'เช็กโควตาระบบ (AI / Supabase / Cloudinary)', icon: '📊', w: 420, h: 470 },
 }
 
 const INITIAL_WIDGETS = [
@@ -182,6 +184,8 @@ function renderWidgetBody(type, currentUser) {
       return <SoundLevelWidget />
     case 'video':
       return <VideoWidget currentUser={currentUser} />
+    case 'quota':
+      return <QuotaMonitorWidget />
     default:
       return null
   }
@@ -503,6 +507,21 @@ export default function App() {
     }
     if (appId === 's-cloud' || appName === 'S-Cloud คลังไฟล์') {
       openMemberFeature('S-Cloud คลังไฟล์', '/s-cloud', 's-cloud')
+      return
+    }
+    if (appId === 'sahai-cloud' || appName === 'Sahai Cloud') {
+      const access = canUserAccessFeature('sahai-cloud', user, systemSettings)
+      if (!access.allowed) {
+        if (!user) {
+          setPendingPath(null)
+          setLoginOpen(true)
+          showToast('กรุณาเข้าสู่ระบบก่อนใช้งาน Sahai Cloud')
+        } else {
+          showToast(access.reason || 'คุณยังไม่มีสิทธิ์เข้าใช้งาน Sahai Cloud')
+        }
+        return
+      }
+      window.open('https://s-gyver.github.io/sahai_cloud/', '_blank', 'noopener,noreferrer')
       return
     }
     if (appId === 'hub-quiz' || appName === 'คลัง Quiz แบ่งปัน') {

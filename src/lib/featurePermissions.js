@@ -6,6 +6,7 @@ import {
   Dices,
   Disc,
   FileText,
+  Gauge,
   Globe,
   Image as ImageIcon,
   Mic,
@@ -22,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import sCloudLogo from '../assets/s-cloud-logo.png'
+import sahaiCloudLogo from '../assets/sahai-cloud-logo.svg'
 
 export const LEVEL_OPTIONS = [
   { level: 0, code: 'Lv.0', roleId: 'member', label: 'Lv.0 Member (ทุกคน)', shortLabel: 'Lv.0 Member', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
@@ -68,6 +70,7 @@ export const QUICK_TOOL_FEATURES = [
   { id: 'video', category: 'tool', label: 'สื่อ/วิดีโอ', desc: 'ฝังวิดีโอ YouTube บนกระดาน', icon: Video, bg: 'from-red-500 to-red-700', defaultMinLevel: 0 },
   { id: 'qr', category: 'tool', label: 'QR Code', desc: 'สร้าง QR Code จากลิงก์หรือข้อความ', icon: QrCode, bg: 'from-fuchsia-400 to-purple-600', defaultMinLevel: 0 },
   { id: 'wallpaper', category: 'tool', label: 'พื้นหลัง', desc: 'เปลี่ยนภาพพื้นหลังกระดาน', icon: ImageIcon, bg: 'from-sky-400 to-blue-600', defaultMinLevel: 0 },
+  { id: 'quota', category: 'tool', label: 'เช็กโควตาระบบ', desc: 'ดูปริมาณใช้งาน Gemini AI, Supabase และ Cloudinary', icon: Gauge, bg: 'from-emerald-500 to-teal-700', defaultMinLevel: 4 },
 ]
 
 export const MAIN_APP_FEATURES = [
@@ -87,6 +90,7 @@ export const HUB_FEATURES = [
 
 export const CLOUD_FEATURES = [
   { id: 's-cloud', category: 'cloud', label: 'S-Cloud คลังไฟล์', desc: 'ศูนย์รวมไฟล์ติดตั้ง ซอฟต์แวร์ สคริปต์ และคู่มือดาวน์โหลด', icon: Cloud, imageIcon: sCloudLogo, bg: 'from-emerald-600 to-teal-800', defaultMinLevel: 0 },
+  { id: 'sahai-cloud', category: 'cloud', label: 'Sahai Cloud', desc: 'คลังไฟล์ออนไลน์แบบโฟลเดอร์ เปิดดูไฟล์ HTML / รูป / เอกสารได้ทันที', icon: Cloud, imageIcon: sahaiCloudLogo, bg: 'from-sky-500 to-indigo-700', defaultMinLevel: 4, defaultHiddenMode: true },
 ]
 
 export const SLIDE_ADDON_FEATURES = [
@@ -116,7 +120,7 @@ export function getFeatureRule(featureId, systemSettings) {
   const raw = systemSettings?.featurePermissions?.[featureId]
   return {
     enabled: raw?.enabled !== false,
-    hiddenMode: Boolean(raw?.hiddenMode),
+    hiddenMode: raw?.hiddenMode !== undefined ? Boolean(raw.hiddenMode) : Boolean(def?.defaultHiddenMode),
     minLevel: raw?.minLevel !== undefined ? Number(raw.minLevel) : (def?.defaultMinLevel ?? 0),
     allowedUserIds: Array.isArray(raw?.allowedUserIds) ? raw.allowedUserIds : [],
     allowedUsernames: Array.isArray(raw?.allowedUsernames) ? raw.allowedUsernames : [],
