@@ -23,7 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import sCloudLogo from '../assets/s-cloud-logo.png'
-import sahaiCloudLogo from '../assets/sahai-cloud-logo.svg'
+import sahaiCloudLogo from '../assets/sahai-cloud-logo.png'
 
 export const LEVEL_OPTIONS = [
   { level: 0, code: 'Lv.0', roleId: 'member', label: 'Lv.0 Member (ทุกคน)', shortLabel: 'Lv.0 Member', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
