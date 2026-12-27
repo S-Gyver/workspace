@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import sCloudLogo from '../assets/s-cloud-logo.png'
 import sahaiCloudLogo from '../assets/sahai-cloud-logo.png'
+import cloudGitLogo from '../assets/cloud-git-logo.svg'
 
 export const LEVEL_OPTIONS = [
   { level: 0, code: 'Lv.0', roleId: 'member', label: 'Lv.0 Member (ทุกคน)', shortLabel: 'Lv.0 Member', badgeClass: 'bg-[#E6F0EA] text-[#1B4332] border-[#C6DDD0]' },
@@ -93,6 +94,10 @@ export const CLOUD_FEATURES = [
   { id: 'sahai-cloud', category: 'cloud', label: 'Sahai Cloud', desc: 'คลังไฟล์ออนไลน์แบบโฟลเดอร์ เปิดดูไฟล์ HTML / รูป / เอกสารได้ทันที', icon: Cloud, imageIcon: sahaiCloudLogo, bg: 'from-sky-500 to-indigo-700', defaultMinLevel: 4, defaultHiddenMode: true },
 ]
 
+export const DEVOPS_FEATURES = [
+  { id: 'cloud-git-manager', category: 'devops', label: 'Cloud & Git Manager', desc: 'จัดการไฟล์จริงบน Cloudinary, จัดการ Repo GitHub และคลัง API ทีม', icon: Code2, imageIcon: cloudGitLogo, bg: 'from-indigo-500 to-fuchsia-600', defaultMinLevel: 4, defaultHiddenMode: true },
+]
+
 export const SLIDE_ADDON_FEATURES = [
   { id: 'slide-voice', category: 'slide-addon', label: 'ตั้งค่าเสียงสไลด์', desc: 'สั่งเลื่อนสไลด์และกระโดดหน้าด้วยเสียง (0 โควตา AI)', icon: Mic, bg: 'from-sky-500 to-cyan-600', defaultMinLevel: 0 },
   { id: 'slide-ai', category: 'slide-addon', label: 'แว่นใหญ่ AI (ผู้ช่วยสไลด์)', desc: 'ผู้ช่วย AI อธิบายสไลด์ ตอบคำถามด้วยเสียงและแชทขณะนำเสนอ', icon: Sparkles, bg: 'from-emerald-500 to-teal-600', defaultMinLevel: 0 },
@@ -102,6 +107,7 @@ export const ALL_FEATURES = [
   ...MAIN_APP_FEATURES,
   ...HUB_FEATURES,
   ...CLOUD_FEATURES,
+  ...DEVOPS_FEATURES,
   ...SLIDE_ADDON_FEATURES,
   ...QUICK_TOOL_FEATURES,
 ]

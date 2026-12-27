@@ -215,6 +215,8 @@ export default function App() {
     ? 's-cloud'
     : location.pathname.startsWith('/sahai-cloud')
     ? 'sahai-cloud'
+    : location.pathname.startsWith('/cloud-git-manager')
+    ? 'cloud-git-manager'
     : location.pathname.startsWith('/quiz')
     ? 'quiz'
     : location.pathname.startsWith('/riddle')
@@ -513,6 +515,10 @@ export default function App() {
     }
     if (appId === 'sahai-cloud' || appName === 'Sahai Cloud') {
       openMemberFeature('Sahai Cloud', '/sahai-cloud', 'sahai-cloud')
+      return
+    }
+    if (appId === 'cloud-git-manager' || appName === 'Cloud & Git Manager') {
+      openMemberFeature('Cloud & Git Manager', '/cloud-git-manager', 'cloud-git-manager')
       return
     }
     if (appId === 'hub-quiz' || appName === 'คลัง Quiz แบ่งปัน') {
@@ -820,6 +826,19 @@ export default function App() {
             title="Sahai Cloud"
             allow="clipboard-read; clipboard-write; fullscreen"
             className="h-full w-full flex-1 border-0 bg-[#09090B]"
+          />
+        </div>
+      )}
+
+      {/* Cloud & Git Manager Embedded Overlay */}
+      {activeView === 'cloud-git-manager' && (
+        <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col bg-[#0B1120]">
+          <iframe
+            id="cloudGitManagerFrame"
+            src="https://s-gyver.github.io/cloud-git-manager/"
+            title="Cloud & Git Manager"
+            allow="clipboard-read; clipboard-write; fullscreen"
+            className="h-full w-full flex-1 border-0 bg-[#0B1120]"
           />
         </div>
       )}

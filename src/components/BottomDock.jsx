@@ -70,6 +70,7 @@ const DOCK_ITEM_OVERRIDES = {
   'hub-programs': { label: 'คลังโปรแกรม', icon: Code2, color: 'text-purple-300' },
   's-cloud': { label: 'S-Cloud', icon: Cloud, color: 'text-emerald-300' },
   'sahai-cloud': { label: 'Sahai Cloud', icon: Cloud, color: 'text-sky-300' },
+  'cloud-git-manager': { label: 'Cloud & Git', icon: Code2, color: 'text-fuchsia-300' },
 }
 
 function resolveDockItem(id) {

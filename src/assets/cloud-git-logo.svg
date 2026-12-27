@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="cgBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#082f49"/>
+    </linearGradient>
+    <linearGradient id="cgCloud" x1="20" y1="26" x2="108" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#e879f9"/>
+    </linearGradient>
+    <linearGradient id="cgGit" x1="42" y1="60" x2="88" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#cgBg)"/>
+  <rect x="2" y="2" width="124" height="124" rx="26" stroke="#818cf8" stroke-opacity="0.35" stroke-width="2"/>
+  <path d="M36 74h56c10.5 0 19-8 19-18 0-9.3-7.1-17-16.3-17.9C91.3 27 81.2 19 69 19c-13.2 0-24.1 10-25.5 23C34.8 43.3 28 50.6 28 59.5 28 67.5 31.6 74 36 74Z" fill="url(#cgCloud)" opacity="0.92"/>
+  <circle cx="48" cy="96" r="7" fill="url(#cgGit)"/>
+  <circle cx="80" cy="96" r="7" fill="#38bdf8"/>
+  <circle cx="64" cy="70" r="7" fill="#f0abfc"/>
+  <path d="M64 77v7c0 6-4 12-16 12M64 77v7c0 6 4 12 16 12" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round" fill="none"/>
+</svg>

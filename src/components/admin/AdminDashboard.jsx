@@ -55,6 +55,7 @@ import { isSupabaseConfigured } from '../../lib/supabase'
 import {
   ALL_FEATURES,
   CLOUD_FEATURES,
+  DEVOPS_FEATURES,
   HUB_FEATURES,
   LEVEL_OPTIONS,
   MAIN_APP_FEATURES,
@@ -817,6 +818,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                 { title: 'ระบบหลัก & ห้องเรียน', list: MAIN_APP_FEATURES },
                 { title: 'ศูนย์รวมแบ่งปัน (Gyver Market / Hub)', list: HUB_FEATURES },
                 { title: 'คลาวด์ & คลังไฟล์ (S-Cloud)', list: CLOUD_FEATURES },
+                { title: 'จัดการระบบ & นักพัฒนา (DevOps / Cloud & Git)', list: DEVOPS_FEATURES },
                 { title: 'ฟังก์ชันเสริมในหน้านำเสนอสไลด์ (AI & เสียง)', list: SLIDE_ADDON_FEATURES },
                 { title: 'เครื่องมือด่วน & กระดาน (Quick Tools)', list: QUICK_TOOL_FEATURES },
               ].map((section) => (

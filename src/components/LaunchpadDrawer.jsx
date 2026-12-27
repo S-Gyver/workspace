@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import {
   CLOUD_FEATURES,
+  DEVOPS_FEATURES,
   HUB_FEATURES,
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
@@ -22,6 +23,7 @@ const QUICK_TOOLS = QUICK_TOOL_FEATURES.map((f) => ({ ...f, type: f.id }))
 const CLASSROOM_APPS = MAIN_APP_FEATURES
 const HUB_APPS = HUB_FEATURES
 const CLOUD_APPS = CLOUD_FEATURES
+const DEVOPS_APPS = DEVOPS_FEATURES
 
 export default function LaunchpadDrawer({
   open,
@@ -118,6 +120,11 @@ export default function LaunchpadDrawer({
     (c) =>
       canUserSeeFeature(c.id, currentUser, systemSettings) &&
       (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
+  )
+  const filteredDevops = DEVOPS_APPS.filter(
+    (d) =>
+      canUserSeeFeature(d.id, currentUser, systemSettings) &&
+      (d.label.toLowerCase().includes(q) || d.desc.toLowerCase().includes(q))
   )
 
   const handleToolClick = (type) => {
@@ -513,6 +520,99 @@ export default function LaunchpadDrawer({
               ) : (
                 <div className="space-y-1.5">
                   {filteredCloud.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onClose()
+                          onSelectApp(item.label, item.id)
+                        }}
+                        onContextMenu={(e) => openContextMenu(e, item.id, item.label)}
+                        className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-left transition hover:bg-white/10"
+                      >
+                        {item.imageIcon ? (
+                          <img
+                            src={item.imageIcon}
+                            alt={item.label}
+                            className="h-9 w-9 shrink-0 rounded-xl object-cover shadow"
+                          />
+                        ) : (
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.bg}`}>
+                            <Icon className="h-4 w-4 text-white" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-100">{item.label}</div>
+                          <div className="truncate text-[10px] text-slate-400">{item.desc}</div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Section 5: System & DevOps (Cloud & Git Manager) */}
+          {filteredDevops.length > 0 && (
+            <section>
+              <div className="mb-3 border-b border-white/10 pb-2 text-[11px] font-extrabold tracking-wide text-fuchsia-300">
+                🛠️ 5. จัดการระบบ &amp; นักพัฒนา (SYSTEM &amp; DEVOPS)
+              </div>
+
+              {viewMode === 'grid' ? (
+                <div className="grid grid-cols-3 gap-x-3 gap-y-4">
+                  {filteredDevops.map((item) => {
+                    const Icon = item.icon
+                    const access = canUserAccessFeature(item.id, currentUser, systemSettings)
+                    const lvMeta = getLevelMeta(access.requiredLevel)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={access.allowed ? `${item.desc} (คลิกขวาเพื่อเพิ่ม/ลบจาก Dock)` : access.reason}
+                        onClick={() => {
+                          onClose()
+                          onSelectApp(item.label, item.id)
+                        }}
+                        onContextMenu={(e) => openContextMenu(e, item.id, item.label)}
+                        className="group relative flex flex-col items-center gap-2 text-center"
+                      >
+                        {!access.allowed && (
+                          <span className="absolute right-1 -top-1 z-10 inline-flex items-center gap-0.5 rounded-full bg-slate-900/95 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 shadow ring-1 ring-amber-400/50">
+                            <Lock className="h-2.5 w-2.5" />
+                            {access.disabled ? 'ปิด' : lvMeta.code}
+                          </span>
+                        )}
+                        {item.imageIcon ? (
+                          <img
+                            src={item.imageIcon}
+                            alt={item.label}
+                            className={`h-16 w-16 rounded-2xl object-cover shadow-[0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                              !access.allowed ? 'opacity-45 grayscale' : ''
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${item.bg} shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:-translate-y-1 group-hover:scale-105 ${
+                              !access.allowed ? 'opacity-45 grayscale' : ''
+                            }`}
+                          >
+                            <Icon className="h-7 w-7 text-white drop-shadow" />
+                          </div>
+                        )}
+                        <span className="text-[11px] font-semibold leading-tight text-slate-200 group-hover:text-white">
+                          {item.label}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {filteredDevops.map((item) => {
                     const Icon = item.icon
                     return (
                       <button
