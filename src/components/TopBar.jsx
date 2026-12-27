@@ -16,6 +16,7 @@ import {
   UserCog,
 } from 'lucide-react'
 import { canUserSeeFeature } from '../lib/featurePermissions'
+import workspaceLogo from '../assets/workspace-logo.png'
 
 const SHORT_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์']
 const SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
@@ -62,14 +63,11 @@ export default function TopBar({
           className="flex cursor-pointer items-center gap-2 rounded-xl px-1 py-0.5 transition hover:opacity-90 active:scale-[0.98]"
           title="กลับหน้าหลัก"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 via-purple-500 to-indigo-500 shadow-[0_0_16px_rgba(192,132,252,0.5)]">
-            <span className="grid grid-cols-2 gap-0.5">
-              <span className="h-1.5 w-1.5 rounded-xs bg-white" />
-              <span className="h-1.5 w-1.5 rounded-xs bg-white/80" />
-              <span className="h-1.5 w-1.5 rounded-xs bg-white/80" />
-              <span className="h-1.5 w-1.5 rounded-xs bg-white" />
-            </span>
-          </div>
+          <img
+            src={workspaceLogo}
+            alt="Gyver Workspace"
+            className="h-8 w-8 rounded-xl object-cover shadow-[0_0_16px_rgba(56,189,248,0.45)] ring-1 ring-white/20"
+          />
           <span className="max-w-[115px] truncate text-sm font-extrabold tracking-tight text-sky-300 sm:max-w-none sm:text-base">
             Gyver Workspace
           </span>
