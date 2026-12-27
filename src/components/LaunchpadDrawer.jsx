@@ -18,6 +18,7 @@ import {
   canUserSeeFeature,
   getLevelMeta,
 } from '../lib/featurePermissions'
+import workspaceLogo from '../assets/workspace-logo.png'
 
 const QUICK_TOOLS = QUICK_TOOL_FEATURES.map((f) => ({ ...f, type: f.id }))
 const CLASSROOM_APPS = MAIN_APP_FEATURES
@@ -160,9 +161,11 @@ export default function LaunchpadDrawer({
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 shadow-[0_6px_18px_rgba(99,102,241,0.45)]">
-              <LayoutGrid className="h-5 w-5 text-white" />
-            </div>
+            <img
+              src={workspaceLogo}
+              alt="Gyver Launchpad"
+              className="h-10 w-10 rounded-xl object-cover shadow-[0_6px_18px_rgba(56,189,248,0.4)] ring-1 ring-white/20"
+            />
             <div>
               <h2 className="text-base font-extrabold leading-tight tracking-tight">Gyver Launchpad</h2>
               <p className="text-[11px] text-slate-400">เมนูเครื่องมือและการสอนทั้งหมด</p>
