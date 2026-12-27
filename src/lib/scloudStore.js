@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 export const CLOUDINARY_CONFIG = {
   cloudName: 'xn7rvu6g',
   uploadPreset: 'gyver_live',
-  baseFolder: 's-cloud',
+  baseFolder: 'workspace',
 }
 
 // แบ่งพาร์ทชิ้นละ 9 MB เพื่อให้ผ่านข้อจำกัด 10 MB/ไฟล์ ของ Cloudinary แผนฟรีได้อัตโนมัติ
@@ -522,7 +522,7 @@ export function buildOptimizedMediaUrl(url, kind = 'image') {
 
 export async function uploadDropboxSubmissionMediaAsync(
   fileOrBlob,
-  { folder = 's-cloud/dropbox', filename = 'work.webp', mediaKind = 'image', onProgress } = {}
+  { folder = 'workspace/dropbox', filename = 'work.webp', mediaKind = 'image', onProgress } = {}
 ) {
   // 1) รูปภาพ: บีบอัดเป็น WebP ประหยัดพื้นที่
   if (mediaKind === 'image') {
