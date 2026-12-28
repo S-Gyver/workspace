@@ -115,27 +115,33 @@ export default function WidgetWindow({
   }
 
   const safeMaxW = typeof window !== 'undefined' ? Math.max(240, window.innerWidth - 16) : widget.w
+  const safeMaxH = typeof window !== 'undefined' ? Math.max(220, window.innerHeight - 150) : widget.h
   const clampedW = Math.min(widget.w, safeMaxW)
+  const clampedH = Math.min(widget.h, safeMaxH)
   const clampedX =
     typeof window !== 'undefined'
       ? Math.max(8, Math.min(widget.x, Math.max(8, window.innerWidth - clampedW - 8)))
       : widget.x
+  const clampedY =
+    typeof window !== 'undefined'
+      ? Math.max(60, Math.min(widget.y, Math.max(60, window.innerHeight - clampedH - 86)))
+      : widget.y
 
   const style = widget.expanded
     ? {
-        left: 12,
-        top: 64,
-        width: 'calc(100vw - 24px)',
-        height: 'calc(100vh - 156px)',
+        left: 8,
+        top: 62,
+        width: 'calc(100vw - 16px)',
+        height: 'calc(100dvh - 150px)',
         zIndex: widget.z,
       }
     : {
         left: clampedX,
-        top: widget.y,
+        top: clampedY,
         width: clampedW,
         maxWidth: 'calc(100vw - 16px)',
-        height: widget.h,
-        maxHeight: 'calc(100vh - 150px)',
+        height: clampedH,
+        maxHeight: 'calc(100dvh - 150px)',
         zIndex: widget.z,
       }
 
