@@ -24,7 +24,7 @@ import {
   Video,
   VolumeX,
 } from 'lucide-react'
-import { ALL_FEATURES, canUserSeeFeature, getCustomAppFeatures } from '../lib/featurePermissions'
+import { ALL_FEATURES, applyFeatureOverrides, canUserSeeFeature, getCustomAppFeatures } from '../lib/featurePermissions'
 
 export const DEFAULT_DOCK_IDS = [
   'wallpaper',
@@ -74,15 +74,16 @@ const DOCK_ITEM_OVERRIDES = {
 }
 
 function resolveDockItem(id, systemSettings) {
-  const feature =
+  const rawFeature =
     ALL_FEATURES.find((f) => f.id === id) ||
     getCustomAppFeatures(systemSettings).find((f) => f.id === id)
+  const feature = rawFeature ? applyFeatureOverrides(rawFeature, systemSettings) : null
   const override = DOCK_ITEM_OVERRIDES[id]
   if (!feature && !override) return null
   return {
     type: id,
     category: feature?.category || 'tool',
-    label: override?.label || feature?.label || id,
+    label: feature?.hasOverride ? feature.label : (override?.label || feature?.label || id),
     fullLabel: feature?.label || override?.label || id,
     icon: override?.icon || feature?.icon,
     imageIcon: feature?.imageIcon || '',

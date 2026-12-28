@@ -91,11 +91,11 @@ export const HUB_FEATURES = [
 
 export const CLOUD_FEATURES = [
   { id: 's-cloud', category: 'cloud', label: 'S-Cloud คลังไฟล์', desc: 'ศูนย์รวมไฟล์ติดตั้ง ซอฟต์แวร์ สคริปต์ และคู่มือดาวน์โหลด', icon: Cloud, imageIcon: sCloudLogo, bg: 'from-emerald-600 to-teal-800', defaultMinLevel: 0 },
-  { id: 'sahai-cloud', category: 'cloud', label: 'Sahai Cloud', desc: 'คลังไฟล์ออนไลน์แบบโฟลเดอร์ เปิดดูไฟล์ HTML / รูป / เอกสารได้ทันที', icon: Cloud, imageIcon: sahaiCloudLogo, bg: 'from-sky-500 to-indigo-700', defaultMinLevel: 4, defaultHiddenMode: true },
+  { id: 'sahai-cloud', category: 'cloud', label: 'Sahai Cloud', desc: 'คลังไฟล์ออนไลน์แบบโฟลเดอร์ เปิดดูไฟล์ HTML / รูป / เอกสารได้ทันที', icon: Cloud, imageIcon: sahaiCloudLogo, bg: 'from-sky-500 to-indigo-700', defaultUrl: 'https://s-gyver.github.io/sahai_cloud/', defaultMinLevel: 4, defaultHiddenMode: true },
 ]
 
 export const DEVOPS_FEATURES = [
-  { id: 'cloud-git-manager', category: 'devops', label: 'Cloud & Git Manager', desc: 'จัดการไฟล์จริงบน Cloudinary, จัดการ Repo GitHub และคลัง API ทีม', icon: Code2, imageIcon: cloudGitLogo, bg: 'from-indigo-500 to-fuchsia-600', defaultMinLevel: 4, defaultHiddenMode: true },
+  { id: 'cloud-git-manager', category: 'devops', label: 'Cloud & Git Manager', desc: 'จัดการไฟล์จริงบน Cloudinary, จัดการ Repo GitHub และคลัง API ทีม', icon: Code2, imageIcon: cloudGitLogo, bg: 'from-indigo-500 to-fuchsia-600', defaultUrl: 'https://s-gyver.github.io/cloud-git-manager/', defaultMinLevel: 4, defaultHiddenMode: true },
 ]
 
 export const SLIDE_ADDON_FEATURES = [
@@ -134,6 +134,26 @@ export function getCustomAppFeatures(systemSettings) {
 
 export function getAllFeaturesWithCustom(systemSettings) {
   return [...ALL_FEATURES, ...getCustomAppFeatures(systemSettings)]
+}
+
+export function applyFeatureOverrides(feature, systemSettings) {
+  if (!feature) return feature
+  const ov = systemSettings?.featureOverrides?.[feature.id]
+  if (!ov || typeof ov !== 'object') {
+    return feature.defaultUrl && !feature.url ? { ...feature, url: feature.defaultUrl } : feature
+  }
+  return {
+    ...feature,
+    label: ov.label !== undefined && String(ov.label).trim() ? String(ov.label).trim() : feature.label,
+    desc: ov.desc !== undefined && String(ov.desc).trim() ? String(ov.desc).trim() : feature.desc,
+    imageIcon: ov.imageIcon !== undefined ? String(ov.imageIcon) : feature.imageIcon,
+    url: ov.url !== undefined && String(ov.url).trim() ? String(ov.url).trim() : (feature.url || feature.defaultUrl || ''),
+    hasOverride: true,
+  }
+}
+
+export function getResolvedFeatures(list, systemSettings) {
+  return (Array.isArray(list) ? list : []).map((f) => applyFeatureOverrides(f, systemSettings))
 }
 
 export function getUserLevel(user) {

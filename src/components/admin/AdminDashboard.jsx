@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Lock,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
@@ -61,9 +62,11 @@ import {
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
   SLIDE_ADDON_FEATURES,
+  applyFeatureOverrides,
   getCustomAppFeatures,
   getFeatureRule,
   getLevelMeta,
+  getResolvedFeatures,
   getRoleLabel,
   normalizeRoleId,
 } from '../../lib/featurePermissions'
@@ -118,6 +121,98 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   const [caOpenMode, setCaOpenMode] = useState('embed')
   const [caHiddenDefault, setCaHiddenDefault] = useState(true)
   const [savingCustomApp, setSavingCustomApp] = useState(false)
+
+  // Built-in Feature Metadata Editor modal state (title, desc, icon, URL)
+  const [editingMetaFeat, setEditingMetaFeat] = useState(null)
+  const [metaLabel, setMetaLabel] = useState('')
+  const [metaDesc, setMetaDesc] = useState('')
+  const [metaImageIcon, setMetaImageIcon] = useState('')
+  const [metaUrl, setMetaUrl] = useState('')
+  const [savingMetaFeat, setSavingMetaFeat] = useState(false)
+
+  const handleOpenMetaEditor = (feat) => {
+    if (feat.isCustomApp) {
+      handleOpenEditCustomApp(feat)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    setEditingMetaFeat(feat)
+    setMetaLabel(feat.label || '')
+    setMetaDesc(feat.desc || '')
+    setMetaImageIcon(feat.imageIcon || '')
+    setMetaUrl(feat.url || feat.defaultUrl || '')
+  }
+
+  const handleMetaIconFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const size = 160
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        const scale = Math.max(size / img.width, size / img.height)
+        const nw = img.width * scale
+        const nh = img.height * scale
+        ctx.drawImage(img, (size - nw) / 2, (size - nh) / 2, nw, nh)
+        setMetaImageIcon(canvas.toDataURL('image/webp', 0.85))
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+
+  const handleSaveMetaFeature = async (e) => {
+    e.preventDefault()
+    if (!editingMetaFeat) return
+    setSavingMetaFeat(true)
+    try {
+      const nextOverrides = { ...(settings.featureOverrides || {}) }
+      const entry = {
+        label: metaLabel.trim() || editingMetaFeat.label,
+        desc: metaDesc.trim() || editingMetaFeat.desc,
+        imageIcon: metaImageIcon.trim(),
+      }
+      if (editingMetaFeat.defaultUrl) {
+        let u = metaUrl.trim()
+        if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u
+        entry.url = u || editingMetaFeat.defaultUrl
+      }
+      nextOverrides[editingMetaFeat.id] = entry
+      const next = await saveSystemSettingsAsync({ ...settings, featureOverrides: nextOverrides })
+      setSettings(next)
+      onSettingsChange?.(next)
+      onToast(`บันทึกข้อมูล "${entry.label}" เรียบร้อยแล้ว`)
+      setEditingMetaFeat(null)
+    } catch (err) {
+      onToast(err?.message || 'บันทึกไม่สำเร็จ')
+    } finally {
+      setSavingMetaFeat(false)
+    }
+  }
+
+  const handleResetMetaFeature = async () => {
+    if (!editingMetaFeat) return
+    setSavingMetaFeat(true)
+    try {
+      const nextOverrides = { ...(settings.featureOverrides || {}) }
+      delete nextOverrides[editingMetaFeat.id]
+      const next = await saveSystemSettingsAsync({ ...settings, featureOverrides: nextOverrides })
+      setSettings(next)
+      onSettingsChange?.(next)
+      onToast('คืนค่าชื่อ/รูป/คำอธิบายเดิมเรียบร้อยแล้ว')
+      setEditingMetaFeat(null)
+    } catch (err) {
+      onToast(err?.message || 'คืนค่าเดิมไม่สำเร็จ')
+    } finally {
+      setSavingMetaFeat(false)
+    }
+  }
 
   const customAppFeatures = useMemo(() => getCustomAppFeatures(settings), [settings])
 
@@ -1112,12 +1207,12 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                 ...(customAppFeatures.length > 0
                   ? [{ title: 'แอปเพิ่มเติมที่สร้างเอง (Custom Web Apps)', list: customAppFeatures, isCustomSection: true }]
                   : []),
-                { title: 'ระบบหลัก & ห้องเรียน', list: MAIN_APP_FEATURES },
-                { title: 'ศูนย์รวมแบ่งปัน (Gyver Market / Hub)', list: HUB_FEATURES },
-                { title: 'คลาวด์ & คลังไฟล์ (S-Cloud)', list: CLOUD_FEATURES },
-                { title: 'จัดการระบบ & นักพัฒนา (DevOps / Cloud & Git)', list: DEVOPS_FEATURES },
-                { title: 'ฟังก์ชันเสริมในหน้านำเสนอสไลด์ (AI & เสียง)', list: SLIDE_ADDON_FEATURES },
-                { title: 'เครื่องมือด่วน & กระดาน (Quick Tools)', list: QUICK_TOOL_FEATURES },
+                { title: 'ระบบหลัก & ห้องเรียน', list: getResolvedFeatures(MAIN_APP_FEATURES, settings) },
+                { title: 'ศูนย์รวมแบ่งปัน (Gyver Market / Hub)', list: getResolvedFeatures(HUB_FEATURES, settings) },
+                { title: 'คลาวด์ & คลังไฟล์ (S-Cloud)', list: getResolvedFeatures(CLOUD_FEATURES, settings) },
+                { title: 'จัดการระบบ & นักพัฒนา (DevOps / Cloud & Git)', list: getResolvedFeatures(DEVOPS_FEATURES, settings) },
+                { title: 'ฟังก์ชันเสริมในหน้านำเสนอสไลด์ (AI & เสียง)', list: getResolvedFeatures(SLIDE_ADDON_FEATURES, settings) },
+                { title: 'เครื่องมือด่วน & กระดาน (Quick Tools)', list: getResolvedFeatures(QUICK_TOOL_FEATURES, settings) },
               ].map((section) => (
                 <section key={section.title} className="space-y-3">
                   <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-2">
@@ -1238,6 +1333,16 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                                     {lvMeta.shortLabel}
                                   </span>
                                 )}
+                                {feat.isCustomApp || feat.defaultUrl ? (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                    เว็บภายนอก
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full border border-[#E2DDD2] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold text-[#78716C]">
+                                    อยู่ในเว็บหลัก
+                                  </span>
+                                )}
                                 {!rule.hiddenMode && customCount > 0 && (
                                   <span className="inline-flex items-center gap-0.5 rounded-full border border-[#D6D0C4] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold text-[#57534E]">
                                     <UserCheck className="h-2.5 w-2.5 text-[#1B4332]" />
@@ -1264,6 +1369,15 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                             </select>
                             <button
                               type="button"
+                              onClick={() => handleOpenMetaEditor(feat)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332] hover:bg-[#F7F5F0] hover:text-[#1B4332]"
+                              title="แก้ไขชื่อ คำอธิบาย รูปไอคอน หรือลิงก์"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              แก้ไข
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => {
                                 setEditingFeatureId(feat.id)
                                 setPermUserQuery('')
@@ -1281,6 +1395,133 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                   </div>
                 </section>
               ))}
+
+              {/* Built-in Feature Metadata Editor Modal */}
+              {editingMetaFeat && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+                  onClick={() => setEditingMetaFeat(null)}
+                >
+                  <form
+                    onSubmit={handleSaveMetaFeature}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md space-y-4 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] p-5 text-[#1C1917] shadow-2xl"
+                  >
+                    <div className="flex items-start justify-between gap-2 border-b border-[#EFECE4] pb-3">
+                      <div>
+                        <h3 className="text-base font-extrabold text-[#1B4332]">แก้ไขข้อมูลแอป / ฟีเจอร์</h3>
+                        <p className="text-[11px] text-[#78716C]">เปลี่ยนชื่อ คำอธิบาย รูปไอคอน หรือลิงก์ได้ทันที</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingMetaFeat(null)}
+                        className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE4]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <label className="block space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">ชื่อแอป / ฟีเจอร์</span>
+                      <input
+                        type="text"
+                        required
+                        value={metaLabel}
+                        onChange={(e) => setMetaLabel(e.target.value)}
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 text-xs outline-none focus:border-[#1B4332]"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">คำอธิบาย</span>
+                      <textarea
+                        rows={2}
+                        value={metaDesc}
+                        onChange={(e) => setMetaDesc(e.target.value)}
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 text-xs outline-none focus:border-[#1B4332]"
+                      />
+                    </label>
+
+                    <div className="space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">รูปไอคอน (วางลิงก์ หรืออัปโหลดรูปใหม่)</span>
+                      <div className="flex items-center gap-2">
+                        {metaImageIcon ? (
+                          <img
+                            src={metaImageIcon}
+                            alt="preview"
+                            className="h-10 w-10 shrink-0 rounded-xl border border-[#D6D0C4] object-cover"
+                          />
+                        ) : (
+                          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${editingMetaFeat.bg} text-white`}>
+                            <LayoutGrid className="h-5 w-5" />
+                          </div>
+                        )}
+                        <input
+                          type="text"
+                          value={metaImageIcon}
+                          onChange={(e) => setMetaImageIcon(e.target.value)}
+                          placeholder="เว้นว่างเพื่อใช้ไอคอนเดิม หรือวางลิงก์รูป"
+                          className="min-w-0 flex-1 rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 text-xs outline-none focus:border-[#1B4332]"
+                        />
+                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-2 text-[11px] font-bold text-[#44403C] hover:border-[#1B4332]">
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>รูป</span>
+                          <input type="file" accept="image/*" className="hidden" onChange={handleMetaIconFile} />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">แหล่งที่มา / ลิงก์แอป</span>
+                      {editingMetaFeat.defaultUrl ? (
+                        <input
+                          type="text"
+                          value={metaUrl}
+                          onChange={(e) => setMetaUrl(e.target.value)}
+                          placeholder="https://..."
+                          className="w-full rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 font-mono text-xs outline-none focus:border-[#1B4332]"
+                        />
+                      ) : (
+                        <div className="flex items-center justify-between rounded-xl border border-[#E2DDD2] bg-[#F7F5F0] px-3 py-2 text-xs font-bold text-[#57534E]">
+                          <span>อยู่ในเว็บหลัก (Built-in ในเครื่อง / Workspace)</span>
+                          <span className="rounded-full bg-[#E6F0EA] px-2 py-0.5 text-[10px] text-[#1B4332]">Internal</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-[#EFECE4] pt-3">
+                      {editingMetaFeat.hasOverride ? (
+                        <button
+                          type="button"
+                          onClick={handleResetMetaFeature}
+                          disabled={savingMetaFeat}
+                          className="text-xs font-bold text-rose-600 hover:underline"
+                        >
+                          คืนค่าเดิม
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingMetaFeat(null)}
+                          className="rounded-xl border border-[#D6D0C4] bg-white px-3.5 py-2 text-xs font-bold text-[#57534E]"
+                        >
+                          ยกเลิก
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingMetaFeat}
+                          className="rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#143326] disabled:opacity-60"
+                        >
+                          {savingMetaFeat ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
           )}
 

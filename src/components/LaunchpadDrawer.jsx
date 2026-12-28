@@ -18,6 +18,7 @@ import {
   canUserSeeFeature,
   getCustomAppFeatures,
   getLevelMeta,
+  getResolvedFeatures,
 } from '../lib/featurePermissions'
 import workspaceLogo from '../assets/workspace-logo.png'
 
@@ -103,27 +104,27 @@ export default function LaunchpadDrawer({
   }
 
   const q = query.trim().toLowerCase()
-  const filteredTools = QUICK_TOOLS.filter(
+  const filteredTools = getResolvedFeatures(QUICK_TOOLS, systemSettings).filter(
     (t) =>
       canUserSeeFeature(t.type, currentUser, systemSettings) &&
       t.label.toLowerCase().includes(q)
   )
-  const filteredApps = CLASSROOM_APPS.filter(
+  const filteredApps = getResolvedFeatures(CLASSROOM_APPS, systemSettings).filter(
     (a) =>
       canUserSeeFeature(a.id, currentUser, systemSettings) &&
       (a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q))
   )
-  const filteredHubs = HUB_APPS.filter(
+  const filteredHubs = getResolvedFeatures(HUB_APPS, systemSettings).filter(
     (h) =>
       canUserSeeFeature(h.id, currentUser, systemSettings) &&
       (h.label.toLowerCase().includes(q) || h.desc.toLowerCase().includes(q))
   )
-  const filteredCloud = CLOUD_APPS.filter(
+  const filteredCloud = getResolvedFeatures(CLOUD_APPS, systemSettings).filter(
     (c) =>
       canUserSeeFeature(c.id, currentUser, systemSettings) &&
       (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
   )
-  const filteredDevops = DEVOPS_APPS.filter(
+  const filteredDevops = getResolvedFeatures(DEVOPS_APPS, systemSettings).filter(
     (d) =>
       canUserSeeFeature(d.id, currentUser, systemSettings) &&
       (d.label.toLowerCase().includes(q) || d.desc.toLowerCase().includes(q))
