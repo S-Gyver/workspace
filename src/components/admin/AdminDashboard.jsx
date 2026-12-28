@@ -1370,11 +1370,11 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                             <button
                               type="button"
                               onClick={() => handleOpenMetaEditor(feat)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px] font-bold text-[#57534E] hover:border-[#1B4332] hover:bg-[#F7F5F0] hover:text-[#1B4332]"
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] text-[#57534E] transition hover:border-[#1B4332] hover:bg-[#F7F5F0] hover:text-[#1B4332]"
                               title="แก้ไขชื่อ คำอธิบาย รูปไอคอน หรือลิงก์"
+                              aria-label="แก้ไขข้อมูลแอป"
                             >
-                              <Pencil className="h-3 w-3" />
-                              แก้ไข
+                              <Pencil className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
@@ -1382,11 +1382,11 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                                 setEditingFeatureId(feat.id)
                                 setPermUserQuery('')
                               }}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] px-2.5 py-1.5 text-[11px] font-bold text-[#1B4332] hover:border-[#1B4332] hover:bg-[#E6F0EA]"
-                              title="กำหนดให้เฉพาะรายบุคคล"
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D6D0C4] bg-[#FFFDF9] text-[#1B4332] transition hover:border-[#1B4332] hover:bg-[#E6F0EA]"
+                              title="กำหนดสิทธิ์รายบุคคล"
+                              aria-label="กำหนดสิทธิ์รายบุคคล"
                             >
                               <Sliders className="h-3.5 w-3.5" />
-                              รายคน
                             </button>
                           </div>
                         </div>
