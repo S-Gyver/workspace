@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import {
+  Eye,
+  EyeOff,
   LayoutGrid,
-  List,
   Lock,
   PlusCircle,
   Search,
@@ -42,10 +43,49 @@ export default function LaunchpadDrawer({
   onRemoveFromDock,
 }) {
   const [query, setQuery] = useState('')
-  const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
+  const [viewMode, setViewMode] = useState('grid') // 'grid' | 'hidden'
   const [contextMenu, setContextMenu] = useState(null) // { x, y, id, label }
   const [rendered, setRendered] = useState(open)
   const [visible, setVisible] = useState(false)
+
+  const hiddenStorageKey = `gyver_launchpad_hidden_v1_${currentUser?.id || 'guest'}`
+  const [hiddenIds, setHiddenIds] = useState(() => {
+    try {
+      const raw = localStorage.getItem(hiddenStorageKey)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(hiddenStorageKey)
+      const parsed = raw ? JSON.parse(raw) : []
+      setHiddenIds(Array.isArray(parsed) ? parsed : [])
+    } catch {
+      setHiddenIds([])
+    }
+  }, [hiddenStorageKey])
+
+  const updateHiddenIds = (nextList) => {
+    setHiddenIds(nextList)
+    try {
+      localStorage.setItem(hiddenStorageKey, JSON.stringify(nextList))
+    } catch {
+      // ignore
+    }
+  }
+
+  const hideItem = (id) => {
+    if (!id || hiddenIds.includes(id)) return
+    updateHiddenIds([...hiddenIds, id])
+  }
+
+  const unhideItem = (id) => {
+    updateHiddenIds(hiddenIds.filter((x) => x !== id))
+  }
 
   useEffect(() => {
     if (open) {
@@ -104,35 +144,57 @@ export default function LaunchpadDrawer({
   }
 
   const q = query.trim().toLowerCase()
-  const filteredTools = getResolvedFeatures(QUICK_TOOLS, systemSettings).filter(
-    (t) =>
-      canUserSeeFeature(t.type, currentUser, systemSettings) &&
-      t.label.toLowerCase().includes(q)
+  const hiddenSet = new Set(hiddenIds)
+
+  const allResolvedTools = getResolvedFeatures(QUICK_TOOLS, systemSettings).filter((t) =>
+    canUserSeeFeature(t.type, currentUser, systemSettings)
   )
-  const filteredApps = getResolvedFeatures(CLASSROOM_APPS, systemSettings).filter(
-    (a) =>
-      canUserSeeFeature(a.id, currentUser, systemSettings) &&
-      (a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q))
+  const allResolvedApps = getResolvedFeatures(CLASSROOM_APPS, systemSettings).filter((a) =>
+    canUserSeeFeature(a.id, currentUser, systemSettings)
   )
-  const filteredHubs = getResolvedFeatures(HUB_APPS, systemSettings).filter(
-    (h) =>
-      canUserSeeFeature(h.id, currentUser, systemSettings) &&
-      (h.label.toLowerCase().includes(q) || h.desc.toLowerCase().includes(q))
+  const allResolvedHubs = getResolvedFeatures(HUB_APPS, systemSettings).filter((h) =>
+    canUserSeeFeature(h.id, currentUser, systemSettings)
   )
-  const filteredCloud = getResolvedFeatures(CLOUD_APPS, systemSettings).filter(
-    (c) =>
-      canUserSeeFeature(c.id, currentUser, systemSettings) &&
-      (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
+  const allResolvedCloud = getResolvedFeatures(CLOUD_APPS, systemSettings).filter((c) =>
+    canUserSeeFeature(c.id, currentUser, systemSettings)
   )
-  const filteredDevops = getResolvedFeatures(DEVOPS_APPS, systemSettings).filter(
-    (d) =>
-      canUserSeeFeature(d.id, currentUser, systemSettings) &&
-      (d.label.toLowerCase().includes(q) || d.desc.toLowerCase().includes(q))
+  const allResolvedDevops = getResolvedFeatures(DEVOPS_APPS, systemSettings).filter((d) =>
+    canUserSeeFeature(d.id, currentUser, systemSettings)
   )
-  const filteredCustom = getCustomAppFeatures(systemSettings).filter(
-    (c) =>
-      canUserSeeFeature(c.id, currentUser, systemSettings) &&
-      (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
+  const allResolvedCustom = getCustomAppFeatures(systemSettings).filter((c) =>
+    canUserSeeFeature(c.id, currentUser, systemSettings)
+  )
+
+  const filteredTools = allResolvedTools.filter(
+    (t) => !hiddenSet.has(t.type) && t.label.toLowerCase().includes(q)
+  )
+  const filteredApps = allResolvedApps.filter(
+    (a) => !hiddenSet.has(a.id) && (a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q))
+  )
+  const filteredHubs = allResolvedHubs.filter(
+    (h) => !hiddenSet.has(h.id) && (h.label.toLowerCase().includes(q) || h.desc.toLowerCase().includes(q))
+  )
+  const filteredCloud = allResolvedCloud.filter(
+    (c) => !hiddenSet.has(c.id) && (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
+  )
+  const filteredDevops = allResolvedDevops.filter(
+    (d) => !hiddenSet.has(d.id) && (d.label.toLowerCase().includes(q) || d.desc.toLowerCase().includes(q))
+  )
+  const filteredCustom = allResolvedCustom.filter(
+    (c) => !hiddenSet.has(c.id) && (c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q))
+  )
+
+  const hiddenEntries = [
+    ...allResolvedTools.map((t) => ({ ...t, _kind: 'tool', _key: t.type })),
+    ...allResolvedApps.map((a) => ({ ...a, _kind: 'app', _key: a.id })),
+    ...allResolvedHubs.map((h) => ({ ...h, _kind: 'app', _key: h.id })),
+    ...allResolvedCloud.map((c) => ({ ...c, _kind: 'app', _key: c.id })),
+    ...allResolvedDevops.map((d) => ({ ...d, _kind: 'app', _key: d.id })),
+    ...allResolvedCustom.map((c) => ({ ...c, _kind: 'app', _key: c.id })),
+  ].filter(
+    (item) =>
+      hiddenSet.has(item._key) &&
+      (!q || item.label.toLowerCase().includes(q) || (item.desc || '').toLowerCase().includes(q))
   )
 
   const handleToolClick = (type) => {
@@ -187,19 +249,24 @@ export default function LaunchpadDrawer({
                 className={`rounded-full p-1.5 transition ${
                   viewMode === 'grid' ? 'bg-indigo-500 text-white shadow' : 'text-slate-400 hover:text-white'
                 }`}
-                title="มุมมองตาราง"
+                title="แอปทั้งหมด"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('list')}
-                className={`rounded-full p-1.5 transition ${
-                  viewMode === 'list' ? 'bg-indigo-500 text-white shadow' : 'text-slate-400 hover:text-white'
+                onClick={() => setViewMode('hidden')}
+                className={`relative rounded-full p-1.5 transition ${
+                  viewMode === 'hidden' ? 'bg-violet-500 text-white shadow' : 'text-slate-400 hover:text-white'
                 }`}
-                title="มุมมองรายการ"
+                title="แอปที่ซ่อนไว้"
               >
-                <List className="h-3.5 w-3.5" />
+                <EyeOff className="h-3.5 w-3.5" />
+                {hiddenIds.length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black text-slate-950 shadow">
+                    {hiddenIds.length}
+                  </span>
+                )}
               </button>
             </div>
             <button
@@ -238,6 +305,89 @@ export default function LaunchpadDrawer({
 
         {/* Scrollable Content */}
         <div className="scrollbar-dark flex-1 space-y-6 overflow-y-auto px-4 pb-6">
+          {viewMode === 'hidden' ? (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-violet-300">
+                  <EyeOff className="h-3.5 w-3.5" />
+                  แอปที่ซ่อนไว้ ({hiddenEntries.length})
+                </span>
+                {hiddenIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => updateHiddenIds([])}
+                    className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-bold text-sky-300 transition hover:bg-white/15"
+                  >
+                    แสดงทั้งหมดกลับคืน
+                  </button>
+                )}
+              </div>
+
+              {hiddenEntries.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-10 text-center">
+                  <EyeOff className="h-8 w-8 text-slate-500" />
+                  <p className="text-xs font-bold text-slate-300">ยังไม่มีแอปที่ซ่อนไว้</p>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    คลิกขวาที่ไอคอนแอปที่ไม่ได้ใช้ในหน้าหลัก แล้วเลือก &quot;ซ่อนแอปนี้&quot; เพื่อเก็บไว้ที่นี่ได้เลยครับ
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-x-3 gap-y-4">
+                  {hiddenEntries.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <div key={item._key} className="group relative flex flex-col items-center gap-1.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => unhideItem(item._key)}
+                          title="เลิกซ่อน (แสดงกลับหน้าหลัก)"
+                          className="absolute right-0.5 top-0 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-slate-950 shadow-md transition hover:scale-110 hover:bg-emerald-400"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (item._kind === 'tool') {
+                              handleToolClick(item.type)
+                            } else {
+                              onClose()
+                              onSelectApp(item.label, item.id)
+                            }
+                          }}
+                          onContextMenu={(e) => openContextMenu(e, item._key, item.label)}
+                          className="flex flex-col items-center gap-1.5"
+                          title={`เปิด ${item.label} (หรือคลิกขวาเพื่อเลิกซ่อน)`}
+                        >
+                          {item.imageIcon ? (
+                            <img
+                              src={item.imageIcon}
+                              alt={item.label}
+                              className="h-16 w-16 rounded-2xl object-cover opacity-75 shadow-[0_8px_18px_rgba(0,0,0,0.45)] transition group-hover:opacity-100"
+                            />
+                          ) : (
+                            <div
+                              className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${item.bg} opacity-75 shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),0_8px_18px_rgba(0,0,0,0.45)] transition group-hover:opacity-100`}
+                            >
+                              {item.textIcon ? (
+                                <span className="font-mono text-xl font-black text-white drop-shadow">{item.textIcon}</span>
+                              ) : (
+                                <Icon className="h-7 w-7 text-white drop-shadow" />
+                              )}
+                            </div>
+                          )}
+                          <span className="text-[11px] font-semibold leading-tight text-slate-300 group-hover:text-white">
+                            {item.label}
+                          </span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          ) : (
+          <>
           {/* Section 1: Quick Tools */}
           {filteredTools.length > 0 && (
             <section>
@@ -756,18 +906,21 @@ export default function LaunchpadDrawer({
               )}
             </section>
           )}
+          </>
+          )}
         </div>
       </aside>
 
       {/* Right-click Context Menu for Launchpad Items */}
       {contextMenu && (() => {
         const inDock = dockIds.includes(contextMenu.id)
+        const isHidden = hiddenSet.has(contextMenu.id)
         return (
           <div
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
-            className="fixed z-[130] w-[190px] overflow-hidden rounded-xl border border-white/20 bg-slate-900/95 p-1.5 text-white shadow-2xl backdrop-blur-xl"
+            className="fixed z-[130] w-[196px] overflow-hidden rounded-xl border border-white/20 bg-slate-900/95 p-1.5 text-white shadow-2xl backdrop-blur-xl"
           >
             <div className="truncate border-b border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-slate-300">
               {contextMenu.label}
@@ -795,6 +948,31 @@ export default function LaunchpadDrawer({
               >
                 <PlusCircle className="h-3.5 w-3.5 shrink-0" />
                 เพิ่มเข้า Dock
+              </button>
+            )}
+            {isHidden ? (
+              <button
+                type="button"
+                onClick={() => {
+                  unhideItem(contextMenu.id)
+                  setContextMenu(null)
+                }}
+                className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 hover:text-emerald-200"
+              >
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+                เลิกซ่อน (แสดงกลับ)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  hideItem(contextMenu.id)
+                  setContextMenu(null)
+                }}
+                className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 hover:text-amber-200"
+              >
+                <EyeOff className="h-3.5 w-3.5 shrink-0" />
+                ซ่อนแอปนี้
               </button>
             )}
           </div>
