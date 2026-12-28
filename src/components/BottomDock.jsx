@@ -24,7 +24,7 @@ import {
   Video,
   VolumeX,
 } from 'lucide-react'
-import { ALL_FEATURES, canUserSeeFeature } from '../lib/featurePermissions'
+import { ALL_FEATURES, canUserSeeFeature, getCustomAppFeatures } from '../lib/featurePermissions'
 
 export const DEFAULT_DOCK_IDS = [
   'wallpaper',
@@ -73,8 +73,10 @@ const DOCK_ITEM_OVERRIDES = {
   'cloud-git-manager': { label: 'Cloud & Git', icon: Code2, color: 'text-fuchsia-300' },
 }
 
-function resolveDockItem(id) {
-  const feature = ALL_FEATURES.find((f) => f.id === id)
+function resolveDockItem(id, systemSettings) {
+  const feature =
+    ALL_FEATURES.find((f) => f.id === id) ||
+    getCustomAppFeatures(systemSettings).find((f) => f.id === id)
   const override = DOCK_ITEM_OVERRIDES[id]
   if (!feature && !override) return null
   return {
@@ -118,13 +120,19 @@ export default function BottomDock({
   }, [contextMenu])
 
   const visibleItems = (Array.isArray(dockIds) ? dockIds : DEFAULT_DOCK_IDS)
-    .map(resolveDockItem)
+    .map((id) => resolveDockItem(id, systemSettings))
     .filter((item) => item && canUserSeeFeature(item.type, currentUser, systemSettings))
 
   const handleItemClick = (item) => {
     if (item.type === 'wallpaper') {
       onOpenWallpaper()
-    } else if (item.category === 'app' || item.category === 'hub' || item.category === 'cloud') {
+    } else if (
+      item.category === 'app' ||
+      item.category === 'hub' ||
+      item.category === 'cloud' ||
+      item.category === 'devops' ||
+      item.category === 'custom'
+    ) {
       onSelectApp?.(item.fullLabel, item.type)
     } else {
       onSpawnWidget(item.type)

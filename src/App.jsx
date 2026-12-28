@@ -30,7 +30,7 @@ import {
   loadSystemSettingsAsync,
   signOutTeacher,
 } from './lib/authStore'
-import { canUserAccessFeature } from './lib/featurePermissions'
+import { canUserAccessFeature, getCustomAppFeatures } from './lib/featurePermissions'
 import {
   DEFAULT_WALLPAPER_CONFIG,
   loadUserWallpaperConfigAsync,
@@ -217,6 +217,8 @@ export default function App() {
     ? 'sahai-cloud'
     : location.pathname.startsWith('/cloud-git-manager')
     ? 'cloud-git-manager'
+    : location.pathname.startsWith('/custom-app/')
+    ? 'custom-app'
     : location.pathname.startsWith('/quiz')
     ? 'quiz'
     : location.pathname.startsWith('/riddle')
@@ -519,6 +521,20 @@ export default function App() {
     }
     if (appId === 'cloud-git-manager' || appName === 'Cloud & Git Manager') {
       openMemberFeature('Cloud & Git Manager', '/cloud-git-manager', 'cloud-git-manager')
+      return
+    }
+    const customApp = getCustomAppFeatures(systemSettings).find((a) => a.id === appId)
+    if (customApp) {
+      if (customApp.openMode === 'newtab') {
+        const access = canUserAccessFeature(customApp.id, user, systemSettings)
+        if (!access.allowed) {
+          showToast(access.reason || 'ไม่มีสิทธิ์เข้าถึงแอปนี้')
+          return
+        }
+        window.open(customApp.url, '_blank', 'noopener,noreferrer')
+        return
+      }
+      openMemberFeature(customApp.label, `/custom-app/${encodeURIComponent(customApp.id)}`, customApp.id)
       return
     }
     if (appId === 'hub-quiz' || appName === 'คลัง Quiz แบ่งปัน') {
@@ -842,6 +858,45 @@ export default function App() {
           />
         </div>
       )}
+
+      {/* Dynamic Custom Web App Embedded Overlay */}
+      {activeView === 'custom-app' && (() => {
+        const rawId = decodeURIComponent(location.pathname.replace(/^\/custom-app\//, ''))
+        const app = getCustomAppFeatures(systemSettings).find((a) => a.id === rawId)
+        if (!app) {
+          return (
+            <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col items-center justify-center gap-3 bg-[#0B1120] p-6 text-center text-white">
+              <p className="text-sm font-bold text-slate-300">ไม่พบแอปนี้หรือแอปถูกลบออกแล้ว</p>
+              <button
+                type="button"
+                onClick={() => navigate('/?board=1')}
+                className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-extrabold text-slate-950"
+              >
+                กลับหน้าหลัก
+              </button>
+            </div>
+          )
+        }
+        return (
+          <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col bg-[#0B1120]">
+            <iframe
+              src={app.url}
+              title={app.label}
+              allow="clipboard-read; clipboard-write; fullscreen"
+              className="h-full w-full flex-1 border-0 bg-[#0B1120]"
+            />
+            <a
+              href={app.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-900/90 px-3 py-1.5 text-[11px] font-bold text-sky-300 shadow-lg backdrop-blur-md transition hover:bg-slate-800"
+              title="เปิดเว็บนี้ในแท็บใหม่ (กรณีเว็บปลายทางไม่รองรับ iframe)"
+            >
+              <span>เปิดแท็บใหม่ ↗</span>
+            </a>
+          </div>
+        )
+      })()}
 
       {/* Standalone Gyver Quiz Page */}
       {activeView === 'quiz' && user && (

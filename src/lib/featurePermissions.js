@@ -112,6 +112,30 @@ export const ALL_FEATURES = [
   ...QUICK_TOOL_FEATURES,
 ]
 
+export function getCustomAppFeatures(systemSettings) {
+  const raw = Array.isArray(systemSettings?.customApps) ? systemSettings.customApps : []
+  return raw
+    .filter((app) => app && app.id && app.label && app.url)
+    .map((app) => ({
+      id: String(app.id),
+      category: 'custom',
+      label: String(app.label),
+      desc: String(app.desc || app.url),
+      url: String(app.url),
+      openMode: app.openMode === 'newtab' ? 'newtab' : 'embed',
+      icon: Globe,
+      imageIcon: app.imageIcon ? String(app.imageIcon) : '',
+      bg: app.bg || 'from-sky-500 to-indigo-600',
+      defaultMinLevel: app.defaultMinLevel !== undefined ? Number(app.defaultMinLevel) : 0,
+      defaultHiddenMode: Boolean(app.defaultHiddenMode),
+      isCustomApp: true,
+    }))
+}
+
+export function getAllFeaturesWithCustom(systemSettings) {
+  return [...ALL_FEATURES, ...getCustomAppFeatures(systemSettings)]
+}
+
 export function getUserLevel(user) {
   if (!user) return 0
   return ROLE_META[normalizeRoleId(user.role)]?.level ?? 0
@@ -122,7 +146,9 @@ export function getLevelMeta(level) {
 }
 
 export function getFeatureRule(featureId, systemSettings) {
-  const def = ALL_FEATURES.find((f) => f.id === featureId)
+  const def =
+    ALL_FEATURES.find((f) => f.id === featureId) ||
+    getCustomAppFeatures(systemSettings).find((f) => f.id === featureId)
   const raw = systemSettings?.featurePermissions?.[featureId]
   return {
     enabled: raw?.enabled !== false,

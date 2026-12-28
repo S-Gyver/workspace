@@ -61,6 +61,7 @@ import {
   MAIN_APP_FEATURES,
   QUICK_TOOL_FEATURES,
   SLIDE_ADDON_FEATURES,
+  getCustomAppFeatures,
   getFeatureRule,
   getLevelMeta,
   getRoleLabel,
@@ -106,6 +107,140 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
   const [genCustomCode, setGenCustomCode] = useState('')
   const [genNote, setGenNote] = useState('')
   const [generatingCodes, setGeneratingCodes] = useState(false)
+
+  // Dynamic Custom Apps Manager state
+  const [showCustomAppForm, setShowCustomAppForm] = useState(false)
+  const [editingCustomAppId, setEditingCustomAppId] = useState('')
+  const [caLabel, setCaLabel] = useState('')
+  const [caUrl, setCaUrl] = useState('')
+  const [caDesc, setCaDesc] = useState('')
+  const [caImageIcon, setCaImageIcon] = useState('')
+  const [caOpenMode, setCaOpenMode] = useState('embed')
+  const [caHiddenDefault, setCaHiddenDefault] = useState(true)
+  const [savingCustomApp, setSavingCustomApp] = useState(false)
+
+  const customAppFeatures = useMemo(() => getCustomAppFeatures(settings), [settings])
+
+  const resetCustomAppForm = () => {
+    setEditingCustomAppId('')
+    setCaLabel('')
+    setCaUrl('')
+    setCaDesc('')
+    setCaImageIcon('')
+    setCaOpenMode('embed')
+    setCaHiddenDefault(true)
+  }
+
+  const handleOpenEditCustomApp = (app) => {
+    setEditingCustomAppId(app.id)
+    setCaLabel(app.label || '')
+    setCaUrl(app.url || '')
+    setCaDesc(app.desc || '')
+    setCaImageIcon(app.imageIcon || '')
+    setCaOpenMode(app.openMode || 'embed')
+    setCaHiddenDefault(Boolean(app.defaultHiddenMode))
+    setShowCustomAppForm(true)
+  }
+
+  const handleCustomAppIconFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const size = 160
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        const scale = Math.max(size / img.width, size / img.height)
+        const nw = img.width * scale
+        const nh = img.height * scale
+        ctx.drawImage(img, (size - nw) / 2, (size - nh) / 2, nw, nh)
+        setCaImageIcon(canvas.toDataURL('image/webp', 0.85))
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+
+  const handleSaveCustomApp = async (e) => {
+    e.preventDefault()
+    const label = caLabel.trim()
+    let url = caUrl.trim()
+    if (!label || !url) {
+      onToast('กรุณากรอกชื่อแอปและลิงก์ URL')
+      return
+    }
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url
+    setSavingCustomApp(true)
+    try {
+      const existing = Array.isArray(settings.customApps) ? settings.customApps : []
+      const appId = editingCustomAppId || ('custom-' + Date.now().toString(36))
+      const entry = {
+        id: appId,
+        label,
+        url,
+        desc: caDesc.trim() || url,
+        imageIcon: caImageIcon.trim(),
+        openMode: caOpenMode === 'newtab' ? 'newtab' : 'embed',
+        defaultMinLevel: 0,
+        defaultHiddenMode: caHiddenDefault,
+      }
+      const nextApps = editingCustomAppId
+        ? existing.map((a) => (a.id === editingCustomAppId ? entry : a))
+        : [...existing, entry]
+
+      const nextFeaturePerms = { ...(settings.featurePermissions || {}) }
+      if (!editingCustomAppId) {
+        nextFeaturePerms[appId] = {
+          enabled: true,
+          hiddenMode: caHiddenDefault,
+          minLevel: 0,
+          allowedUserIds: [],
+          allowedUsernames: [],
+          blockedUserIds: [],
+        }
+      }
+
+      const next = await saveSystemSettingsAsync({
+        ...settings,
+        customApps: nextApps,
+        featurePermissions: nextFeaturePerms,
+      })
+      setSettings(next)
+      onSettingsChange?.(next)
+      onToast(editingCustomAppId ? `อัปเดตแอป "${label}" เรียบร้อยแล้ว` : `เพิ่มแอป "${label}" เข้า Workspace เรียบร้อยแล้ว!`)
+      resetCustomAppForm()
+      setShowCustomAppForm(false)
+    } catch (err) {
+      onToast(err?.message || 'บันทึกแอปไม่สำเร็จ')
+    } finally {
+      setSavingCustomApp(false)
+    }
+  }
+
+  const handleDeleteCustomApp = async (app) => {
+    if (!(await uiConfirm(`ลบแอป "${app.label}" ออกจาก Workspace?`))) return
+    try {
+      const existing = Array.isArray(settings.customApps) ? settings.customApps : []
+      const nextApps = existing.filter((a) => a.id !== app.id)
+      const nextPerms = { ...(settings.featurePermissions || {}) }
+      delete nextPerms[app.id]
+      const next = await saveSystemSettingsAsync({
+        ...settings,
+        customApps: nextApps,
+        featurePermissions: nextPerms,
+      })
+      setSettings(next)
+      onSettingsChange?.(next)
+      onToast(`ลบแอป "${app.label}" แล้ว`)
+    } catch (err) {
+      onToast(err?.message || 'ลบแอปไม่สำเร็จ')
+    }
+  }
 
   useEffect(() => {
     listAllUsersAsync().then(setUsers)
@@ -343,7 +478,10 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
     await handleUpdateSetting({ featurePermissions: {} })
   }
 
-  const editingFeature = ALL_FEATURES.find((f) => f.id === editingFeatureId) || null
+  const editingFeature =
+    ALL_FEATURES.find((f) => f.id === editingFeatureId) ||
+    customAppFeatures.find((f) => f.id === editingFeatureId) ||
+    null
 
   const handleExportBackup = () => {
     const bundle = {
@@ -419,7 +557,7 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
           {[
             { id: 'overview', label: 'ภาพรวมระบบ', icon: LayoutDashboard },
             { id: 'users', label: `ผู้ใช้งาน (${stats.users})`, icon: Users },
-            { id: 'features', label: `ฟังก์ชัน & สิทธิ์ (${ALL_FEATURES.length})`, icon: LayoutGrid },
+            { id: 'features', label: `ฟังก์ชัน & สิทธิ์ (${ALL_FEATURES.length + customAppFeatures.length})`, icon: LayoutGrid },
             {
               id: 'payments',
               label:
@@ -794,15 +932,171 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                     ดูฟังก์ชันทั้งหมดในเว็บแบบไอคอน กำหนดระดับ Lv ขั้นต่ำ หรือเจาะจงสิทธิ์ให้เฉพาะรายบุคคลได้ทันที
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleResetAllFeaturePermissions}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] px-3.5 py-2 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  รีเซ็ตค่าเริ่มต้นทั้งหมด
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (showCustomAppForm) {
+                        setShowCustomAppForm(false)
+                        resetCustomAppForm()
+                      } else {
+                        resetCustomAppForm()
+                        setShowCustomAppForm(true)
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#143326]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    เพิ่มเว็บแอปใหม่
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetAllFeaturePermissions}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D0C4] bg-[#FFFDF9] px-3.5 py-2 text-xs font-bold text-[#57534E] hover:border-[#1B4332] hover:text-[#1B4332]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    รีเซ็ตค่าเริ่มต้นทั้งหมด
+                  </button>
+                </div>
               </div>
+
+              {/* Add / Edit Dynamic Custom Web App Form */}
+              {showCustomAppForm && (
+                <form
+                  onSubmit={handleSaveCustomApp}
+                  className="space-y-4 rounded-2xl border-2 border-[#1B4332]/25 bg-[#FFFDF9] p-4 shadow-sm"
+                >
+                  <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-2.5">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#1B4332]">
+                        {editingCustomAppId ? 'แก้ไขเว็บแอปใน Workspace' : 'เพิ่มเว็บแอปใหม่เข้า Workspace (ไม่ต้องแก้โค้ด)'}
+                      </h3>
+                      <p className="text-[11px] text-[#78716C]">
+                        แค่ใส่ชื่อแอป + ลิงก์เว็บ + รูปไอคอน แอปจะไปโผล่ใน Launchpad และตั้งสิทธิ์ซ่อน/เปิดรายคนได้ทันที
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCustomAppForm(false)
+                        resetCustomAppForm()
+                      }}
+                      className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE4]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">ชื่อแอป *</span>
+                      <input
+                        type="text"
+                        required
+                        value={caLabel}
+                        onChange={(e) => setCaLabel(e.target.value)}
+                        placeholder="เช่น ระบบออกใบเสนอราคา / ร้าน Glitters"
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 text-xs text-[#1C1917] outline-none focus:border-[#1B4332]"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">ลิงก์เว็บแอป (URL) *</span>
+                      <input
+                        type="text"
+                        required
+                        value={caUrl}
+                        onChange={(e) => setCaUrl(e.target.value)}
+                        placeholder="https://s-gyver.github.io/..."
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 font-mono text-xs text-[#1C1917] outline-none focus:border-[#1B4332]"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">คำอธิบายสั้นๆ</span>
+                      <input
+                        type="text"
+                        value={caDesc}
+                        onChange={(e) => setCaDesc(e.target.value)}
+                        placeholder="อธิบายหน้าที่ของแอปนี้สั้นๆ"
+                        className="w-full rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 text-xs text-[#1C1917] outline-none focus:border-[#1B4332]"
+                      />
+                    </label>
+                    <div className="space-y-1">
+                      <span className="text-xs font-bold text-[#44403C]">รูปไอคอนแอป (วางลิงก์ หรือ อัปโหลดรูป)</span>
+                      <div className="flex items-center gap-2">
+                        {caImageIcon ? (
+                          <img
+                            src={caImageIcon}
+                            alt="icon preview"
+                            className="h-9 w-9 shrink-0 rounded-xl border border-[#D6D0C4] object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
+                            <LayoutGrid className="h-4 w-4" />
+                          </div>
+                        )}
+                        <input
+                          type="text"
+                          value={caImageIcon}
+                          onChange={(e) => setCaImageIcon(e.target.value)}
+                          placeholder="วางลิงก์รูป https://... หรือกดอัปโหลด"
+                          className="min-w-0 flex-1 rounded-xl border border-[#D6D0C4] bg-white px-3 py-2 text-xs text-[#1C1917] outline-none focus:border-[#1B4332]"
+                        />
+                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#D6D0C4] bg-[#F7F5F0] px-2.5 py-2 text-[11px] font-bold text-[#44403C] hover:border-[#1B4332]">
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>รูป</span>
+                          <input type="file" accept="image/*" className="hidden" onChange={handleCustomAppIconFile} />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-[#44403C]">
+                        <span>วิธีเปิด:</span>
+                        <select
+                          value={caOpenMode}
+                          onChange={(e) => setCaOpenMode(e.target.value)}
+                          className="rounded-lg border border-[#D6D0C4] bg-white px-2 py-1 text-xs font-bold text-[#1C1917]"
+                        >
+                          <option value="embed">เปิดในหน้า Workspace (iframe)</option>
+                          <option value="newtab">เปิดแท็บใหม่</option>
+                        </select>
+                      </label>
+                      {!editingCustomAppId && (
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-[#44403C]">
+                          <input
+                            type="checkbox"
+                            checked={caHiddenDefault}
+                            onChange={(e) => setCaHiddenDefault(e.target.checked)}
+                            className="rounded border-[#D6D0C4]"
+                          />
+                          <span>ซ่อนไว้ก่อน (เปิดให้เฉพาะคนที่อนุญาต)</span>
+                        </label>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCustomAppForm(false)
+                          resetCustomAppForm()
+                        }}
+                        className="rounded-xl border border-[#D6D0C4] bg-white px-3.5 py-2 text-xs font-bold text-[#57534E]"
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingCustomApp}
+                        className="rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#143326] disabled:opacity-60"
+                      >
+                        {savingCustomApp ? 'กำลังบันทึก...' : editingCustomAppId ? 'บันทึกการแก้ไข' : 'เพิ่มแอปเข้า Workspace'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
 
               {/* Level Legend */}
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E2DDD2] bg-[#FFFDF9] px-4 py-3 text-[11px]">
@@ -815,6 +1109,9 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
               </div>
 
               {[
+                ...(customAppFeatures.length > 0
+                  ? [{ title: 'แอปเพิ่มเติมที่สร้างเอง (Custom Web Apps)', list: customAppFeatures, isCustomSection: true }]
+                  : []),
                 { title: 'ระบบหลัก & ห้องเรียน', list: MAIN_APP_FEATURES },
                 { title: 'ศูนย์รวมแบ่งปัน (Gyver Market / Hub)', list: HUB_FEATURES },
                 { title: 'คลาวด์ & คลังไฟล์ (S-Cloud)', list: CLOUD_FEATURES },
@@ -883,6 +1180,26 @@ export default function AdminDashboard({ currentUser, onBackToBoard, onToast, on
                               <div className="flex items-center justify-between gap-1">
                                 <span className="truncate text-sm font-extrabold text-[#1C1917]">{feat.label}</span>
                                 <div className="flex shrink-0 items-center gap-1">
+                                  {feat.isCustomApp && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenEditCustomApp(feat)}
+                                        className="inline-flex items-center rounded-full bg-[#DBEAFE] px-1.5 py-0.5 text-[10px] font-bold text-[#1E40AF] hover:bg-[#BFDBFE]"
+                                        title="แก้ไขชื่อ / ลิงก์ / โลโก้แอป"
+                                      >
+                                        แก้
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteCustomApp(feat)}
+                                        className="inline-flex items-center rounded-full bg-[#FEE2E2] p-0.5 text-[#991B1B] hover:bg-[#FECACA]"
+                                        title="ลบแอปนี้ออกจาก Workspace"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    </>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => handleUpdateFeatureRule(feat.id, { hiddenMode: !rule.hiddenMode })}
