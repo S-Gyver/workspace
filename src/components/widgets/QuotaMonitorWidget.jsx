@@ -17,6 +17,9 @@ import { CLOUDINARY_CONFIG, formatBytes } from '../../lib/scloudStore'
 
 const SUPABASE_FREE_BYTES = 500 * 1024 * 1024 // 500 MB
 const CLOUDINARY_FREE_BYTES = 25 * 1024 * 1024 * 1024 // ~25 GB (25 Credits/mo)
+const GDRIVE_FREE_BYTES = 15 * 1024 * 1024 * 1024 // 15 GB Free Google Drive
+const DEFAULT_GDRIVE_BRIDGE_URL =
+  'https://script.google.com/macros/s/AKfycbymYm_IwO9GwlV9bmjuEj0YFnOOA3IoExOJgBUarEiYBhKw71qeYuZfBYH5QRvJqrM53g/exec'
 
 function estimateJsonBytes(val) {
   try {
@@ -63,6 +66,15 @@ export default function QuotaMonitorWidget() {
     totalBytes: 0,
     voiceSampleCount: 0,
   })
+  const [gdriveStats, setGdriveStats] = useState({
+    pingMs: null,
+    rootName: 'sahai_cloud',
+    fileCount: 0,
+    folderCount: 0,
+    totalBytes: 0,
+    limitBytes: GDRIVE_FREE_BYTES,
+    error: '',
+  })
 
   const refreshAi = useCallback(() => {
     const model = getSavedGeminiModel()
@@ -96,6 +108,7 @@ export default function QuotaMonitorWidget() {
       let cloudFileCount = 0
       let cloudBytes = 0
       let voiceSampleCount = 0
+      let gdriveBridgeUrl = DEFAULT_GDRIVE_BRIDGE_URL
       const bucketBytes = {
         'ภาพพื้นหลัง & บอร์ด': 0,
         'คลังไฟล์ S-Cloud': 0,
@@ -128,6 +141,11 @@ export default function QuotaMonitorWidget() {
             }
           } else if (k.startsWith('mail_vault:')) {
             bucketBytes['ตู้เซฟ Mail Vault'] += b
+          } else if (k === 's_cloud_visibility' && row.value && typeof row.value === 'object') {
+            if (typeof row.value.gdriveBridgeUrl === 'string' && row.value.gdriveBridgeUrl.trim()) {
+              gdriveBridgeUrl = row.value.gdriveBridgeUrl.trim()
+            }
+            bucketBytes['ตั้งค่าระบบ / อื่นๆ'] += b
           } else if (k === 'gemini_tts_voice_samples_v1' && row.value && typeof row.value === 'object') {
             voiceSampleCount = Object.keys(row.value).length
             bucketBytes['ตั้งค่าระบบ / อื่นๆ'] += b
@@ -166,6 +184,43 @@ export default function QuotaMonitorWidget() {
         voiceSampleCount,
       })
 
+      // 4. Scan Google Drive (Sahai Cloud Bridge)
+      if (gdriveBridgeUrl) {
+        const gt0 = performance.now()
+        try {
+          const gUrl =
+            gdriveBridgeUrl +
+            (gdriveBridgeUrl.includes('?') ? '&' : '?') +
+            'action=list&_t=' +
+            Date.now()
+          const gRes = await fetch(gUrl, { method: 'GET', redirect: 'follow' })
+          const gJson = await gRes.json()
+          const gPing = Math.max(1, Math.round(performance.now() - gt0))
+          if (gJson && gJson.ok) {
+            const gFiles = Array.isArray(gJson.files) ? gJson.files : []
+            const gFolders = Array.isArray(gJson.folders) ? gJson.folders : []
+            const sumBytes = gFiles.reduce((acc, f) => acc + (Number(f?.size) || 0), 0)
+            setGdriveStats({
+              pingMs: gPing,
+              rootName: gJson.rootName || 'sahai_cloud',
+              fileCount: gFiles.length,
+              folderCount: gFolders.length,
+              totalBytes: Number(gJson.storageUsed) || sumBytes,
+              limitBytes: Number(gJson.storageLimit) || GDRIVE_FREE_BYTES,
+              error: '',
+            })
+          } else {
+            setGdriveStats((prev) => ({
+              ...prev,
+              pingMs: gPing,
+              error: gJson?.error || 'เชื่อมต่อ Google Drive ไม่สำเร็จ',
+            }))
+          }
+        } catch {
+          setGdriveStats((prev) => ({ ...prev, error: 'เชื่อมต่อ Google Drive ไม่สำเร็จ' }))
+        }
+      }
+
       setLastUpdated(
         new Date().toLocaleTimeString('th-TH', {
           hour: '2-digit',
@@ -199,6 +254,14 @@ export default function QuotaMonitorWidget() {
 
   const cloudUsedPct = Math.min(100, (cloudStats.totalBytes / CLOUDINARY_FREE_BYTES) * 100)
   const cloudBadge = getStatusBadge(cloudUsedPct)
+
+  const gdriveUsedPct = Math.min(
+    100,
+    (gdriveStats.totalBytes / Math.max(1, gdriveStats.limitBytes || GDRIVE_FREE_BYTES)) * 100,
+  )
+  const gdriveBadge = gdriveStats.error
+    ? { text: 'เชื่อมต่อไม่ได้', cls: 'border-rose-400/50 bg-rose-500/20 text-rose-200' }
+    : getStatusBadge(gdriveUsedPct)
 
   return (
     <div className="flex h-full w-full flex-col gap-2.5 overflow-hidden text-white select-none">
@@ -355,6 +418,56 @@ export default function QuotaMonitorWidget() {
               className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-300 hover:underline"
             >
               Cloudinary <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          </div>
+        </div>
+
+        {/* 4. Google Drive Card */}
+        <div className="rounded-2xl border border-white/12 bg-slate-950/60 p-3">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-white/10">
+                <svg viewBox="0 0 87.3 78" className="h-4 w-4" aria-hidden="true">
+                  <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da" />
+                  <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47" />
+                  <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335" />
+                  <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d" />
+                  <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc" />
+                  <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00" />
+                </svg>
+              </span>
+              <div>
+                <div className="text-xs font-extrabold text-white">Google Drive ({gdriveStats.rootName})</div>
+                <div className="text-[10px] text-slate-400">
+                  {gdriveStats.error
+                    ? gdriveStats.error
+                    : `Ping ${gdriveStats.pingMs ?? '-'} ms • ${gdriveStats.folderCount} โฟลเดอร์ • ${gdriveStats.fileCount} ไฟล์`}
+                </div>
+              </div>
+            </div>
+            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${gdriveBadge.cls}`}>
+              {gdriveBadge.text}
+            </span>
+          </div>
+
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              style={{ width: `${Math.max(gdriveUsedPct, gdriveStats.totalBytes > 0 ? 2 : 0)}%` }}
+              className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${getBarColor(gdriveUsedPct)}`}
+            />
+          </div>
+
+          <div className="mt-1.5 flex items-center justify-between text-[11px]">
+            <span className="font-mono font-bold text-slate-200">
+              {formatBytes(gdriveStats.totalBytes)} / {formatBytes(gdriveStats.limitBytes)} ({gdriveUsedPct.toFixed(2)}%)
+            </span>
+            <a
+              href="https://drive.google.com/drive/quota"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-300 hover:underline"
+            >
+              Google Drive <ExternalLink className="h-2.5 w-2.5" />
             </a>
           </div>
         </div>

@@ -67,7 +67,7 @@ const WIDGET_SPECS = {
   groups: { title: 'จัดกลุ่มนักเรียน (Group Maker)', icon: '👥', w: 390, h: 430 },
   sound: { title: 'วัดระดับเสียง', icon: '🎤', w: 290, h: 255 },
   video: { title: 'เพลย์ลิสต์วิดีโอ & สื่อ (Media)', icon: '🎬', w: 680, h: 410 },
-  quota: { title: 'เช็กโควตาระบบ (AI / Supabase / Cloudinary)', icon: '📊', w: 420, h: 470 },
+  quota: { title: 'เช็กโควตาระบบ (AI / Supabase / Cloud / Drive)', icon: '📊', w: 420, h: 520 },
 }
 
 const INITIAL_WIDGETS = [
