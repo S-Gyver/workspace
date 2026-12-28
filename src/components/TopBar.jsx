@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpCircle,
   Bell,
@@ -39,6 +39,7 @@ export default function TopBar({
 }) {
   const [now, setNow] = useState(() => new Date())
   const [menuOpen, setMenuOpen] = useState(false)
+  const profileMenuRef = useRef(null)
   const [installPrompt, setInstallPrompt] = useState(null)
   const [isInstalled, setIsInstalled] = useState(() =>
     typeof window !== 'undefined' &&
@@ -67,6 +68,27 @@ export default function TopBar({
       window.removeEventListener('appinstalled', onInstalled)
     }
   }, [])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    const onWindowBlur = () => setMenuOpen(false)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [menuOpen])
 
   const handleInstallApp = async () => {
     setMenuOpen(false)
@@ -227,7 +249,7 @@ export default function TopBar({
             <span>เข้าสู่ระบบ</span>
           </button>
         ) : (
-        <div className="relative">
+        <div ref={profileMenuRef} className="relative">
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
@@ -251,9 +273,7 @@ export default function TopBar({
           </button>
 
           {menuOpen && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 top-11 z-50 w-64 max-w-[calc(100vw-16px)] rounded-2xl border border-white/15 bg-[#0f172a]/96 p-2 text-white shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl">
+            <div className="absolute right-0 top-11 z-50 w-64 max-w-[calc(100vw-16px)] rounded-2xl border border-white/15 bg-[#0f172a]/96 p-2 text-white shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl">
                 {[
                   {
                     id: 'profile',
@@ -324,7 +344,6 @@ export default function TopBar({
                   <span>ออกจากระบบ</span>
                 </button>
               </div>
-            </>
           )}
         </div>
         )}
