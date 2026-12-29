@@ -882,7 +882,7 @@ export default function App() {
             <iframe
               src={app.url}
               title={app.label}
-              allow="clipboard-read; clipboard-write; fullscreen"
+              allow="microphone; camera; autoplay; clipboard-read; clipboard-write; fullscreen"
               className="h-full w-full flex-1 border-0 bg-[#0B1120]"
             />
             <a
